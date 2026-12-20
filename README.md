@@ -2,6 +2,9 @@
 
 Firebird ODBC driver for Firebird 3.0 and later.
 
+See the [fork's compatibility matrix](docs/firebird-matrix.md) for Windows x64
+integration results on Firebird 3.0.14, 4.0.7 and 5.0.4, test coverage and known gaps.
+
 [![Build and Test](https://github.com/FirebirdSQL/firebird-odbc-driver/actions/workflows/build-and-test.yml/badge.svg)](https://github.com/FirebirdSQL/firebird-odbc-driver/actions/workflows/build-and-test.yml)
 
 ## Downloads

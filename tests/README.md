@@ -46,6 +46,25 @@ The database, logs, JUnit and summary remain under build-audit/audit-runs.
 It propagates CTest's exit code, including 8 when contract tests fail.
 See [the retained audit evidence](../audit/2026-12-20/README.md).
 
+For the [supported Firebird test matrix](../docs/firebird-matrix.md), extract
+each official x64 ZIP into its own directory. Use each package's matching
+`isql.exe` and `fbclient.dll`. Run the same built DLL against each engine.
+
+```powershell
+foreach ($version in '3.0.14', '4.0.7', '5.0.4') {
+    python tests/run_isolated_audit.py --build-dir build-audit --firebird-home "build-audit/v$version" --single-process
+    if ($LASTEXITCODE) { throw "Firebird $version validation failed" }
+}
+```
+
+`--single-process` runs GoogleTest directly with a five-minute limit and writes
+`gtest.xml` and `gtest.log`. Omit it for CTest isolation per test. Both modes
+record the engine reported by isql in `summary.json`. The full suite checks
+that value through ODBC in `ServerVersionTest.EngineVersionFromSQL`. The runner
+sets `FIREBIRD_ODBC_TEST_DLL` so direct export tests load the built DLL.
+Treat a missing XML report, zero passed tests or an unexpected skip as a
+reason to investigate before accepting a run.
+
 Set the `FIREBIRD_ODBC_CONNECTION` environment variable with a valid ODBC connection string, then run with CTest:
 
 ### Windows (PowerShell)
