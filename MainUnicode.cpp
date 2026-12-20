@@ -24,6 +24,8 @@
 #include <wchar.h>
 #endif
 #include <stdio.h>
+#include <limits.h>
+#include <vector>
 #include "OdbcJdbc.h"
 #include "OdbcEnv.h"
 #include "OdbcConnection.h"
@@ -746,20 +748,64 @@ SQLRETURN SQL_API SQLNativeSqlW( SQLHDBC hDbc,
 								SQLINTEGER *pcbSqlStr )
 {
 	TRACE ("SQLNativeSqlW");
+	if (!hDbc) return SQL_INVALID_HANDLE;
 	GUARD_HDBC( hDbc );
+	auto *dbc = static_cast<OdbcConnection*>(hDbc);
+	dbc->clearErrors();
+	if (!szSqlStrIn)
+		return dbc->sqlReturn(SQL_ERROR, "HY009", "Invalid use of null pointer");
+	if ((cbSqlStrIn < 0 && cbSqlStrIn != SQL_NTS) || cbSqlStrMax < 0)
+		return dbc->sqlReturn(SQL_ERROR, "HY090", "Invalid string or buffer length");
 
-	if ( cbSqlStrIn == SQL_NTS )
-		cbSqlStrIn = (SQLINTEGER)wcslen( (const wchar_t*)szSqlStrIn );
-	
-	bool isByte = !( cbSqlStrIn % 2 );
+	try
+	{
+		// Explicit lengths need neither a terminator nor writable caller storage.
+		size_t count = 0;
+		if (cbSqlStrIn == SQL_NTS)
+			while (szSqlStrIn[count]) ++count;
+		else
+			count = cbSqlStrIn;
+		if (count > (INT_MAX - 4097) / 4)
+			return dbc->sqlReturn(SQL_ERROR, "HY090", "SQL text too long");
 
-	ConvertingString<> SqlStrIn( (OdbcConnection*)hDbc, szSqlStrIn, cbSqlStrIn );
-	ConvertingString<SQLINTEGER> SqlStr( cbSqlStrMax, szSqlStr, pcbSqlStr,
-															isByte ? true : false );
-	SqlStr.setConnection( (OdbcConnection*)hDbc );
+		std::vector<wchar_t> input(szSqlStrIn, szSqlStrIn + count);
+		input.push_back(0);
+		const size_t capacity = dbc->WcsToMbs(nullptr, input.data(), count);
+		if (capacity > INT_MAX - 4097)
+			return dbc->sqlReturn(SQL_ERROR, "22018", "Invalid character conversion");
+		std::vector<SQLCHAR> bytes(capacity + 1);
+		const size_t used = dbc->WcsToMbs((char*)bytes.data(), input.data(), bytes.size());
+		if (used > capacity)
+			return dbc->sqlReturn(SQL_ERROR, "22018", "Invalid character conversion");
 
-	return ((OdbcConnection*) hDbc)->sqlNativeSql( SqlStrIn, SqlStrIn.getLength(),
-												  SqlStr, SqlStr.getLength(), pcbSqlStr );
+		// Translate once, then measure the full wide result even for a short buffer.
+		std::vector<SQLCHAR> native(used + 4097);
+		SQLINTEGER length = 0;
+		SQLRETURN rc = dbc->sqlNativeSql(bytes.data(), (SQLINTEGER)used, native.data(),
+										(SQLINTEGER)native.size(), &length);
+		if (rc != SQL_SUCCESS) return rc;
+		std::vector<wchar_t> wide(length + 1);
+		const size_t converted = dbc->MbsToWcs(wide.data(), (const char*)native.data(), wide.size());
+		if (converted >= wide.size())
+			return dbc->sqlReturn(SQL_ERROR, "22018", "Invalid character conversion");
+		const size_t needed = wcslen(wide.data());
+		if (pcbSqlStr) *pcbSqlStr = (SQLINTEGER)needed;
+		if (!szSqlStr) return SQL_SUCCESS;
+		if (cbSqlStrMax)
+		{
+			const size_t copied = needed < (size_t)cbSqlStrMax ? needed : cbSqlStrMax - 1;
+			for (size_t i = 0; i < copied; ++i)
+				szSqlStr[i] = (SQLWCHAR)wide[i];
+			szSqlStr[copied] = 0;
+		}
+		if (needed >= (size_t)cbSqlStrMax)
+			return dbc->sqlReturn(SQL_SUCCESS_WITH_INFO, "01004", "String data, right truncated");
+		return SQL_SUCCESS;
+	}
+	catch (const std::exception&)
+	{
+		return dbc->sqlReturn(SQL_ERROR, "HY001", "Memory allocation error");
+	}
 }
 
 ///// SQLPrimaryKeysW /////

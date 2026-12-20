@@ -69,7 +69,7 @@ using namespace Firebird;
 
 namespace IscDbcLibrary {
 
-extern SupportFunctions supportFn;
+extern thread_local SupportFunctions supportFn;
 
 extern char charTable [];
 
@@ -1726,7 +1726,7 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 // select "FIRST_NAME" from "EMPLOYEE" where UPPER("FIRST_NAME") = UPPER('robert')
 //
 // ATTENTION! ptIn and ptOut pointer of outStatementText
-					supportFn.translateNativeFunction ( ptIn, ptOut );
+					supportFn.translateNativeFunction ( ptIn, ptOut, outStatementText + bufferLength );
 				}
 
 				int ignoreBr = ignoreBracket;

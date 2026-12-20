@@ -74,6 +74,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include <stdio.h>
+#include <limits.h>
 #ifndef _WINDOWS
 #include <unistd.h>
 #include <dlfcn.h>
@@ -1009,6 +1010,9 @@ SQLRETURN OdbcConnection::sqlNativeSql( SQLCHAR * inStatementText, SQLINTEGER te
 	else if ( textLength1 < 0 )
 		return sqlReturn( SQL_ERROR, "HY090", "Invalid string or buffer length" );
 
+	if ( bufferLength < 0 || textLength1 > INT_MAX - 4096 )
+		return sqlReturn( SQL_ERROR, "HY090", "Invalid string or buffer length" );
+
 	JString tempNative;
 	int textLength = textLength1 + 4096;
 	const char * outText;
@@ -1039,6 +1043,9 @@ SQLRETURN OdbcConnection::sqlNativeSql( SQLCHAR * inStatementText, SQLINTEGER te
 
 	if( textLength2Ptr )
 		*textLength2Ptr = textLength;
+
+	if ( outStatementText && !bufferLength )
+		return sqlReturn(SQL_SUCCESS_WITH_INFO, "01004", "String data, right truncated");
 
 	if ( outStatementText )
 	{

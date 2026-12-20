@@ -87,6 +87,29 @@ TEST_F(EscapeSequenceTest, SQLNativeSqlWReturnsCharacterCount) {
     }
 }
 
+TEST_F(EscapeSequenceTest, NativeWideCountsUnicodeUnits) {
+    SQLWCHAR sql[] = {'S', 'E', 'L', 'E', 'C', 'T', ' ', 39, 0x00e9, 39, 0};
+    SQLWCHAR result[11] = {};
+    SQLINTEGER length = -1;
+    ASSERT_EQ(SQLNativeSqlW(hDbc, sql, SQL_NTS, nullptr, 0, &length), SQL_SUCCESS);
+    EXPECT_EQ(length, 10);
+    ASSERT_EQ(SQLNativeSqlW(hDbc, sql, 10, result, 11, &length), SQL_SUCCESS);
+    EXPECT_EQ(length, 10);
+    EXPECT_EQ(std::memcmp(sql, result, sizeof(sql)), 0);
+}
+
+TEST_F(EscapeSequenceTest, NativeWideTruncationReportsFullLength) {
+    SQLWCHAR query[] = {'S', 'E', 'L', 'E', 'C', 'T', ' ', '1'};
+    SQLWCHAR output[] = {'?', '?', '?', '?', '!'};
+    SQLINTEGER length = -1;
+    ASSERT_EQ(SQLNativeSqlW(hDbc, query, 8, output, 4, &length), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(length, 8);
+    ASSERT_EQ(output[3], 0);
+    EXPECT_EQ(FromSqlWchar(output), "SEL");
+    EXPECT_EQ(output[4], '!');
+    EXPECT_NE(GetOdbcError(SQL_HANDLE_DBC, hDbc).find("01004"), std::string::npos);
+}
+
 TEST_F(EscapeSequenceTest, SQLNativeSqlPlainSqlUnchanged) {
     // Plain SQL without escapes should pass through unchanged
     const char* input = "SELECT UPPER('hello') FROM RDB$DATABASE";
@@ -314,6 +337,8 @@ static const EscapeFunctionCase escapeFunctions[] = {
     {"Ltrim", SQL_STRING_FUNCTIONS, SQL_FN_STR_LTRIM, "{fn LTRIM('  ab')}", "'ab'"},
     {"Length", SQL_STRING_FUNCTIONS, SQL_FN_STR_LENGTH, "{fn LENGTH('abcd')}", "4"},
     {"LengthTrailingBlanks", SQL_STRING_FUNCTIONS, SQL_FN_STR_LENGTH, "{fn LENGTH('ab  ')}", "2"},
+    {"LengthNested", SQL_STRING_FUNCTIONS, SQL_FN_STR_LENGTH, "{fn LENGTH({fn CONCAT('x,y', '  ')})}", "3"},
+    {"DayOfYearProduct", SQL_TIMEDATE_FUNCTIONS, SQL_FN_TD_DAYOFYEAR, "2 * {fn DAYOFYEAR(DATE '2024-02-29')}", "120"},
     {"LengthEmpty", SQL_STRING_FUNCTIONS, SQL_FN_STR_LENGTH, "{fn LENGTH('')}", "0"},
     {"LengthNull", SQL_STRING_FUNCTIONS, SQL_FN_STR_LENGTH, "CASE WHEN {fn LENGTH(CAST(NULL AS VARCHAR(4)))} IS NULL THEN 1 ELSE 0 END", "1"},
     {"Lcase", SQL_STRING_FUNCTIONS, SQL_FN_STR_LCASE, "{fn LCASE('AbC')}", "'abc'"},

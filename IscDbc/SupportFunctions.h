@@ -123,10 +123,14 @@ public:
 
 	ListSupportFunctions listSupportFunctions;
 
-	void translateNativeFunction ( char *&ptIn, char *&ptOut );
+	char *outputEnd;
+	void checkCapacity(const char *out) const;
+	void wrappedArgumentTranslator(char*& ptIn, char*& ptOut);
+	void translateNativeFunction ( char *&ptIn, char *&ptOut, char *bufferEnd );
 
 	void writeResult ( const char * src, char *&ptOut )
 	{
+		checkCapacity(ptOut);
 		if ( lenSqlFn > lenFbFn )
 			memmove ( ptOut, ptOut + lenSqlFn - lenFbFn, lenOut + lenFbFn - lenSqlFn + 1 );
 		else if ( lenSqlFn < lenFbFn )

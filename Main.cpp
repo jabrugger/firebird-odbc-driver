@@ -779,6 +779,7 @@ SQLRETURN SQL_API SQLNativeSql( SQLHDBC hDbc,
 								SQLINTEGER *pcbSqlStr )
 {
 	TRACE ("SQLNativeSql");
+	if (!hDbc) return SQL_INVALID_HANDLE;
 	GUARD_HDBC( hDbc );
 
 	return ((OdbcConnection*) hDbc)->sqlNativeSql( szSqlStrIn, cbSqlStrIn,
