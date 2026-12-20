@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -27,6 +28,8 @@ def main():
     parser.add_argument("--build-dir", type=Path, default=repo / "build-audit")
     parser.add_argument("--ctest", type=Path)
     parser.add_argument("--filter", default="")
+    parser.add_argument("--single-process", action="store_true",
+                        help="Run the full GoogleTest suite in one process instead of CTest per case")
     parser.add_argument("--configuration", default="Release")
     args = parser.parse_args()
 
@@ -41,7 +44,9 @@ def main():
             parser.error(f"Required file not found: {path}")
 
     ctest = str(args.ctest) if args.ctest else shutil.which("ctest")
-    if not ctest:
+    if args.single_process and args.filter:
+        parser.error("--filter requires CTest")
+    if not ctest and not args.single_process:
         parser.error("Pass --ctest with the path to ctest.exe, or add it to PATH.")
 
     run_id = uuid.uuid4().hex
@@ -68,6 +73,11 @@ def main():
         sys.stderr.write(created.stdout.decode(errors="replace"))
         return created.returncode
 
+    match = re.search(rb"ENGINE_VERSION\s+([0-9.]+)", created.stdout)
+    if not match:
+        raise RuntimeError("Missing Firebird engine version")
+    engine = match.group(1).decode("ascii")
+
     # Windows limits DSN names to SQL_MAX_DSN_LENGTH (32 characters).
     dsn = "FBAudit_" + run_id[:24]
     base = r"Software\ODBC\ODBC.INI"
@@ -93,6 +103,8 @@ def main():
             listed = True
 
         env = os.environ.copy()
+        env["FIREBIRD_ODBC_EXPECTED_ENGINE"] = engine
+        env["FIREBIRD_ODBC_TEST_DLL"] = str(driver)
         env["FIREBIRD_ODBC_CONNECTION"] = (
             f"DSN={dsn};DATABASE={database};UID=SYSDBA;PWD=audit-local-only;"
             f"CHARSET=UTF8;CLIENT={client};"
@@ -103,35 +115,42 @@ def main():
                    "--output-junit", str(junit)]
         if args.filter:
             command += ["-R", args.filter]
-        with (work / "ctest.log").open("wb") as log:
+        if args.single_process:
+            junit = work / "gtest.xml"
+            command = [str(test_exe), f"--gtest_output=xml:{junit}"]
+        with junit.with_suffix(".log").open("wb") as log:
             result = subprocess.run(command, env=env, stdout=log,
-                                    stderr=subprocess.STDOUT)
+                                    stderr=subprocess.STDOUT, timeout=300 if args.single_process else None)
         summary = {
             "driver": str(driver),
             "driver_sha256": hashlib.sha256(driver.read_bytes()).hexdigest(),
             "database": str(database),
             "firebird_home": str(firebird),
             "charset": "UTF8",
-            "ctest_exit_code": result.returncode,
+            "engine_version": engine,
+            "gtest_exit_code" if args.single_process else "ctest_exit_code": result.returncode,
             "filter": args.filter,
             "temporary_dsn": dsn,
             "evidence_directory": str(work),
         }
         if junit.is_file():
             suite = ET.parse(junit).getroot()
-            cases = suite.findall("testcase")
+            cases = suite.findall(".//testcase")
+            skipped = sum(case.find("skipped") is not None or case.get("status") == "notrun"
+                          for case in cases)
+            failures = sum(case.find("failure") is not None for case in cases)
             summary.update(
                 tests=int(suite.get("tests", "0")),
-                passed=sum(case.get("status") == "run" for case in cases),
-                skipped=int(suite.get("skipped", "0")),
-                failures=int(suite.get("failures", "0")),
-                failed_tests=[case.get("name") for case in cases
+                passed=len(cases) - skipped - failures,
+                skipped=skipped,
+                failures=failures,
+                failed_tests=[(case.get("classname") + "." if args.single_process else "") + case.get("name") for case in cases
                               if case.find("failure") is not None],
             )
         (work / "summary.json").write_text(json.dumps(summary, indent=2) + "\n",
                                             encoding="utf-8")
         print(json.dumps(summary, indent=2))
-        return result.returncode
+        return result.returncode or (0 if summary.get("passed", 0) else 1)
     finally:
         if listed:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, sources_key, 0,

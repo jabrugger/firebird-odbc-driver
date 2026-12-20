@@ -55,7 +55,9 @@ TEST_F(ServerVersionTest, EngineVersionFromSQL) {
     // Query the engine version directly to cross-check
     std::string verStr = GetEngineVersionFromServer();
     // Should be like "5.0.1" or "4.0.5"
-    EXPECT_GE(verStr.length(), 5u) << "Engine version too short: " << verStr;
+    if (const char* expected = std::getenv("FIREBIRD_ODBC_EXPECTED_ENGINE"))
+        EXPECT_EQ(verStr, expected) << "ODBC must use the same engine as database creation";
+    ASSERT_GE(verStr.length(), 5u) << "Engine version too short: " << verStr;
     // First char should be a digit >= 3
     EXPECT_GE(verStr[0], '3') << "Expected Firebird 3.0+: " << verStr;
 }

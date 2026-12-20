@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <cstdlib>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -39,16 +40,10 @@ protected:
     static HMODULE hDriver_;
 
     static void SetUpTestSuite() {
-        // All tests in this file require Phase 0 crash prevention fixes.
-        // Skip the DLL loading entirely — the driver DLL name (FirebirdODBC.dll)
-        // doesn't exist on vanilla master and the driver crashes on NULL handles.
-        // The GTEST_SKIP() in each test handles the per-test skip message.
-        //
-        // Original code loaded the driver DLL directly:
-        //   char exePath[MAX_PATH] = {};
-        //   GetModuleFileNameA(nullptr, exePath, MAX_PATH);
-        //   ...
-        //   hDriver_ = LoadLibraryA(path.c_str());
+        const char* dll = std::getenv("FIREBIRD_ODBC_TEST_DLL");
+        if (!dll) GTEST_SKIP() << "Set FIREBIRD_ODBC_TEST_DLL to the built driver path";
+        hDriver_ = LoadLibraryA(dll);
+        ASSERT_NE(hDriver_, nullptr) << "Cannot load " << dll;
     }
 
     static void TearDownTestSuite() {
@@ -652,9 +647,13 @@ TEST_F(NullHandleTests, SQLGetFunctionsNullDbc)
 
 TEST_F(NullHandleTests, SQLNativeSqlNullDbc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLNativeSql_t>("SQLNativeSql");
-    if (!fn) return;
+    ASSERT_NE(fn, nullptr);
+    using WideFn = SQLRETURN (SQL_API*)(SQLHDBC, SQLWCHAR*, SQLINTEGER, SQLWCHAR*, SQLINTEGER, SQLINTEGER*);
+    auto wide = getDriverFunc<WideFn>("SQLNativeSqlW");
+    ASSERT_NE(wide, nullptr);
+    SQLWCHAR query[] = {'S', 0};
+    EXPECT_EQ(wide(SQL_NULL_HDBC, query, SQL_NTS, nullptr, 0, nullptr), SQL_INVALID_HANDLE);
     SQLCHAR out[128];
     SQLINTEGER outLen;
     SQLRETURN rc = fn(SQL_NULL_HDBC, (SQLCHAR*)"SELECT 1", SQL_NTS,
