@@ -1,0 +1,173 @@
+{
+  "date": "2026-12-20",
+  "repository": "jabrugger/firebird-odbc-driver",
+  "branch": "codex/odbc-audit-2026-12-20",
+  "base_commit": "35fae3e58443396cb0093f725f4df2faf58776f6",
+  "evidence_commit": "67f8da3c1d8731b8e66782d2052f362841fb36c6",
+  "pull_request": {
+    "number": 53,
+    "url": "https://github.com/jabrugger/firebird-odbc-driver/pull/53",
+    "draft": true
+  },
+  "new_issues": [
+    {
+      "key": "log",
+      "number": 54,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/54",
+      "title": "[ODBC][Medium] Advertised LOG escape fails instead of computing the natural logarithm"
+    },
+    {
+      "key": "length",
+      "number": 55,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/55",
+      "title": "[ODBC][Medium] Advertised LENGTH escape generates invalid SQL; cover blanks, empty and NULL strings"
+    },
+    {
+      "key": "dayofyear",
+      "number": 56,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/56",
+      "title": "[ODBC][Medium] DAYOFYEAR escape is zero-based instead of the required 1–366 range"
+    },
+    {
+      "key": "database",
+      "number": 57,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/57",
+      "title": "[ODBC][Medium] SQL_FN_SYS_DBNAME is advertised but the standard DATABASE() escape fails"
+    },
+    {
+      "key": "numeric_rebind",
+      "number": 58,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/58",
+      "title": "[ODBC][High] Track upstream #300: character-typed NULL poisons later numeric parameter rebinds"
+    },
+    {
+      "key": "numeric_varchar",
+      "number": 59,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/59",
+      "title": "[ODBC][High] Validate repeated numeric/date/time binds to text parameters before adopting upstream #292"
+    },
+    {
+      "key": "guid",
+      "number": 60,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/60",
+      "title": "[ODBC][High] Track upstream #295: SQL_C_GUID input binding sends incorrect text/binary payloads"
+    },
+    {
+      "key": "savepoint",
+      "number": 61,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/61",
+      "title": "[ODBC][High] ROLLBACK TO is intercepted as a full rollback; add transactional savepoint regressions"
+    },
+    {
+      "key": "locktimeout",
+      "number": 62,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/62",
+      "title": "[ODBC][Medium] LOCKTIMEOUT is gated on Firebird major version 2 although this driver requires 3+"
+    },
+    {
+      "key": "plan",
+      "number": 63,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/63",
+      "title": "[Audit] Track ODBC remediation, test coverage and community PR adoption"
+    }
+  ],
+  "updated_issues": [
+    {
+      "number": 7,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/7",
+      "title": "[Security][Critical] Unicode/W layer: SQLWCHAR/wchar_t corruption, SQL_NTS negative indexing, and disabled ASan"
+    },
+    {
+      "number": 9,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/9",
+      "title": "[ODBC][High] Descriptor APIs: negative/OOB indices, incomplete SQLCopyDesc, SQL_DESC_COUNT inconsistency, and 64-bit field truncation"
+    },
+    {
+      "number": 11,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/11",
+      "title": "[ODBC][High] SQLGetConnectAttr overwrites caller length pointer; connection attributes lack validation and exception safety"
+    },
+    {
+      "number": 12,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/12",
+      "title": "[ODBC][High] Environment and statement attributes are non-compliant (ODBC version, envShare crash, APP_*_DESC, sizes)"
+    },
+    {
+      "number": 24,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/24",
+      "title": "[ODBC][High] Binding/fetch/execute APIs lack validations and state checks; SQLSetPos silently succeeds on UPDATE/DELETE"
+    },
+    {
+      "number": 25,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/25",
+      "title": "[ODBC][Medium] SQLGetFunctions / SQLGetInfo advertise unsupported capabilities and have OOB/null/format issues"
+    },
+    {
+      "number": 31,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/31",
+      "title": "[Quality][Medium] Compiler warnings/hardening disabled and CRT/architecture flags risky"
+    },
+    {
+      "number": 32,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/32",
+      "title": "[Tests/CI][High] Skipped regressions and disabled ASan hide ODBC contract failures"
+    },
+    {
+      "number": 34,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/34",
+      "title": "[Quality][High] Thread-safety: inconsistent locks, deadlock in SafeConnectThread, unsafe globals and setlocale in DllMain"
+    },
+    {
+      "number": 35,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/35",
+      "title": "[Quality][Medium] IscResultSet/Sqlda/IscOdbcStatement memory safety and leak bugs"
+    },
+    {
+      "number": 38,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/38",
+      "title": "[ODBC][High] 64-bit pointer/length truncation and incorrect ODBC version/handle metadata in SQLGetInfo/SQLColAttribute/SQLGetConnectAttr"
+    },
+    {
+      "number": 39,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/39",
+      "title": "[ODBC][High] Data conversion semantics: SQLGetData turns errors into warnings, ignores SQL_ARD_TYPE, and misses range/truncation SQLSTATEs"
+    },
+    {
+      "number": 40,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/40",
+      "title": "[ODBC][High] Cursor/rowset capabilities advertised but incomplete; SQLSetPos/row status/bulk semantics unsafe"
+    },
+    {
+      "number": 42,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/42",
+      "title": "[ODBC][Medium] SQLGetInfo/InfoItems correctness, pre-connect info, TypeInfo global mutation, and SQLGetInfoW string coverage"
+    },
+    {
+      "number": 46,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/46",
+      "title": "[Quality][Medium] Parameters/ParametersEvents::clear() does not reset count, causing stale iteration and null dereference"
+    },
+    {
+      "number": 48,
+      "url": "https://github.com/jabrugger/firebird-odbc-driver/issues/48",
+      "title": "[ODBC][Medium] SQLGetTypeInfo mutates global type metadata and returns unsorted rows"
+    }
+  ],
+  "validation": {
+    "original": {
+      "passed": 222,
+      "skipped": 166,
+      "failed": 0,
+      "total": 388
+    },
+    "corrected": {
+      "passed": 309,
+      "skipped": 158,
+      "failed": 23,
+      "total": 490
+    },
+    "fresh_database_runner_reproduced": true,
+    "driver_implementation_changed": false
+  },
+  "upstream_writes": false
+}
