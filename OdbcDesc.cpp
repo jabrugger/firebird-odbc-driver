@@ -638,8 +638,8 @@ SQLRETURN OdbcDesc::sqlGetDescField(int recNumber, int fieldId, SQLPOINTER ptr, 
 			
 		case SQL_DESC_OCTET_LENGTH:
 			if (record && ptr)
-				*(SQLINTEGER*) ptr = record->octetLength,
-				size = sizeof (SQLINTEGER);	
+				*(SQLLEN*) ptr = record->octetLength,
+				size = sizeof (SQLLEN);
 			break;
 			
 		case SQL_DESC_OCTET_LENGTH_PTR:
