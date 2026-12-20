@@ -1958,8 +1958,8 @@ SQLRETURN OdbcStatement::sqlGetData(int column, int cType, PTR pointer, SQLLEN b
 			int retcode = (convert->*bindCol.appRecord->fnConv)(bindCol.impRecord,bindCol.appRecord);
 			if ( retcode )
 			{
-				if ( retcode == SQL_NO_DATA )
-					return SQL_NO_DATA;
+				if (retcode == SQL_ERROR || retcode == SQL_NO_DATA)
+					return (SQLRETURN)retcode;
 				return SQL_SUCCESS_WITH_INFO;
 			}
 		}
