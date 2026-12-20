@@ -108,7 +108,9 @@ TEST_F(WCharTest, BindColAsWChar) {
 // --- Bind parameter as SQL_C_WCHAR ---
 
 TEST_F(WCharTest, BindParameterAsWChar) {
-    GTEST_SKIP() << "Crashes on Linux: SQLWCHAR is 4 bytes (UTF-32) on unixODBC but driver expects 2 bytes (UTF-16)";
+#ifndef _WIN32
+    GTEST_SKIP() << "Linux SQLWCHAR/wchar_t conversion remains unsafe; SQLWCHAR is normally UTF-16, wchar_t is normally 4 bytes (upstream #287/#291)";
+#endif
     SQLRETURN rc = SQLPrepare(hStmt,
         (SQLCHAR*)"INSERT INTO ODBC_TEST_WCHAR (ID, TXT) VALUES (?, ?)", SQL_NTS);
     ASSERT_TRUE(SQL_SUCCEEDED(rc));
@@ -123,7 +125,7 @@ TEST_F(WCharTest, BindParameterAsWChar) {
     SQLWCHAR wtxt[] = {'W', 'i', 'd', 'e', 'P', 'a', 'r', 'a', 'm', 0};
     SQLLEN wtxtInd = SQL_NTS;
     rc = SQLBindParameter(hStmt, 2, SQL_PARAM_INPUT, SQL_C_WCHAR, SQL_VARCHAR,
-                          200, 0, wtxt, 0, &wtxtInd);
+                          200, 0, wtxt, sizeof(wtxt), &wtxtInd);
     ASSERT_TRUE(SQL_SUCCEEDED(rc))
         << "BindParam(SQL_C_WCHAR) failed: "
         << GetOdbcError(SQL_HANDLE_STMT, hStmt);

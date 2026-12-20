@@ -33,6 +33,19 @@ cmake --build build-tests --config Release
 
 ## Running the tests
 
+On Windows, an already-built driver and installed Firebird 3+ can be tested in
+isolation without a permanent driver registration:
+
+```powershell
+python tests/run_isolated_audit.py --firebird-home 'C:\Program Files\Firebird\Firebird_3_0' --build-dir build-audit --ctest 'C:\path\to\ctest.exe'
+```
+
+The runner creates a fresh UTF8 embedded database and a temporary per-user DSN,
+executes CTest with a per-test timeout and removes only its own DSN on exit.
+The database, logs, JUnit and summary remain under build-audit/audit-runs.
+It propagates CTest's exit code, including 8 when contract tests fail.
+See [the retained audit evidence](../audit/2026-12-20/README.md).
+
 Set the `FIREBIRD_ODBC_CONNECTION` environment variable with a valid ODBC connection string, then run with CTest:
 
 ### Windows (PowerShell)
@@ -87,7 +100,7 @@ Standard ODBC functionality that the current driver supports. These tests are ex
 | `test_multi_statement.cpp` | ~4 | Multiple statement handles on one connection |
 | `test_stmthandles.cpp` | ~4 | 100+ simultaneous statement handles |
 | `test_wchar.cpp` | ~8 | SQL_C_WCHAR bind/fetch, truncation |
-| `test_escape_sequences.cpp` | ~6 | Escape sequence passthrough |
+| `test_escape_sequences.cpp` | 9 + 106 parameterized cases | Native SQL translation and ODBC scalar function contracts |
 
 ### Category B — Mixed pass/skip (~109 tests)
 
@@ -123,7 +136,51 @@ These files test features that don't exist on vanilla master. Every test is mark
 |------|--------|
 | `bench_fetch.cpp` | Benchmark, not a test — deferred to performance work |
 
-## Expected output
+## Contract and interpretation of results
+
+Tests use the documented ODBC contract as the primary reference for types,
+lengths, diagnostics, state transitions and escapes. If that contract leaves an
+ambiguity, the Microsoft ODBC Driver for SQL Server is a useful interoperability
+reference; SQL Server extensions and engine-specific behavior are not Firebird
+requirements. Driver Manager behavior must be distinguished from driver behavior.
+
+Relevant references:
+
+- [SQLNativeSql](https://learn.microsoft.com/en-us/sql/odbc/reference/syntax/sqlnativesql-function)
+- [Escape sequences](https://learn.microsoft.com/en-us/sql/odbc/reference/develop-app/escape-sequences-in-odbc)
+- [SQLGetInfo capability bits](https://learn.microsoft.com/en-us/sql/odbc/reference/syntax/sqlgetinfo-function)
+- [Scalar string functions](https://learn.microsoft.com/en-us/sql/odbc/reference/appendixes/string-functions)
+- [Scalar date/time functions](https://learn.microsoft.com/en-us/sql/odbc/reference/appendixes/time-date-and-interval-functions)
+- [Scalar numeric functions](https://learn.microsoft.com/en-us/sql/odbc/reference/appendixes/numeric-functions)
+
+The category tables above describe the historical suite and use approximate
+counts. The audited Windows x64 build originally discovered 388 tests: 222 passed
+and 166 skipped against an isolated Firebird 3.0.10 UTF8 database. After correcting
+escape expectations and Windows platform skips, the same driver discovers 490:
+309 pass, 158 skip and 23 fail. The failures are active regressions exposing driver
+defects; they must not be hidden by changing expected values or adding skips.
+
+The scalar escape tests exercise SQLExecDirect and SQLPrepare/SQLExecute as
+independent cases, compare values with native reference expressions, check
+lengths/null indicators and exhaust the result set. Samples cover every scalar
+function bit currently advertised in InfoItems.h, with extra cases for nested
+escapes, empty/NULL strings, trailing blanks and leap-year boundaries. This is
+not exhaustive testing of every argument combination or every possible optional
+ODBC scalar function. An optional function is skipped only when its SQLGetInfo bit
+is absent; an advertised function that fails execution fails the test.
+
+SQLNativeSql and SQLNativeSqlW are tested with SQL_NTS, explicit-length
+nonterminated input and both even and odd input lengths. The
+returned SQL is executed with SQL_ATTR_NOSCAN=SQL_NOSCAN_ON so a second translation
+cannot hide an incomplete first translation. Input preservation and the returned
+length/terminator are checked without assuming a particular spelling of native SQL.
+
+The WCHAR parameter and populated-descriptor copy cases now run on Windows. Their
+existing non-Windows skips remain until the conversion/deadlock issues are addressed.
+The descriptor copy test verifies types, data/indicator pointers, full-width buffer
+lengths and independence after rebinding the source, rather than just the record count.
+
+## Reading output
 
 When running against vanilla master, you should see output like:
 
@@ -134,7 +191,11 @@ When running against vanilla master, you should see output like:
 [  FAILED  ] 0 tests.
 ```
 
-**Zero failures** are expected. Tests that would fail on vanilla master are pre-emptively SKIP'd. As driver improvements are merged in future PRs, the corresponding `GTEST_SKIP()` markers will be removed, turning those tests into actual pass/fail tests.
+Some historical cases still use GTEST_SKIP for pending driver fixes. Those are
+coverage gaps, not passing tests. New contract tests report real failures directly.
+For each skipped case, distinguish an unavailable connection or optional capability
+from a known defect that has been excluded from execution. Platform-specific skips
+must be limited to the affected platforms.
 
 ## Connection string format
 

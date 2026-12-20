@@ -1,0 +1,17 @@
+{
+  "connection_rc": 0,
+  "driver_path": "C:\\Proyectos\\firebird-odbc-driver\\build-audit\\Release\\FirebirdODBC.dll",
+  "database": "C:\\Proyectos\\firebird-odbc-driver\\build-audit\\integration\\audit-utf8.fdb",
+  "driver_name": {
+    "rc": 0,
+    "value": "FirebirdODBC"
+  },
+  "driver_version": {
+    "rc": 0,
+    "value": "00.00.000"
+  },
+  "dbms_version": {
+    "rc": 0,
+    "value": "03.00.33601 WI-V Firebird 3.0"
+  }
+}
