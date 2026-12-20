@@ -90,7 +90,7 @@ public:
 	JString			localTypeName;
 	JString			name;
 	SQLSMALLINT		nullable;
-	SQLINTEGER		octetLength;
+	SQLLEN			octetLength;
 	SQLLEN			*octetLengthPtr;
 	SQLSMALLINT		parameterType;
 	SQLSMALLINT		precision;

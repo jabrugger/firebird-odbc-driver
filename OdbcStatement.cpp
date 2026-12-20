@@ -698,6 +698,7 @@ SQLRETURN OdbcStatement::sqlBindCol(int column, int targetType, SQLPOINTER targe
 		record->conciseType = targetType;
 		record->dataPtr = targetValuePtr;
 		record->indicatorPtr = indPtr;
+		record->octetLength = bufferLength;
 		record->length = bufferLength;
 		record->scale = 0;
 		record->isDefined = true;

@@ -366,3 +366,21 @@ TEST_F(CopyDescCrashTest, SetDescCountToZeroUnbindsAll) {
 
     SQLFreeHandle(SQL_HANDLE_DESC, hDesc);
 }
+
+// ===== SQL_DESC_OCTET_LENGTH is a SQLLEN and follows SQLBindCol =====
+
+TEST_F(DescriptorTest, BoundColumnOctetLengthIsSqlLen) {
+    SQLCHAR buffer[50] = {};
+    SQLLEN indicator = 0;
+    ASSERT_EQ(SQLBindCol(hStmt, 1, SQL_C_CHAR, buffer, sizeof(buffer), &indicator),
+              SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+
+    SQLHDESC hArd = SQL_NULL_HDESC;
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLGetStmtAttr(hStmt, SQL_ATTR_APP_ROW_DESC, &hArd, 0, NULL)));
+
+    // SQL_DESC_OCTET_LENGTH is SQLLEN: poison all of it, so a 4-byte write is visible.
+    SQLLEN octetLength = (SQLLEN)-1;
+    ASSERT_EQ(SQLGetDescField(hArd, 1, SQL_DESC_OCTET_LENGTH, &octetLength, 0, nullptr),
+              SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_DESC, hArd);
+    EXPECT_EQ(octetLength, (SQLLEN)sizeof(buffer));
+}
