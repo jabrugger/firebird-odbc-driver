@@ -31,6 +31,7 @@
 #if !defined(_ODBCSTATEMENT_H_)
 #define _ODBCSTATEMENT_H_
 
+#include <atomic>
 #include <mutex>
 #include "OdbcObject.h"
 
@@ -166,7 +167,10 @@ public:
 	int					numberColumns;
 	bool				registrationOutParameter;
 	bool				isRegistrationOutParameter;
-    int                 parameterNeedData;
+	int parameterNeedData;
+	enum class PutState { Idle, Token, Ready, Data, Null };
+	std::atomic<PutState> putState{PutState::Idle};
+	bool validDataParameter() const;
 	bool				eof;
 	std::mutex cancelMutex;
 	bool activeOperation = false;

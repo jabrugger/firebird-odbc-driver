@@ -170,6 +170,12 @@ def main():
             f"DSN={dsn};DATABASE={database};UID=SYSDBA;PWD=audit-local-only;"
             f"CHARSET=UTF8;CLIENT={client};"
         )
+        # Creation tests use a second, previously nonexistent path in this run only.
+        quoted_path = work / "a'b.fdb"
+        env["FIREBIRD_ODBC_CREATE_TEST"] = (
+            f"UID=SYSDBA;PWD={{test'only}};CHARSET=UTF8;CLIENT={client};"
+            f"CREATE_DB={quoted_path};"
+        )
         junit = work / "ctest.xml"
         command = [ctest, "--test-dir", str(build), "-C", args.configuration,
                    "--output-on-failure", "--timeout", "30",

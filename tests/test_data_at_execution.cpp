@@ -252,8 +252,8 @@ TEST_F(DataAtExecutionTest, CancelDuringDAE) {
     ASSERT_TRUE(SQL_SUCCEEDED(ret))
         << "SQLCancel failed: " << GetOdbcError(SQL_HANDLE_STMT, hStmt);
 
-    // Statement should be reusable after cancel
-    ReallocStmt();
+    // Reuse the exact same handle. Allocating another statement hid stale state.
+    ASSERT_EQ(SQLFreeStmt(hStmt, SQL_RESET_PARAMS), SQL_SUCCESS);
     ExecDirect("SELECT 1 FROM RDB$DATABASE");
     SQLINTEGER val = 0;
     SQLLEN ind = 0;
@@ -306,4 +306,146 @@ TEST_F(DataAtExecutionTest, BlobDAE) {
     ret = SQLFetch(hStmt);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
     EXPECT_STREQ((char*)buf, blobText.c_str());
+}
+
+TEST_F(DataAtExecutionTest, WideBlobExplicitAndTerminatedChunks) {
+    ASSERT_EQ(SQLPrepare(hStmt, (SQLCHAR*)"INSERT INTO ODBC_TEST_DAE (ID, VAL_BLOB) VALUES (410, ?)", SQL_NTS), SQL_SUCCESS);
+    SQLLEN marker = SQL_DATA_AT_EXEC;
+    int token = 7;
+    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_WCHAR, SQL_WLONGVARCHAR,
+                               100, 0, &token, 0, &marker), SQL_SUCCESS);
+    ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA);
+    SQLPOINTER requested = nullptr;
+    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_NEED_DATA);
+    ASSERT_EQ(requested, &token);
+    static const SQLWCHAR chunk[] = {'c', 'a', 'f', 0x00e9};
+    static const SQLWCHAR suffix[] = {'-', 'O', 'K', 0};
+    ASSERT_EQ(SQLPutData(hStmt, (SQLPOINTER)chunk, sizeof(chunk)), SQL_SUCCESS);
+    ASSERT_EQ(SQLPutData(hStmt, (SQLPOINTER)suffix, SQL_NTS), SQL_SUCCESS);
+    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_EQ(marker, SQL_DATA_AT_EXEC);
+    Commit();
+    ReallocStmt();
+    ExecDirect("SELECT CAST(VAL_BLOB AS VARCHAR(50) CHARACTER SET UTF8) FROM ODBC_TEST_DAE WHERE ID=410");
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    SQLCHAR value[64] = {};
+    SQLLEN length = -1;
+    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_CHAR, value, sizeof(value), &length), SQL_SUCCESS);
+    EXPECT_EQ(length, 8);
+    EXPECT_STREQ((char*)value, "caf\xc3\xa9-OK");
+}
+
+TEST_F(DataAtExecutionTest, RepeatExecutionPreservesMarkerAndToken) {
+    ASSERT_EQ(SQLPrepare(hStmt, (SQLCHAR*)"SELECT ID FROM ODBC_TEST_DAE WHERE VAL_TEXT = ?", SQL_NTS), SQL_SUCCESS);
+    int token = 42;
+    SQLLEN marker = SQL_LEN_DATA_AT_EXEC(5);
+    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_CHAR, SQL_VARCHAR, 200, 0,
+                               &token, 0, &marker), SQL_SUCCESS);
+    for (int expected : {1, 3}) {
+        ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA);
+        SQLPOINTER requested = nullptr;
+        ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_NEED_DATA);
+        ASSERT_EQ(requested, &token);
+        const char* text = expected == 1 ? "alpha" : "gamma";
+        ASSERT_EQ(SQLPutData(hStmt, (SQLPOINTER)text, 2), SQL_SUCCESS);
+        ASSERT_EQ(SQLPutData(hStmt, (SQLPOINTER)(text + 2), 3), SQL_SUCCESS);
+        ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_SUCCESS);
+        EXPECT_EQ(marker, SQL_LEN_DATA_AT_EXEC(5));
+        ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+        SQLINTEGER result = 0;
+        SQLLEN length = 0;
+        ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_SLONG, &result, sizeof(result), &length), SQL_SUCCESS);
+        EXPECT_EQ(result, expected);
+        ASSERT_EQ(SQLCloseCursor(hStmt), SQL_SUCCESS);
+    }
+}
+
+TEST_F(DataAtExecutionTest, NullBlobAndEmptyVarcharDiffer) {
+    ASSERT_EQ(SQLPrepare(hStmt, (SQLCHAR*)"INSERT INTO ODBC_TEST_DAE VALUES (411, ?, ?)", SQL_NTS), SQL_SUCCESS);
+    SQLLEN markers[] = {SQL_DATA_AT_EXEC, SQL_DATA_AT_EXEC};
+    for (int i = 0; i < 2; ++i)
+        ASSERT_EQ(SQLBindParameter(hStmt, i + 1, SQL_PARAM_INPUT, SQL_C_CHAR, i ? SQL_LONGVARCHAR : SQL_VARCHAR,
+                                   200, 0, &markers[i], 0, &markers[i]), SQL_SUCCESS);
+    ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA);
+    SQLPOINTER requested = nullptr;
+    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_NEED_DATA);
+    ASSERT_EQ(requested, &markers[0]);
+    ASSERT_EQ(SQLPutData(hStmt, nullptr, 0), SQL_SUCCESS);
+    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_NEED_DATA);
+    ASSERT_EQ(requested, &markers[1]);
+    ASSERT_EQ(SQLPutData(hStmt, nullptr, SQL_NULL_DATA), SQL_SUCCESS);
+    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_EQ(markers[0], SQL_DATA_AT_EXEC);
+    EXPECT_EQ(markers[1], SQL_DATA_AT_EXEC);
+    Commit();
+    ReallocStmt();
+    ExecDirect("SELECT ID FROM ODBC_TEST_DAE WHERE ID=411 AND VAL_TEXT='' AND VAL_BLOB IS NULL");
+    EXPECT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+}
+
+TEST_F(DataAtExecutionTest, WideVarcharChunks) {
+    SQLLEN marker = SQL_DATA_AT_EXEC;
+    ASSERT_EQ(SQLPrepare(hStmt, (SQLCHAR*)"SELECT ID FROM ODBC_TEST_DAE WHERE VAL_TEXT = ?", SQL_NTS), SQL_SUCCESS);
+    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_WCHAR, SQL_WVARCHAR, 200, 0,
+                               &marker, 0, &marker), SQL_SUCCESS);
+    ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA);
+    SQLPOINTER requested = nullptr;
+    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_NEED_DATA);
+    static const SQLWCHAR first[] = {'b','e'};
+    static const SQLWCHAR last[] = {'t','a'};
+    ASSERT_EQ(SQLPutData(hStmt, (SQLPOINTER)first, sizeof(first)), SQL_SUCCESS);
+    ASSERT_EQ(SQLPutData(hStmt, (SQLPOINTER)last, sizeof(last)), SQL_SUCCESS);
+    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_SUCCESS);
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    SQLINTEGER id = 0;
+    SQLLEN length = 0;
+    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_SLONG, &id, sizeof(id), &length), SQL_SUCCESS);
+    EXPECT_EQ(id, 2);
+}
+
+TEST_F(DataAtExecutionTest, StreamedArrayRejectedBeforeFirstWrite) {
+    SQLINTEGER ids[] = {412, 413};
+    SQLLEN lengths[] = {sizeof(SQLINTEGER), SQL_DATA_AT_EXEC};
+    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_PARAMSET_SIZE, (SQLPOINTER)2, 0), SQL_SUCCESS);
+    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0,
+                               ids, sizeof(ids[0]), lengths), SQL_SUCCESS);
+    ASSERT_EQ(SQLExecDirect(hStmt, (SQLCHAR*)"INSERT INTO ODBC_TEST_DAE (ID) VALUES (?)", SQL_NTS), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "HYC00");
+    ReallocStmt();
+    ExecDirect("SELECT ID FROM ODBC_TEST_DAE WHERE ID IN (412,413)");
+    EXPECT_EQ(SQLFetch(hStmt), SQL_NO_DATA);
+}
+
+TEST_F(DataAtExecutionTest, FixedValueCannotBeSentTwice) {
+    SQLLEN marker = SQL_DATA_AT_EXEC;
+    SQLINTEGER number = 2;
+    ASSERT_EQ(SQLPrepare(hStmt, (SQLCHAR*)"SELECT VAL_TEXT FROM ODBC_TEST_DAE WHERE ID = ?", SQL_NTS), SQL_SUCCESS);
+    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0,
+                               &marker, 0, &marker), SQL_SUCCESS);
+    ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA);
+    SQLPOINTER requested = nullptr;
+    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_NEED_DATA);
+    ASSERT_EQ(SQLPutData(hStmt, &number, sizeof(number)), SQL_SUCCESS);
+    EXPECT_EQ(SQLPutData(hStmt, &number, sizeof(number)), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "HY019");
+    EXPECT_EQ(marker, SQL_DATA_AT_EXEC);
+    SQLCancel(hStmt);
+}
+
+TEST_F(DataAtExecutionTest, ExplicitWideBlobKeepsEmbeddedZero) {
+    SQLLEN marker = SQL_DATA_AT_EXEC;
+    ASSERT_EQ(SQLPrepare(hStmt, (SQLCHAR*)"INSERT INTO ODBC_TEST_DAE (ID, VAL_BLOB) VALUES (414, ?)", SQL_NTS), SQL_SUCCESS);
+    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_WCHAR, SQL_WLONGVARCHAR, 100, 0,
+                               &marker, 0, &marker), SQL_SUCCESS);
+    ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA);
+    SQLPOINTER requested = nullptr;
+    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_NEED_DATA);
+    static const SQLWCHAR value[] = {'A', 0, 'B'};
+    ASSERT_EQ(SQLPutData(hStmt, (SQLPOINTER)value, sizeof(value)), SQL_SUCCESS);
+    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_SUCCESS);
+    Commit();
+    ReallocStmt();
+    ExecDirect("SELECT ID FROM ODBC_TEST_DAE WHERE ID=414 AND OCTET_LENGTH(VAL_BLOB)=3 "
+               "AND CAST(VAL_BLOB AS VARCHAR(3)) = 'A' || ASCII_CHAR(0) || 'B'");
+    EXPECT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
 }

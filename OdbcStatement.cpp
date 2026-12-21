@@ -183,7 +183,6 @@ static void TraceOutput(char * msg, intptr_t val)
 
 //	Bound Address + Binding Offset + ((Row Number - 1) x Element Size)
 //	*ptr = binding->pointer + bindOffsetPtr + ((1 - 1) * rowBindType); // <-- for single row
-#define GETBOUNDADDRESS(binding)	( (uintptr_t)binding->dataPtr + ( applicationParamDescriptor->headBindType ? (uintptr_t)bindOffsetPtr : 0 ) );
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -1704,6 +1703,8 @@ void OdbcStatement::releaseBindings()
 
 void OdbcStatement::releaseParameters()
 {
+	putState = PutState::Idle;
+	parameterNeedData = 0;
 	listBindIn->removeAll();
 
 	if ( statement->isActiveProcedure() )
@@ -2069,6 +2070,7 @@ SQLRETURN OdbcStatement::sqlExecute()
 		enFetch = NoneFetch;
 		releaseResultSet();
 		parameterNeedData = 0;
+		putState = PutState::Idle;
 		ActiveOperation operation(*this);
 		retcode = (this->*execute)();
 	}
@@ -2098,6 +2100,7 @@ SQLRETURN OdbcStatement::sqlExecDirect(SQLCHAR * sql, int sqlLength)
 	{
 		enFetch = NoneFetch;
 		parameterNeedData = 0;
+		putState = PutState::Idle;
 		ActiveOperation operation(*this);
 		retcode = (this->*execute)();
 	}
@@ -2133,12 +2136,14 @@ void OdbcStatement::rebindParam ( bool initAttrDataAtExec )
 		{
 			SQLLEN * length;
 
-			if ( !applicationParamDescriptor->headBindOffsetPtr )
+			if (!recordApp->indicatorPtr || !applicationParamDescriptor->headBindOffsetPtr)
 				length = recordApp->indicatorPtr;
 			else
 				length = (SQLLEN*)((char*)recordApp->indicatorPtr + *applicationParamDescriptor->headBindOffsetPtr);
 	
-			recordApp->data_at_exec = length && 
+			recordApp->startedTransfer = false;
+			recordApp->dataOffset = 0;
+			recordApp->data_at_exec = length &&
 				(*length == SQL_DATA_AT_EXEC || *length <= SQL_LEN_DATA_AT_EXEC_OFFSET);
 		}
 	}
@@ -2476,6 +2481,8 @@ SQLRETURN OdbcStatement::sqlCancel()
 	{
 		if (activeOperation)
 			statement->cancel();
+		else
+			putState = PutState::Idle;
 	}
 	catch (...)
 	{
@@ -2994,36 +3001,43 @@ SQLRETURN OdbcStatement::inputParam( bool arrayColumnWiseBinding )
 												&bindOffsetIndColumnWiseBinding );
 			}
 
-			if ( record->data_at_exec )
+			if (applicationParamDescriptor->headArraySize > 1 && record->indicatorPtr)
+			{
+				const SQLLEN offset = arrayColumnWiseBinding ? bindOffsetIndColumnWiseBinding :
+					(applicationParamDescriptor->headBindOffsetPtr ? *applicationParamDescriptor->headBindOffsetPtr : 0);
+				SQLLEN length;
+				memcpy(&length, (const char*)record->indicatorPtr + offset, sizeof(length));
+				if (length == SQL_DATA_AT_EXEC || length <= SQL_LEN_DATA_AT_EXEC_OFFSET)
+					return sqlReturn(SQL_ERROR, "HYC00", "Data-at-execution arrays are not supported");
+			}
+			if (record->data_at_exec && applicationParamDescriptor->headArraySize == 1)
 			{
 				parameterNeedData = n;
 				
-				if ( record->startedTransfer )
+				if (record->startedTransfer)
 				{
-					if ( record->isBlobOrArray )
-						transferDataToBlobParam ( record );
-					else
+					record->startedTransfer = false;
+					record->dataOffset = 0;
+					if (putState == PutState::Null)
 					{
-						record->startedTransfer = false;
-						record->dataOffset = 0;
+						DescRecord* target = (*listBindIn)[n - 1].impRecord;
+						if (!target || !target->indicatorPtr)
+							return sqlReturn(SQL_ERROR, "HY010", "Missing parameter indicator");
+						*(short*)target->indicatorPtr = SQL_NULL_DATA;
 					}
+					else if (record->isBlobOrArray)
+					{
+						const SQLRETURN rc = transferDataToBlobParam(record);
+						if (!SQL_SUCCEEDED(rc)) return rc;
+					}
+					putState = PutState::Idle;
 					continue;
 				}
 
-				record->isBlobOrArray = metaData->isBlobOrArray ( parameterNeedData );
-
-				if ( record->isBlobOrArray )
-				{
-					switch (record->conciseType)
-					{
-					case SQL_C_CHAR:
-					case SQL_C_WCHAR:
-					case SQL_C_BINARY:
-						if ( !record->dataBlobPtr )
-							metaData->createBlobDataTransfer ( parameterNeedData, record->dataBlobPtr );
-					}
-				}
-
+				record->isBlobOrArray = metaData->isBlobOrArray(n);
+				if (record->isBlobOrArray && !record->dataBlobPtr)
+					metaData->createBlobDataTransfer(n, record->dataBlobPtr);
+				putState = PutState::Token;
 				return SQL_NEED_DATA;
 			}
 			else if( record->dataPtr || 
@@ -3117,6 +3131,24 @@ SQLRETURN OdbcStatement::executeStatementParamArray()
 	if (statusPtr)
 		for (int i = 0; i < nCountRow; ++i)
 			statusPtr[i] = SQL_PARAM_UNUSED;
+
+	// Resuming a batch would re-execute earlier rows. Reject unsupported
+	// streamed arrays before the first write, even if a later row streams.
+	const int parameters = statement->getStatementMetaDataIPD()->getColumnCount();
+	for (int n = 1; n <= parameters && n <= applicationParamDescriptor->headCount; ++n)
+	{
+		const auto* indicator = applicationParamDescriptor->getDescRecord(n)->indicatorPtr;
+		if (!indicator) continue;
+		for (int i = 0; i < nCountRow; ++i)
+		{
+			if (operations && operations[i] == SQL_PARAM_IGNORE) continue;
+			const SQLLEN stride = columnWise ? sizeof(SQLLEN) : rowSize;
+			SQLLEN length;
+			memcpy(&length, (const char*)indicator + offset + stride * i, sizeof(length));
+			if (length == SQL_DATA_AT_EXEC || length <= SQL_LEN_DATA_AT_EXEC_OFFSET)
+				return sqlReturn(SQL_ERROR, "HYC00", "Data-at-execution arrays are not supported");
+		}
+	}
 
 	bool first = true;
 	for (rowNumberParamArray = 0; rowNumberParamArray < nCountRow; ++rowNumberParamArray, offset += rowSize)
@@ -3284,156 +3316,214 @@ SQLRETURN OdbcStatement::sqlGetTypeInfo(int dataType)
 	return sqlSuccess();
 }
 
-SQLRETURN OdbcStatement::sqlParamData(SQLPOINTER *ptr)
-{	
-	SQLRETURN retcode = sqlSuccess();
-
-	clearErrors();
-
-	if (parameterNeedData == 0)
-		return sqlReturn (SQL_ERROR, "HY010", "Function sequence error :: OdbcStatement::sqlParamData");
-
-    if (parameterNeedData-1 > implementationParamDescriptor->headCount)
-		return sqlReturn (SQL_ERROR, "HY000", "General error :: OdbcStatement::sqlParamData");
-
-	DescRecord *binding = applicationParamDescriptor->getDescRecord ( parameterNeedData );
-	SQLLEN *bindOffsetPtr = applicationParamDescriptor->headBindOffsetPtr;
-
-	*(uintptr_t*)ptr = GETBOUNDADDRESS(binding);
-
-	if( binding->indicatorPtr && binding->data_at_exec )
-	{
-		if ( binding->startedTransfer )
-		{
-			; // continue into (this->*execute)();
-		}
-		else
-		{
-			StatementMetaData *metaData = statement->getStatementMetaDataIPD();
-
-			if( metaData )
-			{
-				binding->isBlobOrArray = metaData->isBlobOrArray(parameterNeedData);
-
-				if ( binding->isBlobOrArray )
-				{
-					switch (binding->conciseType)
-					{
-					case SQL_C_CHAR:
-					case SQL_C_WCHAR:
-					case SQL_C_BINARY:
-						if ( !binding->dataBlobPtr )
-						{
-							binding->startedTransfer = false;
-							metaData->createBlobDataTransfer ( parameterNeedData, binding->dataBlobPtr );
-						}
-						if ( !binding->startedTransfer )
-							binding->beginBlobDataTransfer();
-					}
-				}
-			}
-
-			return SQL_NEED_DATA;
-		}
-	}
-	
-	try
-	{
-		int saveParameter = parameterNeedData;
-
-		ActiveOperation operation(*this);
-		retcode = (this->*execute)();
-		
-		if ( retcode == SQL_NEED_DATA && saveParameter != parameterNeedData )
-		{
-			binding = applicationParamDescriptor->getDescRecord ( parameterNeedData );
-			*(uintptr_t*)ptr = GETBOUNDADDRESS(binding);
-		}
-	}
-	catch (const SQLException &ex)
-	{
-		postError ("HY000", ex);
-		retcode = SQL_ERROR;
-	}
-	catch (const std::exception &ex)
-	{
-		postError ("HY000", ex);
-		retcode = SQL_ERROR;
-	}
-
-	if (retcode && retcode != SQL_SUCCESS_WITH_INFO)
-		return retcode;
-
-	return sqlSuccess();
+bool OdbcStatement::validDataParameter() const
+{
+	return parameterNeedData > 0 && listBindIn &&
+		parameterNeedData <= listBindIn->GetCount() &&
+		parameterNeedData <= applicationParamDescriptor->headCount &&
+		parameterNeedData <= implementationParamDescriptor->headCount &&
+		(*listBindIn)[parameterNeedData - 1].column == parameterNeedData;
 }
 
-SQLRETURN OdbcStatement::sqlPutData (SQLPOINTER value, SQLLEN valueSize)
+SQLRETURN OdbcStatement::sqlParamData(SQLPOINTER* ptr) try
 {
-	if (parameterNeedData == 0)
-		return sqlReturn (SQL_ERROR, "HY010", "Function sequence error :: OdbcStatement::sqlPutData");
+	clearErrors();
+	if (!validDataParameter() || putState == PutState::Idle || putState == PutState::Ready)
+		return sqlReturn(SQL_ERROR, "HY010", "Function sequence error");
 
-    if (parameterNeedData > implementationParamDescriptor->headCount)
-		return sqlReturn (SQL_ERROR, "HY000", "General error :: OdbcStatement::sqlPutData");
-
-	DescRecord *binding = applicationParamDescriptor->getDescRecord (parameterNeedData);
-
-	if ( valueSize != SQL_NULL_DATA && binding->isBlobOrArray )
+	if (putState != PutState::Token)
 	{
-		if ( !binding->startedTransfer )
-			binding->beginBlobDataTransfer();
-
-		if ( valueSize == SQL_NTS )
-			if ( binding->conciseType == SQL_C_WCHAR )
-				valueSize = (SQLINTEGER)wcslen( (wchar_t*)value ) * sizeof(wchar_t);
-			else // if ( binding->conciseType == SQL_C_CHAR )
-				valueSize = (SQLINTEGER)strlen( (char*)value );
-
-		if( valueSize )
+		ActiveOperation operation(*this);
+		const SQLRETURN rc = (this->*execute)();
+		if (rc != SQL_NEED_DATA)
 		{
-			if ( binding->conciseType == SQL_C_WCHAR )
-			{
-				CBindColumn &bindParam = (*listBindIn)[ parameterNeedData - 1 ];
-
-				// for WcsToMbs we need to assure a L'\0' terminated source buffer
-				wchar_t* wcEnd = ((wchar_t*) value) + valueSize / sizeof(wchar_t);
-				wchar_t wcSave = *wcEnd;
-				*wcEnd = L'\0';
-
-				// ipd->headSqlVarPtr->getSqlMultiple() cannot be used to calculate the conversion
-				// buffer size, because for blobs it seems to return always 1
-				// so we call the conversion function to calculate the required buffer size
-				// size_t lenMbs = valueSize / sizeof(wchar_t) * ipd->headSqlVarPtr->getSqlMultiple();
-				size_t lenMbs = bindParam.impRecord->WcsToMbs(NULL, (const wchar_t*)value, 0 );
-				char* tempValue = new char[lenMbs+1];
-				lenMbs = bindParam.impRecord->WcsToMbs(tempValue, (const wchar_t*)value, lenMbs );
-				binding->putBlobSegmentData (lenMbs, tempValue);
-				delete [] tempValue;
-
-				*wcEnd = wcSave;
-			}
-			else
-				binding->putBlobSegmentData (valueSize, value);
+			putState = PutState::Idle;
+			return rc == SQL_SUCCESS ? sqlSuccess() : rc;
 		}
+		if (!validDataParameter() || putState != PutState::Token)
+			return sqlReturn(SQL_ERROR, "HY010", "Invalid data-at-execution parameter");
+	}
+
+	DescRecord* binding = (*listBindIn)[parameterNeedData - 1].appRecord;
+	if (!binding || !binding->indicatorPtr || !binding->data_at_exec)
+		return sqlReturn(SQL_ERROR, "HY010", "Missing data-at-execution binding");
+	if (ptr)
+	{
+		const SQLLEN* offset = applicationParamDescriptor->headBindOffsetPtr;
+		*ptr = (SQLPOINTER)((uintptr_t)binding->dataPtr + (offset ? *offset : 0));
+	}
+	putState = PutState::Ready;
+	return SQL_NEED_DATA;
+}
+catch (const SQLException& ex)
+{
+	putState = PutState::Idle;
+	postError("HY000", ex);
+	return SQL_ERROR;
+}
+catch (const std::bad_alloc&)
+{
+	putState = PutState::Idle;
+	return sqlReturn(SQL_ERROR, "HY001", "Memory allocation error");
+}
+catch (...)
+{
+	putState = PutState::Idle;
+	return sqlReturn(SQL_ERROR, "HY000", "Parameter transfer failed");
+}
+
+SQLRETURN OdbcStatement::sqlPutData(SQLPOINTER value, SQLLEN size) try
+{
+	clearErrors();
+	if (!validDataParameter() || putState == PutState::Idle || putState == PutState::Token)
+		return sqlReturn(SQL_ERROR, "HY010", "Function sequence error");
+
+	CBindColumn& parameter = (*listBindIn)[parameterNeedData - 1];
+	DescRecord* binding = parameter.appRecord;
+	DescRecord* target = parameter.impRecord;
+	if (!binding || !target || !binding->indicatorPtr || !binding->data_at_exec)
+		return sqlReturn(SQL_ERROR, "HY010", "Missing data-at-execution binding");
+
+	const bool wide = binding->conciseType == SQL_C_WCHAR;
+	const bool text = wide || binding->conciseType == SQL_C_CHAR;
+	const bool variable = text || binding->conciseType == SQL_C_BINARY;
+	if (putState == PutState::Null ||
+		(putState == PutState::Data && (size == SQL_NULL_DATA || size == SQL_DEFAULT_PARAM)))
+		return sqlReturn(SQL_ERROR, "HY020", "Attempt to concatenate a null value");
+	if (size == SQL_NULL_DATA)
+	{
+		binding->startedTransfer = true;
+		putState = PutState::Null;
+		return SQL_SUCCESS;
+	}
+	if (size == SQL_DEFAULT_PARAM)
+		return sqlReturn(SQL_ERROR, "07S01", "Default parameter unavailable");
+	const bool allowsPieces = binding->isBlobOrArray || target->type == SQL_CHAR ||
+		target->type == SQL_VARCHAR || target->type == SQL_LONGVARCHAR ||
+		target->type == SQL_WCHAR || target->type == SQL_WVARCHAR || target->type == SQL_WLONGVARCHAR ||
+		target->type == SQL_BINARY || target->type == SQL_VARBINARY || target->type == SQL_LONGVARBINARY;
+	if (putState == PutState::Data && (!variable || !allowsPieces))
+		return sqlReturn(SQL_ERROR, "HY019", "Fixed-size parameter sent in pieces");
+	if (!value && (size != 0 || !variable))
+		return sqlReturn(SQL_ERROR, "HY009", "Invalid use of null pointer");
+	if (size == SQL_NTS && text)
+	{
+		if (wide)
+		{
+			const SQLWCHAR* p = (const SQLWCHAR*)value;
+			size = 0;
+			while (p[size]) ++size;
+			size *= sizeof(SQLWCHAR);
+		}
+		else size = (SQLLEN)strlen((const char*)value);
+	}
+	if (size < 0 || size > INT_MAX || (wide && size % sizeof(SQLWCHAR)))
+		return sqlReturn(SQL_ERROR, "HY090", "Invalid data length");
+	if (!variable)
+	{
+		size = applicationParamDescriptor->getConciseSize(binding->conciseType, 0);
+		if (size <= 0 || size > (SQLLEN)sizeof(SQL_INTERVAL_STRUCT))
+			return sqlReturn(SQL_ERROR, "HY003", "Invalid application buffer type");
+	}
+
+	// The connection converter consumes terminated native strings. Copy only
+	// the declared span and preserve embedded NULs between converted runs.
+	std::vector<char> encoded;
+	if (wide && size)
+	{
+		const size_t units = (size_t)size / sizeof(SQLWCHAR);
+		std::vector<wchar_t> input(units + 1);
+		for (size_t i = 0; i < units; ++i)
+		{
+			SQLWCHAR unit;
+			memcpy(&unit, (const char*)value + i * sizeof(unit), sizeof(unit));
+			input[i] = unit;
+		}
+		for (size_t i = 0; i < units;)
+		{
+			if (!input[i])
+			{
+				encoded.push_back(0);
+				++i;
+				continue;
+			}
+			const size_t count = wcslen(input.data() + i);
+			const size_t required = target->WcsToMbs(nullptr, input.data() + i, count);
+			const size_t start = encoded.size();
+			if (start >= INT_MAX || required >= (size_t)INT_MAX - start)
+				return sqlReturn(SQL_ERROR, "22018", "Invalid wide text or length");
+			encoded.resize(start + required + 1);
+			const size_t written = target->WcsToMbs(encoded.data() + start, input.data() + i, required + 1);
+			if (written > required)
+				return sqlReturn(SQL_ERROR, "22018", "Invalid wide text");
+			encoded.resize(start + written);
+			i += count;
+		}
+		size = (SQLLEN)encoded.size();
+		value = encoded.data();
+	}
+
+	SQLRETURN rc = SQL_SUCCESS;
+	if (binding->isBlobOrArray)
+	{
+		if (!binding->dataBlobPtr || !variable)
+			return sqlReturn(SQL_ERROR, "07006", "Unsupported BLOB input type");
+		if (!binding->startedTransfer) binding->beginBlobDataTransfer();
+		if (size) binding->putBlobSegmentData((int)size, value);
 	}
 	else
 	{
-		if ( !binding->startedTransfer )
-			binding->startedTransfer = true;
+		auto conversion = binding->fnConv;
+		if (wide && conversion == &OdbcConvert::transferStringWToAllowedType)
+			conversion = &OdbcConvert::transferStringToAllowedType;
+		if (!conversion || (wide && conversion != &OdbcConvert::transferStringToAllowedType))
+			return sqlReturn(SQL_ERROR, "07006", "Unsupported parameter conversion");
+		if (size > INT_MAX - binding->dataOffset)
+			return sqlReturn(SQL_ERROR, "22001", "Parameter data too long");
 
-		if ( valueSize == SQL_NTS )
-			if ( binding->conciseType == SQL_C_WCHAR )
-				valueSize = (SQLINTEGER)wcslen( (wchar_t*)value ) * sizeof(wchar_t);
-			else // if ( binding->conciseType == SQL_C_CHAR )
-				valueSize = (SQLINTEGER)strlen( (char*)value );
-
-		CBindColumn &bindParam = (*listBindIn)[ parameterNeedData - 1 ];
-		SQLPOINTER valueSave = binding->dataPtr;
-		binding->dataPtr = value;
-		*binding->indicatorPtr = valueSize;
-		(convert->*bindParam.appRecord->fnConv)(bindParam.appRecord,bindParam.impRecord);
-		binding->dataPtr = valueSave;
+		// The caller's indicator is the persistent DAE marker, not a writable
+		// length slot. Restore the descriptor and converter even on exceptions.
+		auto& bytes = binding->putBuffer;
+		bytes.resize((size_t)size + 1);
+		if (size) memcpy(bytes.data(), value, (size_t)size);
+		bytes[(size_t)size] = 0;
+		struct RestoreBinding
+		{
+			DescRecord* record;
+			SQLPOINTER token;
+			SQLLEN *indicator, *octets, *offset;
+			OdbcConvert* converter;
+			~RestoreBinding()
+			{
+				record->dataPtr = token;
+				record->indicatorPtr = indicator;
+				record->octetLengthPtr = octets;
+				converter->setBindOffsetPtrFrom(offset, offset);
+			}
+		} restore{binding, binding->dataPtr, binding->indicatorPtr, binding->octetLengthPtr,
+				  applicationParamDescriptor->headBindOffsetPtr, convert};
+		convert->setBindOffsetPtrFrom(nullptr, nullptr);
+		binding->dataPtr = bytes.data();
+		binding->indicatorPtr = binding->octetLengthPtr = &size;
+		rc = (convert->*conversion)(binding, target);
+		if (!SQL_SUCCEEDED(rc)) return rc;
 	}
-	return sqlSuccess();
+	binding->startedTransfer = true;
+	putState = PutState::Data;
+	return rc;
+}
+catch (const SQLException& ex)
+{
+	postError("HY000", ex);
+	return SQL_ERROR;
+}
+catch (const std::bad_alloc&)
+{
+	return sqlReturn(SQL_ERROR, "HY001", "Memory allocation error");
+}
+catch (...)
+{
+	return sqlReturn(SQL_ERROR, "HY000", "Data transfer failed");
 }
 
 inline

@@ -917,6 +917,99 @@ TEST_F(DirectDriverTest, SavedFileOmitsCredentialsAndDoesNotCarryOver) {
 }
 #endif
 
+#ifdef _WIN32
+TEST_F(DirectDriverTest, CreateDatabaseWithQuotedPath) {
+    const char* base = std::getenv("FIREBIRD_ODBC_CREATE_TEST");
+    if (!base) GTEST_SKIP() << "Requires an isolated creation path supplied by run_isolated_audit.py";
+    auto connect = getDriverFunc<SQLDriverConnect_t>("SQLDriverConnect");
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    auto exec = getDriverFunc<SQLExecDirect_t>("SQLExecDirect");
+    auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
+    auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    ASSERT_TRUE(connect && alloc && exec && fetch && get && disconnect);
+    const auto create = [&](const char* pageSize) {
+        std::string input = std::string(base) + "PageSize=" + pageSize + ";";
+        return connect(dbc, nullptr, (SQLCHAR*)input.c_str(), SQL_NTS, nullptr, 0, nullptr, SQL_DRIVER_NOPROMPT);
+    };
+    ASSERT_EQ(create("8192bytes"), SQL_ERROR);
+    ASSERT_TRUE(SQL_SUCCEEDED(create("8192")));
+    SQLHSTMT stmt = nullptr;
+    ASSERT_EQ(alloc(SQL_HANDLE_STMT, dbc, &stmt), SQL_SUCCESS);
+    SQLCHAR query[] = "SELECT TRIM(RDB$CHARACTER_SET_NAME), MON$PAGE_SIZE, MON$SQL_DIALECT "
+                      "FROM RDB$DATABASE CROSS JOIN MON$DATABASE";
+    ASSERT_EQ(exec(stmt, query, SQL_NTS), SQL_SUCCESS);
+    ASSERT_EQ(fetch(stmt), SQL_SUCCESS);
+    SQLCHAR charset[32] = {};
+    SQLLEN length = 0;
+    SQLINTEGER size = 0, dialect = 0;
+    ASSERT_EQ(get(stmt, 1, SQL_C_CHAR, charset, sizeof(charset), &length), SQL_SUCCESS);
+    ASSERT_EQ(get(stmt, 2, SQL_C_SLONG, &size, sizeof(size), &length), SQL_SUCCESS);
+    ASSERT_EQ(get(stmt, 3, SQL_C_SLONG, &dialect, sizeof(dialect), &length), SQL_SUCCESS);
+    EXPECT_STREQ((char*)charset, "UTF8");
+    EXPECT_EQ(size, 8192);
+    EXPECT_EQ(dialect, 3);
+    EXPECT_EQ(release(SQL_HANDLE_STMT, stmt), SQL_SUCCESS);
+    EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
+}
+#endif
+
+TEST_F(DirectDriverTest, PutDataStateAndLengthDiagnostics) {
+    ASSERT_NO_FATAL_FAILURE(Connect());
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    auto prepare = getDriverFunc<SQLPrepare_t>("SQLPrepare");
+    auto bind = getDriverFunc<SQLBindParameter_t>("SQLBindParameter");
+    auto execute = getDriverFunc<SQLExecute_t>("SQLExecute");
+    auto param = getDriverFunc<SQLParamData_t>("SQLParamData");
+    auto put = getDriverFunc<SQLPutData_t>("SQLPutData");
+    auto cancel = getDriverFunc<SQLCancel_t>("SQLCancel");
+    auto diag = getDriverFunc<SQLGetDiagRec_t>("SQLGetDiagRec");
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    ASSERT_TRUE(alloc && prepare && bind && execute && param && put && cancel && diag && disconnect);
+    SQLHSTMT stmt = nullptr;
+    ASSERT_EQ(alloc(SQL_HANDLE_STMT, dbc, &stmt), SQL_SUCCESS);
+    auto state = [&](const char* expected) {
+        SQLCHAR code[6] = {}, message[256] = {};
+        SQLINTEGER native = 0;
+        SQLSMALLINT length = 0;
+        ASSERT_EQ(diag(SQL_HANDLE_STMT, stmt, 1, code, &native, message, sizeof(message), &length), SQL_SUCCESS);
+        EXPECT_STREQ((char*)code, expected);
+    };
+    SQLLEN marker = SQL_DATA_AT_EXEC;
+    SQLWCHAR chunk[] = {'A'};
+    EXPECT_EQ(put(stmt, chunk, sizeof(chunk)), SQL_ERROR);
+    state("HY010");
+    ASSERT_EQ(prepare(stmt, (SQLCHAR*)"SELECT CAST(? AS VARCHAR(20)) FROM RDB$DATABASE", SQL_NTS), SQL_SUCCESS);
+    ASSERT_EQ(bind(stmt, 1, SQL_PARAM_INPUT, SQL_C_WCHAR, SQL_WVARCHAR, 20, 0, &marker, 0, &marker), SQL_SUCCESS);
+    ASSERT_EQ(execute(stmt), SQL_NEED_DATA);
+    EXPECT_EQ(put(stmt, chunk, sizeof(chunk)), SQL_ERROR);
+    state("HY010");
+    ASSERT_EQ(param(stmt, nullptr), SQL_NEED_DATA);
+    EXPECT_EQ(put(stmt, nullptr, sizeof(chunk)), SQL_ERROR);
+    state("HY009");
+    EXPECT_EQ(put(stmt, chunk, 1), SQL_ERROR);
+    state("HY090");
+    EXPECT_EQ(put(stmt, chunk, -10), SQL_ERROR);
+    state("HY090");
+    ASSERT_EQ(put(stmt, chunk, sizeof(chunk)), SQL_SUCCESS);
+    EXPECT_EQ(put(stmt, nullptr, SQL_NULL_DATA), SQL_ERROR);
+    state("HY020");
+    EXPECT_EQ(marker, SQL_DATA_AT_EXEC);
+    ASSERT_EQ(cancel(stmt), SQL_SUCCESS);
+    EXPECT_EQ(param(stmt, nullptr), SQL_ERROR);
+    state("HY010");
+    ASSERT_EQ(execute(stmt), SQL_NEED_DATA);
+    SQLPOINTER requested = nullptr;
+    ASSERT_EQ(param(stmt, &requested), SQL_NEED_DATA);
+    EXPECT_EQ(requested, &marker);
+    ASSERT_EQ(put(stmt, chunk, sizeof(chunk)), SQL_SUCCESS);
+    ASSERT_EQ(param(stmt, nullptr), SQL_SUCCESS);
+    EXPECT_EQ(put(stmt, chunk, sizeof(chunk)), SQL_ERROR);
+    state("HY010");
+    EXPECT_EQ(release(SQL_HANDLE_STMT, stmt), SQL_SUCCESS);
+    EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
+}
+
 TEST_F(DirectDriverTest, TruncationLengthsAtDriverBoundary) {
     ASSERT_NO_FATAL_FAILURE(Connect());
     for (bool wide : {false, true}) {
