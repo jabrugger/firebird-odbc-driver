@@ -606,6 +606,10 @@ SQLRETURN OdbcConnection::sqlDriverConnect(SQLHWND hWnd, const SQLCHAR * connect
 	if (!parseAttributes(connectString, stringLength(connectString, connectStringLength), false, attributes))
 		return sqlReturn(SQL_ERROR, "HY000", "Malformed connection string");
 	JString driver = DRIVER_FULL_NAME;
+	// A new call must not inherit credentials or a file write request.
+	password = "";
+	savedsn = "";
+	filedsn = "";
 	bool quotedDriver = false;
 	for (const auto& attribute : attributes)
 	{
@@ -807,6 +811,7 @@ SQLRETURN OdbcConnection::sqlBrowseConnect(SQLCHAR * inConnectionString, SQLSMAL
 	if (!parseAttributes(inConnectionString, stringLength(inConnectionString, stringLength1), true, attributes))
 		return sqlReturn(SQL_ERROR, "HY000", "Malformed browse string");
 	JString driver = DRIVER_FULL_NAME;
+	if (!levelBrowseConnect) password = "";
 	levelBrowseConnect = 0;
 	for (const auto& attribute : attributes)
 	{

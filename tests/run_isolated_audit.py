@@ -42,7 +42,8 @@ def loopback_login(archive, work, engine, env, dsn, client):
         server_env = os.environ.copy()
         server_env["FIREBIRD"] = root
         db = home / "auth.fdb"
-        password = secrets.token_hex(12)
+        # Exercise literal inline credentials beyond the former 40-byte threshold.
+        password = secrets.token_hex(24)
         setup = (f"CREATE DATABASE '{str(db).replace(chr(39), chr(39)*2)}' USER 'SYSDBA';\n"
                  f"CREATE USER SYSDBA PASSWORD '{password}';\nCOMMIT;\n"
                  "SELECT RDB$GET_CONTEXT('SYSTEM','ENGINE_VERSION') FROM RDB$DATABASE;\nQUIT;\n")

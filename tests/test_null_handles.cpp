@@ -879,6 +879,44 @@ TEST_F(DirectDriverTest, BrowseCompletedStringOmitsPassword) {
     EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
 }
 
+#ifdef _WIN32
+TEST_F(DirectDriverTest, SavedFileOmitsCredentialsAndDoesNotCarryOver) {
+    auto connect = getDriverFunc<SQLDriverConnect_t>("SQLDriverConnect");
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    const char* env = std::getenv("FIREBIRD_ODBC_CONNECTION");
+    ASSERT_TRUE(connect && disconnect && env);
+    char dir[MAX_PATH] = {};
+    DWORD size = GetTempPathA(MAX_PATH, dir);
+    ASSERT_TRUE(size && size < MAX_PATH);
+    const std::string path = std::string(dir) + "FBOdbc-" + std::to_string(GetCurrentProcessId())
+                           + "-" + std::to_string(GetTickCount64()) + ".dsn";
+    HANDLE file = CreateFileA(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                              FILE_ATTRIBUTE_TEMPORARY, nullptr);
+    ASSERT_NE(file, INVALID_HANDLE_VALUE);
+    CloseHandle(file);
+    struct Cleanup {
+        const std::string& path;
+        ~Cleanup() { DeleteFileA(path.c_str()); }
+    } cleanup{path};
+    for (const char* key : {"Password", "PWD"})
+        ASSERT_TRUE(WritePrivateProfileStringA("ODBC", key, "old-test-value", path.c_str()));
+    std::string input = std::string(env) + ";SAVEDSN={" + path + "};";
+    ASSERT_TRUE(SQL_SUCCEEDED(connect(dbc, nullptr, (SQLCHAR*)input.c_str(), SQL_NTS,
+                                      nullptr, 0, nullptr, SQL_DRIVER_NOPROMPT)));
+    ASSERT_EQ(disconnect(dbc), SQL_SUCCESS);
+    char field[256] = {};
+    ASSERT_GT(GetPrivateProfileStringA("ODBC", "Driver", "", field, sizeof(field), path.c_str()), 0u);
+    for (const char* key : {"Password", "PWD"})
+        EXPECT_EQ(GetPrivateProfileStringA("ODBC", key, "", field, sizeof(field), path.c_str()), 0u);
+    ASSERT_TRUE(WritePrivateProfileStringA("ODBC", "Driver", "unchanged", path.c_str()));
+    ASSERT_TRUE(SQL_SUCCEEDED(connect(dbc, nullptr, (SQLCHAR*)env, SQL_NTS,
+                                      nullptr, 0, nullptr, SQL_DRIVER_NOPROMPT)));
+    ASSERT_EQ(disconnect(dbc), SQL_SUCCESS);
+    GetPrivateProfileStringA("ODBC", "Driver", "", field, sizeof(field), path.c_str());
+    EXPECT_STREQ(field, "unchanged");
+}
+#endif
+
 TEST_F(DirectDriverTest, TruncationLengthsAtDriverBoundary) {
     ASSERT_NO_FATAL_FAILURE(Connect());
     for (bool wide : {false, true}) {
