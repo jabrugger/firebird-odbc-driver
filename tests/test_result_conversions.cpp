@@ -517,3 +517,38 @@ TEST_F(ResultConversionsTest, PackedNumericMinimumBigint) {
     for (size_t i = 0; i < sizeof(number.val); ++i)
         EXPECT_EQ(number.val[i], i == 7 ? 128 : 0);
 }
+
+TEST_F(ResultConversionsTest, BoundNumericRowStatus) {
+    SQLUSMALLINT status[2] = {99, 99};
+    SQLWCHAR values[2][3] = {};
+    SQLLEN lengths[2] = {};
+    SQLULEN count = 0;
+    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_ROW_ARRAY_SIZE, (SQLPOINTER)2, 0), SQL_SUCCESS);
+    ExecDirect("SELECT 12 FROM RDB$DATABASE UNION ALL SELECT 12345 FROM RDB$DATABASE ORDER BY 1");
+    // Set after executing: a new result set must not be what installs the pointers.
+    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_ROW_STATUS_PTR, status, 0), SQL_SUCCESS);
+    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_ROWS_FETCHED_PTR, &count, 0), SQL_SUCCESS);
+    ASSERT_EQ(SQLBindCol(hStmt, 1, SQL_C_WCHAR, values, sizeof(values[0]), lengths), SQL_SUCCESS);
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "22003");
+    EXPECT_EQ(count, 2u);
+    EXPECT_EQ(status[0], SQL_ROW_SUCCESS);
+    EXPECT_EQ(status[1], SQL_ROW_ERROR);
+    EXPECT_EQ(values[0][0], '1');
+    EXPECT_EQ(values[0][1], '2');
+    EXPECT_EQ(values[0][2], 0);
+}
+
+TEST_F(ResultConversionsTest, StaticNumericOverflow) {
+    SQLUSMALLINT status = 99;
+    SQLCHAR text[5] = {};
+    SQLLEN length = 0;
+    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_CURSOR_TYPE, (SQLPOINTER)SQL_CURSOR_STATIC, 0), SQL_SUCCESS);
+    ExecDirect("SELECT 12345 FROM RDB$DATABASE");
+    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_ROW_STATUS_PTR, &status, 0), SQL_SUCCESS);
+    ASSERT_EQ(SQLBindCol(hStmt, 1, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+    ASSERT_EQ(SQLFetchScroll(hStmt, SQL_FETCH_FIRST, 0), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "22003");
+    EXPECT_EQ(status, SQL_ROW_ERROR);
+}
+
