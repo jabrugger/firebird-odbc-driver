@@ -995,36 +995,13 @@ int IscConnection::buildParamTransaction( char *& string, char boolDeclare )
 	return ret;
 }
 
-class CSchemaIdentifier
+struct CSchemaIdentifier
 {
-public:
-	char	*stringSql;
-	bool	deleteNode;
-	bool	quotedNode;
-	int		begNameNode;
-	short	lengthNameNode;
-
-	CSchemaIdentifier()
-	{
-		remove();
-	}
-	void remove()
-	{ 
-		stringSql = NULL;
-		deleteNode = false;
-		quotedNode = false;
-		begNameNode = 0;
-		lengthNameNode = 0;
-	}
-	CSchemaIdentifier & operator =(const CSchemaIdentifier & src)
-	{ 
-		stringSql = src.stringSql;
-		deleteNode = src.deleteNode;
-		quotedNode = src.quotedNode;
-		begNameNode = src.begNameNode;
-		lengthNameNode = src.lengthNameNode;
-		return  *this;
-	}
+	char* stringSql = nullptr;
+	bool deleteNode = false;
+	bool quotedNode = false;
+	int begNameNode = 0;
+	short lengthNameNode = 0;
 };
 
 typedef MList<CSchemaIdentifier> ListSchemaIdentifier;
