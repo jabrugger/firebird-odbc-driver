@@ -1,12 +1,22 @@
 # Firebird ODBC compatibility matrix
 
-On 2026-12-20 the fork tested the latest stable patch of **each maintained Firebird major version** listed by the [Firebird project](https://www.firebirdsql.org/en/downloads/). The results apply to [source af86c6b](https://github.com/jabrugger/firebird-odbc-driver/commit/af86c6b6133dca6f1e2af1eb14dc0897f4946ec9) on the remediation branch. They do not certify a released driver or the default branch.
+On 2026-12-20 the fork tested the latest stable patch of **each maintained Firebird major version** listed by the [Firebird project](https://www.firebirdsql.org/en/downloads/). The results apply to [source 9019e1f](https://github.com/jabrugger/firebird-odbc-driver/commit/9019e1f2c7436889e62f07603a5f161e358b1c15) on the remediation branch. They do not certify a released driver or the default branch.
 
 | Engine | Windows x64 build | Discovered | Passed | Skipped | Failed |
 | --- | --- | ---: | ---: | ---: | ---: |
-| [3.0.14](https://github.com/FirebirdSQL/firebird/releases/tag/v3.0.14) | 33856 | 519 | 512 | 7 | 0 |
-| [4.0.7](https://github.com/FirebirdSQL/firebird/releases/tag/v4.0.7) | 3271 | 519 | 519 | 0 | 0 |
-| [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 1812 | 519 | 519 | 0 | 0 |
+| [3.0.14](https://github.com/FirebirdSQL/firebird/releases/tag/v3.0.14) | 33856 | 527 | 520 | 7 | 0 |
+| [4.0.7](https://github.com/FirebirdSQL/firebird/releases/tag/v4.0.7) | 3271 | 527 | 527 | 0 | 0 |
+| [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 1812 | 527 | 527 | 0 | 0 |
+
+## Unicode statements and fixed CHAR data
+
+[Draft PR #70](https://github.com/jabrugger/firebird-odbc-driver/pull/70) adds [eight passing cases](../audit/2026-12-20/firebird-matrix-statement-text.json), including six direct DLL tests and two encoder tests. All previous passes were retained.
+
+- [SQLPrepareW](https://learn.microsoft.com/en-us/sql/odbc/reference/syntax/sqlprepare-function?view=sql-server-ver17) and [SQLExecDirectW](https://learn.microsoft.com/en-us/sql/odbc/reference/syntax/sqlexecdirect-function?view=sql-server-ver17) accept read-only prefixes measured in SQLWCHAR units. A long query exceeds 32,767 units. Invalid pointers and lengths report HY009 and HY090. A UTF8 connection rejects an incomplete surrogate pair with 22018.
+- The UTF8 and UNICODE_FSS encoders respect zero, exact and short output capacities. The FSS test covers the encoder only. The databases used UTF8.
+- Before the fixed CHAR correction, all three engines returned six bytes instead of ten through SQL_C_CHAR for a six-character literal containing an accent and a supplementary character. [SQLGetData](https://learn.microsoft.com/en-us/sql/odbc/reference/syntax/sqlgetdata-function?view=sql-server-ver17) now reports remaining bytes and preserves logical spaces. The chunked test checks 01004, the next fragment and SQL_NO_DATA.
+
+Four wide statement tests are now enabled on Linux. Linux and sanitizers were not run. Wide output, other target types and multibyte decoding need separate validation.
 
 ## Diagnostic records
 
