@@ -249,3 +249,17 @@ TEST_F(BindColTest, BindBeyondResultSetWidth) {
     // Extra column should not have been modified
     EXPECT_STREQ((char*)extra, "untouched");
 }
+
+// A negative buffer length is invalid for SQLBindCol and SQLGetData (HY090).
+TEST_F(BindColTest, NegativeBufferLengthIsRejected) {
+    ExecDirect("SELECT 1 FROM RDB$DATABASE");
+
+    SQLCHAR buffer[8] = {};
+    SQLLEN indicator = 0;
+    EXPECT_EQ(SQLBindCol(hStmt, 1, SQL_C_CHAR, buffer, -1, &indicator), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "HY090");
+
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLFetch(hStmt)));
+    EXPECT_EQ(SQLGetData(hStmt, 1, SQL_C_CHAR, buffer, -1, &indicator), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "HY090");
+}

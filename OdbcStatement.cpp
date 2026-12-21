@@ -631,6 +631,8 @@ void OdbcStatement::delBindColumn(int column)
 SQLRETURN OdbcStatement::sqlBindCol(int column, int targetType, SQLPOINTER targetValuePtr, SQLLEN bufferLength, SQLLEN * indPtr)
 {
 	clearErrors();
+	if (bufferLength < 0)
+		return sqlReturn(SQL_ERROR, "HY090", "Invalid buffer length");
 
 	if (column < 0)
 		return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
@@ -1897,6 +1899,8 @@ SQLRETURN OdbcStatement::prepareGetData(int column, DescRecord *recordARD)
 SQLRETURN OdbcStatement::sqlGetData(int column, int cType, PTR pointer, SQLLEN bufferLength, SQLLEN * indicatorPointer)
 {
 	clearErrors();
+	if (bufferLength < 0)
+		return sqlReturn(SQL_ERROR, "HY090", "Invalid buffer length");
 
 	if( !implementationGetDataDescriptor )
 	{
