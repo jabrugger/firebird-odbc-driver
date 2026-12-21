@@ -84,6 +84,7 @@ add_executable(firebird_odbc_tests
     # Category B — mixed pass/skip
     test_descriptor.cpp
     test_connect_options.cpp
+    test_connection_reset.cpp
     test_errors.cpp
     test_catalogfunctions.cpp
     test_server_version.cpp

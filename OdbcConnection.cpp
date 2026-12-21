@@ -383,6 +383,39 @@ OdbcObjectType OdbcConnection::getType()
 	return odbcTypeConnection;
 }
 
+// Discards uncommitted work and open cursors and restores the connection
+// attributes that an application can change after connecting.
+SQLRETURN OdbcConnection::resetConnection()
+{
+	if ( !connection )
+		return sqlReturn( SQL_ERROR, "08003", "Connection does not exist" );
+
+	try
+	{
+		for ( OdbcStatement *statement = statements; statement; statement = (OdbcStatement*) statement->next )
+			statement->sqlFreeStmt( SQL_CLOSE );
+
+		connection->rollbackAuto();
+
+		autoCommit = true;
+		transactionIsolation = SQL_TXN_READ_COMMITTED;
+		connection->setAutoCommit( autoCommit );
+		connection->setTransactionIsolation( transactionIsolation );
+	}
+	catch ( const SQLException &ex )
+	{
+		postError( "HY000", ex );
+		return SQL_ERROR;
+	}
+	catch ( const std::exception &ex )
+	{
+		postError( "HY000", ex );
+		return SQL_ERROR;
+	}
+
+	return sqlSuccess();
+}
+
 SQLRETURN OdbcConnection::sqlSetConnectAttr( SQLINTEGER attribute, SQLPOINTER value, SQLINTEGER stringLength )
 {
 	clearErrors();
@@ -454,6 +487,13 @@ SQLRETURN OdbcConnection::sqlSetConnectAttr( SQLINTEGER attribute, SQLPOINTER va
 	case SQL_ATTR_ACCESS_MODE:
 		accessMode = (intptr_t)value;
 		break;
+
+	// ODBC 3.8: the Driver Manager sets this when it hands a pooled connection to
+	// a new owner. It returns the connection to the state it had after connecting.
+	case SQL_ATTR_RESET_CONNECTION:
+		if ((SQLUINTEGER)(uintptr_t)value != SQL_RESET_CONNECTION_YES)
+			return sqlReturn(SQL_ERROR, "HY024", "Invalid attribute value");
+		return resetConnection();
 
 	case SQL_FB_INIT_EVENTS:
 		if ( !connection )

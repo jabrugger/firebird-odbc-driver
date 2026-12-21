@@ -129,44 +129,6 @@ TEST_F(Odbc38ConnectedTest, AsyncDbcFunctionsReportsNotCapable) {
         << "Driver should report SQL_ASYNC_DBC_NOT_CAPABLE";
 }
 
-// Test: SQL_ATTR_RESET_CONNECTION is accepted for connection pool reset
-TEST_F(Odbc38ConnectedTest, ResetConnectionAccepted) {
-    GTEST_SKIP() << "Requires Phase 8: ODBC 3.8 compliance (not yet merged)";
-    REQUIRE_FIREBIRD_CONNECTION();
-
-    SQLRETURN ret = SQLSetConnectAttr(hDbc, SQL_ATTR_RESET_CONNECTION,
-                                      (SQLPOINTER)(intptr_t)SQL_RESET_CONNECTION_YES,
-                                      SQL_IS_UINTEGER);
-    EXPECT_TRUE(SQL_SUCCEEDED(ret))
-        << "SQL_ATTR_RESET_CONNECTION should be accepted: "
-        << GetOdbcError(SQL_HANDLE_DBC, hDbc);
-}
-
-// Test: After reset connection, autocommit is restored to ON
-TEST_F(Odbc38ConnectedTest, ResetConnectionRestoresAutocommit) {
-    GTEST_SKIP() << "Requires Phase 8: ODBC 3.8 compliance (not yet merged)";
-    REQUIRE_FIREBIRD_CONNECTION();
-
-    // Turn off autocommit
-    SQLRETURN ret = SQLSetConnectAttr(hDbc, SQL_ATTR_AUTOCOMMIT,
-                                      (SQLPOINTER)(intptr_t)SQL_AUTOCOMMIT_OFF,
-                                      SQL_IS_UINTEGER);
-    ASSERT_TRUE(SQL_SUCCEEDED(ret));
-
-    // Reset connection
-    ret = SQLSetConnectAttr(hDbc, SQL_ATTR_RESET_CONNECTION,
-                            (SQLPOINTER)(intptr_t)SQL_RESET_CONNECTION_YES,
-                            SQL_IS_UINTEGER);
-    ASSERT_TRUE(SQL_SUCCEEDED(ret));
-
-    // Check autocommit is back to ON
-    SQLUINTEGER autocommit = 0;
-    ret = SQLGetConnectAttr(hDbc, SQL_ATTR_AUTOCOMMIT, &autocommit, 0, NULL);
-    ASSERT_TRUE(SQL_SUCCEEDED(ret));
-    EXPECT_EQ(autocommit, (SQLUINTEGER)SQL_AUTOCOMMIT_ON)
-        << "Autocommit should be restored to ON after reset";
-}
-
 // Test: ODBC 3.8 ODBC_INTERFACE_CONFORMANCE reported correctly
 TEST_F(Odbc38ConnectedTest, OdbcInterfaceConformance) {
     REQUIRE_FIREBIRD_CONNECTION();
