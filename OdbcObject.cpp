@@ -56,48 +56,30 @@ OdbcObject::~OdbcObject()
 	clearErrors();
 }
 
-SQLRETURN OdbcObject::returnStringInfo(SQLPOINTER ptr, SQLSMALLINT maxLength, SQLSMALLINT* returnLength, const char * value)
+SQLRETURN OdbcObject::returnStringInfo(SQLPOINTER ptr, SQLSMALLINT capacity, SQLSMALLINT *length, const char *value)
 {
-	int count = (int)strlen (value);
-	*returnLength = count;
-
-	if ( ptr && maxLength > 0 )
-	{
-		--maxLength;
-		if (count <= maxLength)
-		{
-			strcpy ((char*) ptr, value);
-			return sqlSuccess();
-		}
-
-		memcpy (ptr, value, maxLength);
-		((char*) ptr) [maxLength] = 0;
-		*returnLength = maxLength;
-	}
-
-	return sqlReturn (SQL_SUCCESS_WITH_INFO, "01004", "String data, right truncated");
+	SQLINTEGER required = 0;
+	SQLRETURN result = returnStringInfo(ptr, capacity, &required, value);
+	if (length) *length = (SQLSMALLINT)required;
+	return result;
 }
 
-SQLRETURN OdbcObject::returnStringInfo(SQLPOINTER ptr, SQLSMALLINT maxLength, SQLINTEGER *returnLength, const char *value)
+SQLRETURN OdbcObject::returnStringInfo(SQLPOINTER ptr, SQLINTEGER capacity, SQLINTEGER *length, const char *value)
 {
-	int count = (int)strlen (value);
-	*returnLength = count;
-
-	if ( ptr && maxLength > 0 )
+	if (capacity < 0)
+		return sqlReturn(SQL_ERROR, "HY090", "Invalid buffer length");
+	const SQLINTEGER required = (SQLINTEGER)strlen(value);
+	if (length) *length = required;
+	if (!ptr) return sqlSuccess();
+	if (capacity)
 	{
-		--maxLength;
-		if (count <= maxLength)
-		{
-			strcpy ((char*) ptr, value);
-			return sqlSuccess();
-		}
-
-		memcpy (ptr, value, maxLength);
-		((char*) ptr) [maxLength] = 0;
-		*returnLength = maxLength;
+		const SQLINTEGER copied = required < capacity ? required : capacity - 1;
+		memcpy(ptr, value, copied);
+		((char*)ptr)[copied] = 0;
 	}
-
-	return sqlReturn (SQL_SUCCESS_WITH_INFO, "01004", "String data, right truncated");
+	if (required >= capacity)
+		return sqlReturn(SQL_SUCCESS_WITH_INFO, "01004", "String data, right truncated");
+	return sqlSuccess();
 }
 
 int OdbcObject::sqlReturn(int code, const char * state, const char *text, int nativeCode)
@@ -346,7 +328,7 @@ SQLRETURN OdbcObject::sqlGetDiagField(int recNumber, int diagId, SQLPOINTER ptr,
 		return SQL_SUCCESS;
 
 	case SQL_DIAG_ROW_COUNT:
-		*(SQLINTEGER*)ptr = sqlDiagRowCount;
+		if (ptr) *(SQLLEN*)ptr = sqlDiagRowCount;
 		return SQL_SUCCESS;
 	}
 

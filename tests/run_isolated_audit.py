@@ -5,6 +5,12 @@ installed driver registrations and Firebird services are not changed.
 """
 
 import argparse
+from contextlib import contextmanager
+import secrets
+import socket
+import tempfile
+import time
+import zipfile
 import hashlib
 import json
 import os
@@ -17,6 +23,57 @@ import uuid
 import xml.etree.ElementTree as ET
 
 
+@contextmanager
+def loopback_login(archive, work, engine, env, dsn, client):
+    """Use only a fresh official ZIP. Never initialize an installed security DB."""
+    if not archive:
+        yield
+        return
+    with tempfile.TemporaryDirectory(dir=work) as root:
+        home = Path(root)
+        with zipfile.ZipFile(archive) as package:
+            package.extractall(home)
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        with (home / "firebird.conf").open("a") as conf:
+            conf.write(f"\nRemoteBindAddress = 127.0.0.1\nRemoteServicePort = {port}\n"
+                       f"IpcName = Audit{uuid.uuid4().hex[:12]}\nDatabaseAccess = Restrict {home}\n")
+        server_env = os.environ.copy()
+        server_env["FIREBIRD"] = root
+        db = home / "auth.fdb"
+        password = secrets.token_hex(12)
+        setup = (f"CREATE DATABASE '{str(db).replace(chr(39), chr(39)*2)}' USER 'SYSDBA';\n"
+                 f"CREATE USER SYSDBA PASSWORD '{password}';\nCOMMIT;\n"
+                 "SELECT RDB$GET_CONTEXT('SYSTEM','ENGINE_VERSION') FROM RDB$DATABASE;\nQUIT;\n")
+        result = subprocess.run([str(home / "isql.exe"), "-q", "-b"], cwd=root, env=server_env,
+                                input=setup.encode(), capture_output=True, timeout=30)
+        if result.returncode or engine.encode() not in result.stdout:
+            raise RuntimeError("Disposable login database setup or engine check failed: " +
+                               result.stderr.decode(errors="replace").replace(password, "***"))
+        server = subprocess.Popen([str(home / "firebird.exe"), "-a", "-p", str(port)],
+                                  cwd=root, env=server_env, creationflags=subprocess.CREATE_NO_WINDOW)
+        try:
+            for _ in range(100):
+                if server.poll() is not None:
+                    raise RuntimeError("Disposable Firebird exited at startup")
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                        break
+                except OSError:
+                    time.sleep(0.1)
+            else:
+                raise TimeoutError("Disposable Firebird did not start")
+            env["FIREBIRD_ODBC_AUTH_CONNECTION"] = (
+                f"DSN={dsn};DATABASE=127.0.0.1/{port}:{db};UID=SYSDBA;PWD={password};"
+                f"CHARSET=UTF8;CLIENT={client};")
+            yield
+        finally:
+            if server.poll() is None:
+                server.terminate()
+            server.wait(timeout=15)
+
+
 def main():
     if sys.platform != "win32":
         raise SystemExit("This runner requires Windows and installed Firebird 3+.")
@@ -26,6 +83,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--firebird-home", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=repo / "build-audit")
+    parser.add_argument("--auth-zip", type=Path, help="Verified matching Windows ZIP for a disposable loopback login test")
     parser.add_argument("--ctest", type=Path)
     parser.add_argument("--filter", default="")
     parser.add_argument("--single-process", action="store_true",
@@ -103,6 +161,8 @@ def main():
             listed = True
 
         env = os.environ.copy()
+        env.pop("FIREBIRD_ODBC_AUTH_CONNECTION", None)
+        env["FIREBIRD_ODBC_EMBEDDED"] = "1"
         env["FIREBIRD_ODBC_EXPECTED_ENGINE"] = engine
         env["FIREBIRD_ODBC_TEST_DLL"] = str(driver)
         env["FIREBIRD_ODBC_CONNECTION"] = (
@@ -118,7 +178,8 @@ def main():
         if args.single_process:
             junit = work / "gtest.xml"
             command = [str(test_exe), f"--gtest_output=xml:{junit}"]
-        with junit.with_suffix(".log").open("wb") as log:
+        with loopback_login(args.auth_zip, work, engine, env, dsn, client), \
+                junit.with_suffix(".log").open("wb") as log:
             result = subprocess.run(command, env=env, stdout=log,
                                     stderr=subprocess.STDOUT, timeout=300 if args.single_process else None)
         summary = {
@@ -128,6 +189,7 @@ def main():
             "firebird_home": str(firebird),
             "charset": "UTF8",
             "engine_version": engine,
+            "loopback_login": bool(args.auth_zip),
             "gtest_exit_code" if args.single_process else "ctest_exit_code": result.returncode,
             "filter": args.filter,
             "temporary_dsn": dsn,

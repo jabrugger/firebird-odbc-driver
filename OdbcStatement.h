@@ -31,6 +31,7 @@
 #if !defined(_ODBCSTATEMENT_H_)
 #define _ODBCSTATEMENT_H_
 
+#include <mutex>
 #include "OdbcObject.h"
 
 namespace OdbcJdbcLibrary {
@@ -167,7 +168,8 @@ public:
 	bool				isRegistrationOutParameter;
     int                 parameterNeedData;
 	bool				eof;
-	bool				cancel;
+	std::mutex cancelMutex;
+	bool activeOperation = false;
 	int					countFetched;
 	enFetchType			enFetch;
 	JString				cursorName;

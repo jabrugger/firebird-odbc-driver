@@ -53,7 +53,7 @@ class OdbcObject
 public:
 	void setCursorRowCount (int count);
 	virtual SQLRETURN sqlGetDiagField (int recNumber, int diagId, SQLPOINTER ptr, int bufferLength, SQLSMALLINT *stringLength);
-	SQLRETURN returnStringInfo(SQLPOINTER ptr, SQLSMALLINT maxLength, SQLINTEGER* returnLength, const char * value);
+	SQLRETURN returnStringInfo(SQLPOINTER ptr, SQLINTEGER maxLength, SQLINTEGER* returnLength, const char * value);
 	SQLRETURN sqlGetDiagRec (int handleType, int recNumber, SQLCHAR*sqlState,SQLINTEGER*nativeErrorPtr,SQLCHAR*messageText,int bufferLength,SQLSMALLINT*textLengthPtr);
 	OdbcError* postError (const char *state, JString msg);
 	const char * getString (char **temp, const UCHAR *string, int length, const char *defaultValue);
@@ -86,7 +86,7 @@ public:
 	SQLINTEGER	sqlDiagDynamicFunctionCode;		// SQL_DIAG_DYNAMIC_FUNCTION_CODE
 	SQLINTEGER	sqlDiagNumber;					// SQL_DIAG_NUMBER 
 	SQLRETURN	sqlDiagReturnCode;				// SQL_DIAG_RETURNCODE
-	SQLINTEGER	sqlDiagRowCount;				// SQL_DIAG_ROW_COUNT
+	SQLLEN		sqlDiagRowCount;				// SQL_DIAG_ROW_COUNT
 };
 
 }; // end namespace OdbcJdbcLibrary

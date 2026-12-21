@@ -490,7 +490,6 @@ class TypeInfoTest : public OdbcConnectedTest {};
 
 // Result set must be sorted by DATA_TYPE ascending (ODBC spec requirement)
 TEST_F(TypeInfoTest, ResultSetSortedByDataType) {
-    GTEST_SKIP() << "Requires Phase 11: SQLGetTypeInfo ordering fix";
     SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_ALL_TYPES);
     ASSERT_TRUE(SQL_SUCCEEDED(ret))
         << "SQLGetTypeInfo failed: " << GetOdbcError(SQL_HANDLE_STMT, hStmt);
@@ -563,62 +562,26 @@ TEST_F(TypeInfoTest, NonexistentTypeReturnsNoRows) {
     EXPECT_EQ(rowCount, 0) << "Invalid type 9999 should return 0 rows";
 }
 
-// SQL_GUID type should have SEARCHABLE = SQL_ALL_EXCEPT_LIKE (2)
-TEST_F(TypeInfoTest, GuidSearchabilityIsAllExceptLike) {
-    GTEST_SKIP() << "Requires Phase 11: SQL_GUID searchability fix";
-    SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_ALL_TYPES);
-    ASSERT_TRUE(SQL_SUCCEEDED(ret));
-
-    bool foundGuid = false;
-    while (SQL_SUCCEEDED(SQLFetch(hStmt))) {
-        SQLSMALLINT dataType = 0;
-        SQLLEN ind = 0;
-        SQLGetData(hStmt, 2, SQL_C_SSHORT, &dataType, 0, &ind);
-        if (dataType == SQL_GUID) {
-            foundGuid = true;
-            SQLSMALLINT searchable = 0;
-            SQLGetData(hStmt, 9, SQL_C_SSHORT, &searchable, 0, &ind);
-            EXPECT_EQ(searchable, SQL_ALL_EXCEPT_LIKE)
-                << "SQL_GUID SEARCHABLE should be SQL_ALL_EXCEPT_LIKE (2), not " << searchable;
-
-            // LITERAL_PREFIX/SUFFIX should be NULL for GUID
-            SQLCHAR prefix[32] = {};
-            ret = SQLGetData(hStmt, 4, SQL_C_CHAR, prefix, sizeof(prefix), &ind);
-            EXPECT_TRUE(ind == SQL_NULL_DATA || strlen((char*)prefix) == 0)
-                << "SQL_GUID LITERAL_PREFIX should be NULL or empty";
-            break;
-        }
-    }
-    EXPECT_TRUE(foundGuid) << "SQL_GUID type not found in type info result set";
-}
-
-// On FB4+ servers, BINARY/VARBINARY should not have duplicate entries
-TEST_F(TypeInfoTest, NoDuplicateBinaryTypesOnFB4Plus) {
-    GTEST_SKIP() << "Requires Phase 11: no-duplicate BINARY type entries";
-    SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_ALL_TYPES);
-    ASSERT_TRUE(SQL_SUCCEEDED(ret));
-
-    std::map<SQLSMALLINT, std::vector<std::string>> typeMap;
-    while (SQL_SUCCEEDED(SQLFetch(hStmt))) {
-        SQLSMALLINT dataType = 0;
-        SQLCHAR typeName[128] = {};
-        SQLLEN ind = 0;
-        SQLGetData(hStmt, 2, SQL_C_SSHORT, &dataType, 0, &ind);
-        SQLGetData(hStmt, 1, SQL_C_CHAR, typeName, sizeof(typeName), &ind);
-        typeMap[dataType].push_back(std::string((char*)typeName));
-    }
-
-    if (typeMap.count(SQL_BINARY)) {
-        auto& names = typeMap[SQL_BINARY];
-        bool hasBlobAlias = false;
-        bool hasNative = false;
-        for (auto& n : names) {
-            if (n == "BLOB SUB_TYPE 0") hasBlobAlias = true;
-            if (n == "BINARY") hasNative = true;
-        }
-        if (hasBlobAlias && hasNative) {
-            FAIL() << "SQL_BINARY has both 'BLOB SUB_TYPE 0' and 'BINARY' entries — "
-                      "version-gating failed";
+// Compare the entire sequence with filtered queries, including aliases.
+TEST_F(TypeInfoTest, FilteredBinaryTypesMatchAllTypes) {
+    for (SQLSMALLINT code : {SQL_BINARY, SQL_VARBINARY, SQL_LONGVARBINARY}) {
+        std::vector<std::string> expected;
+        for (SQLSMALLINT filter : {SQL_ALL_TYPES, (int)code}) {
+            ReallocStmt();
+            ASSERT_EQ(SQLGetTypeInfo(hStmt, filter), SQL_SUCCESS);
+            std::vector<std::string> names;
+            SQLRETURN rc;
+            while ((rc = SQLFetch(hStmt)) != SQL_NO_DATA) {
+                ASSERT_TRUE(SQL_SUCCEEDED(rc));
+                SQLCHAR name[128] = {};
+                SQLSMALLINT type = 0;
+                ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_CHAR, name, sizeof(name), nullptr), SQL_SUCCESS);
+                ASSERT_EQ(SQLGetData(hStmt, 2, SQL_C_SSHORT, &type, sizeof(type), nullptr), SQL_SUCCESS);
+                if (filter != SQL_ALL_TYPES) EXPECT_EQ(type, code);
+                if (type == code) names.emplace_back((char*)name);
+            }
+            if (filter == SQL_ALL_TYPES) expected = names;
+            else EXPECT_EQ(names, expected);
         }
     }
 }

@@ -240,7 +240,6 @@ void* NullHandleTests::hDriver_ = nullptr;
 
 TEST_F(NullHandleTests, SQLBindColNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLBindCol_t>("SQLBindCol");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, 1, SQL_C_CHAR, nullptr, 0, nullptr);
@@ -249,7 +248,6 @@ TEST_F(NullHandleTests, SQLBindColNullStmt)
 
 TEST_F(NullHandleTests, SQLCancelNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLCancel_t>("SQLCancel");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT);
@@ -258,7 +256,6 @@ TEST_F(NullHandleTests, SQLCancelNullStmt)
 
 TEST_F(NullHandleTests, SQLColAttributeNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLColAttribute_t>("SQLColAttribute");
     if (!fn) return;
     SQLSMALLINT stringLength = 0;
@@ -269,7 +266,6 @@ TEST_F(NullHandleTests, SQLColAttributeNullStmt)
 
 TEST_F(NullHandleTests, SQLDescribeColNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLDescribeCol_t>("SQLDescribeCol");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, 1, nullptr, 0, nullptr,
@@ -279,7 +275,6 @@ TEST_F(NullHandleTests, SQLDescribeColNullStmt)
 
 TEST_F(NullHandleTests, SQLExecDirectNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLExecDirect_t>("SQLExecDirect");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, (SQLCHAR*)"SELECT 1", SQL_NTS);
@@ -288,7 +283,6 @@ TEST_F(NullHandleTests, SQLExecDirectNullStmt)
 
 TEST_F(NullHandleTests, SQLExecuteNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLExecute_t>("SQLExecute");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT);
@@ -297,7 +291,6 @@ TEST_F(NullHandleTests, SQLExecuteNullStmt)
 
 TEST_F(NullHandleTests, SQLFetchNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLFetch_t>("SQLFetch");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT);
@@ -306,7 +299,6 @@ TEST_F(NullHandleTests, SQLFetchNullStmt)
 
 TEST_F(NullHandleTests, SQLFetchScrollNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLFetchScroll_t>("SQLFetchScroll");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, SQL_FETCH_NEXT, 0);
@@ -315,7 +307,6 @@ TEST_F(NullHandleTests, SQLFetchScrollNullStmt)
 
 TEST_F(NullHandleTests, SQLFreeStmtNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLFreeStmt_t>("SQLFreeStmt");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, SQL_CLOSE);
@@ -324,7 +315,6 @@ TEST_F(NullHandleTests, SQLFreeStmtNullStmt)
 
 TEST_F(NullHandleTests, SQLGetCursorNameNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLGetCursorName_t>("SQLGetCursorName");
     if (!fn) return;
     SQLCHAR name[128];
@@ -335,7 +325,6 @@ TEST_F(NullHandleTests, SQLGetCursorNameNullStmt)
 
 TEST_F(NullHandleTests, SQLGetDataNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLGetData_t>("SQLGetData");
     if (!fn) return;
     char buf[32];
@@ -346,7 +335,6 @@ TEST_F(NullHandleTests, SQLGetDataNullStmt)
 
 TEST_F(NullHandleTests, SQLGetStmtAttrNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLGetStmtAttr_t>("SQLGetStmtAttr");
     if (!fn) return;
     SQLINTEGER value;
@@ -357,7 +345,6 @@ TEST_F(NullHandleTests, SQLGetStmtAttrNullStmt)
 
 TEST_F(NullHandleTests, SQLGetTypeInfoNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLGetTypeInfo_t>("SQLGetTypeInfo");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, SQL_ALL_TYPES);
@@ -366,7 +353,6 @@ TEST_F(NullHandleTests, SQLGetTypeInfoNullStmt)
 
 TEST_F(NullHandleTests, SQLMoreResultsNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLMoreResults_t>("SQLMoreResults");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT);
@@ -375,7 +361,6 @@ TEST_F(NullHandleTests, SQLMoreResultsNullStmt)
 
 TEST_F(NullHandleTests, SQLNumResultColsNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLNumResultCols_t>("SQLNumResultCols");
     if (!fn) return;
     SQLSMALLINT cols;
@@ -385,7 +370,6 @@ TEST_F(NullHandleTests, SQLNumResultColsNullStmt)
 
 TEST_F(NullHandleTests, SQLPrepareNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLPrepare_t>("SQLPrepare");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, (SQLCHAR*)"SELECT 1", SQL_NTS);
@@ -394,7 +378,6 @@ TEST_F(NullHandleTests, SQLPrepareNullStmt)
 
 TEST_F(NullHandleTests, SQLRowCountNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLRowCount_t>("SQLRowCount");
     if (!fn) return;
     SQLLEN count;
@@ -404,7 +387,6 @@ TEST_F(NullHandleTests, SQLRowCountNullStmt)
 
 TEST_F(NullHandleTests, SQLSetCursorNameNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLSetCursorName_t>("SQLSetCursorName");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, (SQLCHAR*)"test", SQL_NTS);
@@ -413,7 +395,6 @@ TEST_F(NullHandleTests, SQLSetCursorNameNullStmt)
 
 TEST_F(NullHandleTests, SQLSetStmtAttrNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLSetStmtAttr_t>("SQLSetStmtAttr");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, SQL_ATTR_QUERY_TIMEOUT,
@@ -423,7 +404,6 @@ TEST_F(NullHandleTests, SQLSetStmtAttrNullStmt)
 
 TEST_F(NullHandleTests, SQLCloseCursorNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLCloseCursor_t>("SQLCloseCursor");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT);
@@ -432,7 +412,6 @@ TEST_F(NullHandleTests, SQLCloseCursorNullStmt)
 
 TEST_F(NullHandleTests, SQLColumnsNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLColumns_t>("SQLColumns");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, nullptr, 0, nullptr, 0,
@@ -442,7 +421,6 @@ TEST_F(NullHandleTests, SQLColumnsNullStmt)
 
 TEST_F(NullHandleTests, SQLTablesNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLTables_t>("SQLTables");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, nullptr, 0, nullptr, 0,
@@ -452,7 +430,6 @@ TEST_F(NullHandleTests, SQLTablesNullStmt)
 
 TEST_F(NullHandleTests, SQLPrimaryKeysNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLPrimaryKeys_t>("SQLPrimaryKeys");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, nullptr, 0, nullptr, 0,
@@ -462,7 +439,6 @@ TEST_F(NullHandleTests, SQLPrimaryKeysNullStmt)
 
 TEST_F(NullHandleTests, SQLForeignKeysNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLForeignKeys_t>("SQLForeignKeys");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, nullptr, 0, nullptr, 0,
@@ -473,7 +449,6 @@ TEST_F(NullHandleTests, SQLForeignKeysNullStmt)
 
 TEST_F(NullHandleTests, SQLStatisticsNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLStatistics_t>("SQLStatistics");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, nullptr, 0, nullptr, 0,
@@ -483,7 +458,6 @@ TEST_F(NullHandleTests, SQLStatisticsNullStmt)
 
 TEST_F(NullHandleTests, SQLSpecialColumnsNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLSpecialColumns_t>("SQLSpecialColumns");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, SQL_BEST_ROWID,
@@ -494,7 +468,6 @@ TEST_F(NullHandleTests, SQLSpecialColumnsNullStmt)
 
 TEST_F(NullHandleTests, SQLBindParameterNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLBindParameter_t>("SQLBindParameter");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, 1, SQL_PARAM_INPUT,
@@ -505,7 +478,6 @@ TEST_F(NullHandleTests, SQLBindParameterNullStmt)
 
 TEST_F(NullHandleTests, SQLNumParamsNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLNumParams_t>("SQLNumParams");
     if (!fn) return;
     SQLSMALLINT params;
@@ -515,7 +487,6 @@ TEST_F(NullHandleTests, SQLNumParamsNullStmt)
 
 TEST_F(NullHandleTests, SQLDescribeParamNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLDescribeParam_t>("SQLDescribeParam");
     if (!fn) return;
     SQLSMALLINT type;
@@ -528,7 +499,6 @@ TEST_F(NullHandleTests, SQLDescribeParamNullStmt)
 
 TEST_F(NullHandleTests, SQLBulkOperationsNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLBulkOperations_t>("SQLBulkOperations");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, SQL_ADD);
@@ -537,7 +507,6 @@ TEST_F(NullHandleTests, SQLBulkOperationsNullStmt)
 
 TEST_F(NullHandleTests, SQLSetPosNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLSetPos_t>("SQLSetPos");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HSTMT, 1, SQL_POSITION, SQL_LOCK_NO_CHANGE);
@@ -546,7 +515,6 @@ TEST_F(NullHandleTests, SQLSetPosNullStmt)
 
 TEST_F(NullHandleTests, SQLPutDataNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLPutData_t>("SQLPutData");
     if (!fn) return;
     int data = 42;
@@ -556,7 +524,6 @@ TEST_F(NullHandleTests, SQLPutDataNullStmt)
 
 TEST_F(NullHandleTests, SQLParamDataNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLParamData_t>("SQLParamData");
     if (!fn) return;
     SQLPOINTER value;
@@ -570,7 +537,6 @@ TEST_F(NullHandleTests, SQLParamDataNullStmt)
 
 TEST_F(NullHandleTests, SQLConnectNullDbc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLConnect_t>("SQLConnect");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HDBC, (SQLCHAR*)"test", SQL_NTS,
@@ -581,7 +547,6 @@ TEST_F(NullHandleTests, SQLConnectNullDbc)
 
 TEST_F(NullHandleTests, SQLDriverConnectNullDbc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLDriverConnect_t>("SQLDriverConnect");
     if (!fn) return;
     SQLCHAR outStr[256];
@@ -595,7 +560,6 @@ TEST_F(NullHandleTests, SQLDriverConnectNullDbc)
 
 TEST_F(NullHandleTests, SQLDisconnectNullDbc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HDBC);
@@ -604,7 +568,6 @@ TEST_F(NullHandleTests, SQLDisconnectNullDbc)
 
 TEST_F(NullHandleTests, SQLGetConnectAttrNullDbc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLGetConnectAttr_t>("SQLGetConnectAttr");
     if (!fn) return;
     SQLINTEGER value;
@@ -615,7 +578,6 @@ TEST_F(NullHandleTests, SQLGetConnectAttrNullDbc)
 
 TEST_F(NullHandleTests, SQLSetConnectAttrNullDbc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLSetConnectAttr_t>("SQLSetConnectAttr");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HDBC, SQL_ATTR_AUTOCOMMIT,
@@ -625,7 +587,6 @@ TEST_F(NullHandleTests, SQLSetConnectAttrNullDbc)
 
 TEST_F(NullHandleTests, SQLGetInfoNullDbc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLGetInfo_t>("SQLGetInfo");
     if (!fn) return;
     char buf[128];
@@ -637,7 +598,6 @@ TEST_F(NullHandleTests, SQLGetInfoNullDbc)
 
 TEST_F(NullHandleTests, SQLGetFunctionsNullDbc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLGetFunctions_t>("SQLGetFunctions");
     if (!fn) return;
     SQLUSMALLINT supported;
@@ -663,7 +623,6 @@ TEST_F(NullHandleTests, SQLNativeSqlNullDbc)
 
 TEST_F(NullHandleTests, SQLEndTranNullDbc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLEndTran_t>("SQLEndTran");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_HANDLE_DBC, SQL_NULL_HDBC, SQL_COMMIT);
@@ -672,7 +631,6 @@ TEST_F(NullHandleTests, SQLEndTranNullDbc)
 
 TEST_F(NullHandleTests, SQLBrowseConnectNullDbc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLBrowseConnect_t>("SQLBrowseConnect");
     if (!fn) return;
     SQLCHAR outStr[256];
@@ -688,7 +646,6 @@ TEST_F(NullHandleTests, SQLBrowseConnectNullDbc)
 
 TEST_F(NullHandleTests, SQLGetEnvAttrNullEnv)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLGetEnvAttr_t>("SQLGetEnvAttr");
     if (!fn) return;
     SQLINTEGER value;
@@ -699,7 +656,6 @@ TEST_F(NullHandleTests, SQLGetEnvAttrNullEnv)
 
 TEST_F(NullHandleTests, SQLSetEnvAttrNullEnv)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLSetEnvAttr_t>("SQLSetEnvAttr");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HENV, SQL_ATTR_ODBC_VERSION,
@@ -709,7 +665,6 @@ TEST_F(NullHandleTests, SQLSetEnvAttrNullEnv)
 
 TEST_F(NullHandleTests, SQLEndTranNullEnv)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLEndTran_t>("SQLEndTran");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_HANDLE_ENV, SQL_NULL_HENV, SQL_COMMIT);
@@ -720,28 +675,98 @@ TEST_F(NullHandleTests, SQLEndTranNullEnv)
 // Descriptor handle (HDESC) entry points with NULL — Issue C-1
 // ---------------------------------------------------------------------------
 
-TEST_F(NullHandleTests, SQLCopyDescNullSource)
-{
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
-    auto fn = getDriverFunc<SQLCopyDesc_t>("SQLCopyDesc");
-    if (!fn) return;
-    // C-1: This previously crashed with access violation
-    SQLRETURN rc = fn(SQL_NULL_HDESC, SQL_NULL_HDESC);
-    EXPECT_EQ(rc, SQL_INVALID_HANDLE);
+// Allocate real driver handles. Driver Manager handles cannot be passed to exports.
+class DirectDriverTest : public NullHandleTests {
+protected:
+    SQLHENV env = nullptr;
+    SQLHDBC dbc = nullptr;
+    SQLHDESC desc = nullptr;
+    SQLFreeHandle_t release = nullptr;
+    SQLCopyDesc_t copy = nullptr;
+
+    void SetUp() override {
+        auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+        release = getDriverFunc<SQLFreeHandle_t>("SQLFreeHandle");
+        copy = getDriverFunc<SQLCopyDesc_t>("SQLCopyDesc");
+        auto set = getDriverFunc<SQLSetEnvAttr_t>("SQLSetEnvAttr");
+        ASSERT_TRUE(alloc && release && copy && set);
+        ASSERT_EQ(alloc(SQL_HANDLE_ENV, nullptr, &env), SQL_SUCCESS);
+        ASSERT_EQ(set(env, SQL_ATTR_ODBC_VERSION, (SQLPOINTER)SQL_OV_ODBC3, 0), SQL_SUCCESS);
+        ASSERT_EQ(alloc(SQL_HANDLE_DBC, env, &dbc), SQL_SUCCESS);
+    }
+
+    void TearDown() override {
+        if (desc) release(SQL_HANDLE_DESC, desc);
+        if (dbc) release(SQL_HANDLE_DBC, dbc);
+        if (env) release(SQL_HANDLE_ENV, env);
+    }
+
+    void Connect() {
+        const char* connection = std::getenv("FIREBIRD_ODBC_CONNECTION");
+        ASSERT_NE(connection, nullptr);
+        auto connect = getDriverFunc<SQLDriverConnect_t>("SQLDriverConnect");
+        ASSERT_NE(connect, nullptr);
+        SQLCHAR out[1024] = {};
+        SQLSMALLINT length = 0;
+        ASSERT_TRUE(SQL_SUCCEEDED(connect(dbc, nullptr, (SQLCHAR*)connection, SQL_NTS,
+                                           out, sizeof(out), &length, SQL_DRIVER_NOPROMPT)));
+    }
+};
+
+TEST_F(DirectDriverTest, SQLCopyDescNullSource) {
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    ASSERT_EQ(alloc(SQL_HANDLE_DESC, dbc, &desc), SQL_SUCCESS);
+    EXPECT_EQ(copy(nullptr, desc), SQL_INVALID_HANDLE);
 }
 
-TEST_F(NullHandleTests, SQLCopyDescNullTarget)
-{
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
-    auto fn = getDriverFunc<SQLCopyDesc_t>("SQLCopyDesc");
-    if (!fn) return;
-    SQLRETURN rc = fn(SQL_NULL_HDESC, SQL_NULL_HDESC);
-    EXPECT_EQ(rc, SQL_INVALID_HANDLE);
+TEST_F(DirectDriverTest, SQLCopyDescNullTarget) {
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    ASSERT_EQ(alloc(SQL_HANDLE_DESC, dbc, &desc), SQL_SUCCESS);
+    EXPECT_EQ(copy(desc, nullptr), SQL_INVALID_HANDLE);
+}
+
+TEST_F(DirectDriverTest, DriverVersionValidation) {
+    auto set = getDriverFunc<SQLSetEnvAttr_t>("SQLSetEnvAttr");
+    auto get = getDriverFunc<SQLGetEnvAttr_t>("SQLGetEnvAttr");
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    ASSERT_TRUE(set && get && alloc);
+    SQLHENV other = nullptr;
+    ASSERT_EQ(alloc(SQL_HANDLE_ENV, nullptr, &other), SQL_SUCCESS);
+    EXPECT_EQ(set(other, SQL_ATTR_ODBC_VERSION, (SQLPOINTER)SQL_OV_ODBC2, 0), SQL_SUCCESS);
+    EXPECT_EQ(set(other, SQL_ATTR_ODBC_VERSION, (SQLPOINTER)999, 0), SQL_ERROR);
+    SQLINTEGER version = 0;
+    EXPECT_EQ(get(other, SQL_ATTR_ODBC_VERSION, &version, 0, nullptr), SQL_SUCCESS);
+    EXPECT_EQ(version, SQL_OV_ODBC2);
+    release(SQL_HANDLE_ENV, other);
+}
+
+TEST_F(DirectDriverTest, TruncationLengthsAtDriverBoundary) {
+    ASSERT_NO_FATAL_FAILURE(Connect());
+    for (bool wide : {false, true}) {
+        auto info = getDriverFunc<SQLGetInfo_t>(wide ? "SQLGetInfoW" : "SQLGetInfo");
+        auto attr = getDriverFunc<SQLGetConnectAttr_t>(wide ? "SQLGetConnectAttrW" : "SQLGetConnectAttr");
+        ASSERT_TRUE(info && attr);
+        SQLWCHAR buffer[1024] = {};
+        const int unit = wide ? sizeof(SQLWCHAR) : 1;
+        SQLSMALLINT required = 0;
+        ASSERT_EQ(info(dbc, SQL_DBMS_NAME, buffer, sizeof(buffer), &required), SQL_SUCCESS);
+        EXPECT_EQ(required, 8 * unit);
+        SQLSMALLINT reported = 0;
+        EXPECT_EQ(info(dbc, SQL_DBMS_NAME, buffer, 2 * unit, &reported), SQL_SUCCESS_WITH_INFO);
+        EXPECT_EQ(reported, required);
+        SQLINTEGER full = 0, truncated = 0;
+        ASSERT_EQ(attr(dbc, SQL_ATTR_CURRENT_CATALOG, buffer, sizeof(buffer), &full), SQL_SUCCESS);
+        ASSERT_GT(full, 2 * unit);
+        EXPECT_EQ(attr(dbc, SQL_ATTR_CURRENT_CATALOG, buffer, 2 * unit, &truncated), SQL_SUCCESS_WITH_INFO);
+        EXPECT_EQ(truncated, full);
+    }
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    ASSERT_NE(disconnect, nullptr);
+    EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
 }
 
 TEST_F(NullHandleTests, SQLGetDescFieldNullDesc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLGetDescField_t>("SQLGetDescField");
     if (!fn) return;
     SQLINTEGER value;
@@ -753,7 +778,6 @@ TEST_F(NullHandleTests, SQLGetDescFieldNullDesc)
 
 TEST_F(NullHandleTests, SQLGetDescRecNullDesc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLGetDescRec_t>("SQLGetDescRec");
     if (!fn) return;
     SQLCHAR name[128];
@@ -767,7 +791,6 @@ TEST_F(NullHandleTests, SQLGetDescRecNullDesc)
 
 TEST_F(NullHandleTests, SQLSetDescFieldNullDesc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLSetDescField_t>("SQLSetDescField");
     if (!fn) return;
     SQLINTEGER value = 0;
@@ -778,7 +801,6 @@ TEST_F(NullHandleTests, SQLSetDescFieldNullDesc)
 
 TEST_F(NullHandleTests, SQLSetDescRecNullDesc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLSetDescRec_t>("SQLSetDescRec");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HDESC, 1, SQL_INTEGER, 0,
@@ -792,7 +814,6 @@ TEST_F(NullHandleTests, SQLSetDescRecNullDesc)
 
 TEST_F(NullHandleTests, SQLFreeHandleNullEnv)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLFreeHandle_t>("SQLFreeHandle");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_HANDLE_ENV, SQL_NULL_HENV);
@@ -801,7 +822,6 @@ TEST_F(NullHandleTests, SQLFreeHandleNullEnv)
 
 TEST_F(NullHandleTests, SQLFreeHandleNullDbc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLFreeHandle_t>("SQLFreeHandle");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_HANDLE_DBC, SQL_NULL_HDBC);
@@ -810,7 +830,6 @@ TEST_F(NullHandleTests, SQLFreeHandleNullDbc)
 
 TEST_F(NullHandleTests, SQLFreeHandleNullStmt)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLFreeHandle_t>("SQLFreeHandle");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_HANDLE_STMT, SQL_NULL_HSTMT);
@@ -819,7 +838,6 @@ TEST_F(NullHandleTests, SQLFreeHandleNullStmt)
 
 TEST_F(NullHandleTests, SQLFreeHandleNullDesc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLFreeHandle_t>("SQLFreeHandle");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_HANDLE_DESC, SQL_NULL_HDESC);
@@ -828,7 +846,6 @@ TEST_F(NullHandleTests, SQLFreeHandleNullDesc)
 
 TEST_F(NullHandleTests, SQLFreeHandleInvalidType)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLFreeHandle_t>("SQLFreeHandle");
     if (!fn) return;
     SQLRETURN rc = fn(999, SQL_NULL_HANDLE);
@@ -841,7 +858,6 @@ TEST_F(NullHandleTests, SQLFreeHandleInvalidType)
 
 TEST_F(NullHandleTests, SQLAllocHandleDbc_NullEnv)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
     if (!fn) return;
     SQLHANDLE output;
@@ -851,7 +867,6 @@ TEST_F(NullHandleTests, SQLAllocHandleDbc_NullEnv)
 
 TEST_F(NullHandleTests, SQLAllocHandleStmt_NullDbc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
     if (!fn) return;
     SQLHANDLE output;
@@ -865,7 +880,6 @@ TEST_F(NullHandleTests, SQLAllocHandleStmt_NullDbc)
 
 TEST_F(NullHandleTests, SQLGetDiagRecNullHandle)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLGetDiagRec_t>("SQLGetDiagRec");
     if (!fn) return;
     SQLCHAR sqlState[6];
@@ -880,7 +894,6 @@ TEST_F(NullHandleTests, SQLGetDiagRecNullHandle)
 
 TEST_F(NullHandleTests, SQLGetDiagFieldNullHandle)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLGetDiagField_t>("SQLGetDiagField");
     if (!fn) return;
     SQLINTEGER value;
@@ -897,7 +910,6 @@ TEST_F(NullHandleTests, SQLGetDiagFieldNullHandle)
 
 TEST_F(NullHandleTests, SQLAllocConnectNullEnv)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLAllocConnect_t>("SQLAllocConnect");
     if (!fn) return;
     SQLHDBC hDbc;
@@ -907,7 +919,6 @@ TEST_F(NullHandleTests, SQLAllocConnectNullEnv)
 
 TEST_F(NullHandleTests, SQLAllocStmtNullDbc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLAllocStmt_t>("SQLAllocStmt");
     if (!fn) return;
     SQLHSTMT hStmt;
@@ -917,7 +928,6 @@ TEST_F(NullHandleTests, SQLAllocStmtNullDbc)
 
 TEST_F(NullHandleTests, SQLFreeConnectNullDbc)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLFreeConnect_t>("SQLFreeConnect");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HDBC);
@@ -926,7 +936,6 @@ TEST_F(NullHandleTests, SQLFreeConnectNullDbc)
 
 TEST_F(NullHandleTests, SQLFreeEnvNullEnv)
 {
-    GTEST_SKIP() << "Requires Phase 0: crash prevention (NULL handle checks not yet merged)";
     auto fn = getDriverFunc<SQLFreeEnv_t>("SQLFreeEnv");
     if (!fn) return;
     SQLRETURN rc = fn(SQL_NULL_HENV);

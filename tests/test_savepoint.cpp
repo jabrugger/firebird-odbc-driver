@@ -25,8 +25,25 @@ protected:
     std::unique_ptr<TempTable> table_;
 };
 
+TEST_F(SavepointTest, RollbackToPreservesEarlierWork) {
+    ExecDirect("INSERT INTO ODBC_TEST_SVP VALUES (1, 'before')");
+    ReallocStmt();
+    ExecDirect("SAVEPOINT ODBC_SP");
+    ReallocStmt();
+    ExecDirect("INSERT INTO ODBC_TEST_SVP VALUES (2, 'after')");
+    ReallocStmt();
+    ExecDirect("ROLLBACK TO SAVEPOINT ODBC_SP");
+    ReallocStmt();
+    ExecDirect("SELECT ID FROM ODBC_TEST_SVP");
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    SQLINTEGER id = 0;
+    SQLLEN length = 0;
+    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_SLONG, &id, sizeof(id), &length), SQL_SUCCESS);
+    EXPECT_EQ(id, 1);
+    EXPECT_EQ(SQLFetch(hStmt), SQL_NO_DATA);
+}
+
 TEST_F(SavepointTest, FailedStatementDoesNotCorruptTransaction) {
-    GTEST_SKIP() << "Requires Phase 4 (M-1 Task 2.3): savepoint isolation (not yet merged)";
     // Insert a valid row
     ExecDirect("INSERT INTO ODBC_TEST_SVP (ID, VAL) VALUES (1, 'Good row')");
 
@@ -57,7 +74,6 @@ TEST_F(SavepointTest, FailedStatementDoesNotCorruptTransaction) {
 }
 
 TEST_F(SavepointTest, MultipleFailuresDoNotCorruptTransaction) {
-    GTEST_SKIP() << "Requires Phase 4 (M-1 Task 2.3): savepoint isolation (not yet merged)";
     ExecDirect("INSERT INTO ODBC_TEST_SVP (ID, VAL) VALUES (10, 'First')");
 
     // Multiple failing statements
@@ -86,7 +102,6 @@ TEST_F(SavepointTest, MultipleFailuresDoNotCorruptTransaction) {
 }
 
 TEST_F(SavepointTest, RollbackAfterPartialSuccess) {
-    GTEST_SKIP() << "Requires Phase 4 (M-1 Task 2.3): savepoint isolation (not yet merged)";
     // Insert then rollback — the insert should be gone
     ExecDirect("INSERT INTO ODBC_TEST_SVP (ID, VAL) VALUES (20, 'To be rolled back')");
     Rollback();
@@ -102,7 +117,6 @@ TEST_F(SavepointTest, RollbackAfterPartialSuccess) {
 }
 
 TEST_F(SavepointTest, SuccessfulStatementNotAffectedBySavepointOverhead) {
-    GTEST_SKIP() << "Requires Phase 4 (M-1 Task 2.3): savepoint isolation (not yet merged)";
     // Simple check that the savepoint mechanism doesn't break normal DML
     for (int i = 100; i < 110; i++) {
         ReallocStmt();

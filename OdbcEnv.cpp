@@ -176,7 +176,7 @@ SQLRETURN OdbcEnv::sqlGetEnvAttr(int attribute, SQLPOINTER ptr, int bufferLength
 				break;
 
 			case SQL_ATTR_ODBC_VERSION:
-				value = SQL_OV_ODBC3;
+				value = useAppOdbcVersion;
 				break;
 
 			case SQL_ATTR_OUTPUT_NTS:
@@ -223,7 +223,13 @@ SQLRETURN OdbcEnv::sqlSetEnvAttr(int attribute, SQLPOINTER value, int length)
 			break;
 
 		case SQL_ATTR_ODBC_VERSION:
-			useAppOdbcVersion = (intptr_t)value;
+			if ((uintptr_t)value != SQL_OV_ODBC2 && (uintptr_t)value != SQL_OV_ODBC3
+#ifdef SQL_OV_ODBC3_80
+				&& (uintptr_t)value != SQL_OV_ODBC3_80
+#endif
+			)
+				return sqlReturn(SQL_ERROR, "HY024", "Invalid ODBC version");
+			useAppOdbcVersion = (int)(uintptr_t)value;
 			break;
 
 		default:

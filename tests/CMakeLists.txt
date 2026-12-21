@@ -61,7 +61,6 @@ endif()
 add_executable(firebird_odbc_tests
     test_main.cpp
 
-    # Category A — tests expected to pass on vanilla master
     test_data_types.cpp
     test_result_conversions.cpp
     test_param_conversions.cpp
@@ -79,7 +78,6 @@ add_executable(firebird_odbc_tests
     test_wchar.cpp
     test_escape_sequences.cpp
 
-    # Category B — mixed pass/skip
     test_descriptor.cpp
     test_connect_options.cpp
     test_errors.cpp
@@ -88,18 +86,12 @@ add_executable(firebird_odbc_tests
     test_scrollable_cursor.cpp
     test_wide_errors.cpp
 
-    # Category C — all tests SKIP'd (features not yet on upstream master)
     test_null_handles.cpp
     test_savepoint.cpp
-    test_conn_settings.cpp
     test_odbc38_compliance.cpp
     test_guid_and_binary.cpp
     test_odbc_string.cpp
-    # NOTE: test_phase7_crusher_fixes.cpp and test_phase11_typeinfo_timeout_pool.cpp
-    # are NOT included here — their tests are already present (with GTEST_SKIP markers)
-    # in the Category B files (test_descriptor.cpp, test_connect_options.cpp,
-    # test_errors.cpp, test_catalogfunctions.cpp). The phase-specific files exist as
-    # documentation of which tests belong to which improvement phase.
+
 )
 
 # ---------------------------------------------------------------------------

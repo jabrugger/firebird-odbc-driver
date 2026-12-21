@@ -199,6 +199,7 @@ SQLRETURN OdbcDesc::operator =(OdbcDesc &sour)
 	if( sour.headType == odtImplementationRow && sour.bDefined == false )
 		return sqlReturn (SQL_ERROR, "HY007", "Associated statement is not prepared");
 
+	if (this == &sour) return SQL_SUCCESS;
 	removeRecords();
 	getDescRecord(sour.headCount);
 
@@ -211,7 +212,7 @@ SQLRETURN OdbcDesc::operator =(OdbcDesc &sour)
 	for ( int n = 0 ; n <= headCount ; n++ )
 	{
 		// sour.records is NULL for an empty source — guard like the other loops in this file.
-		DescRecord *srcrec = sour.records ? sour.records[n] : NULL;
+		DescRecord *srcrec = n < sour.recordSlots ? sour.records[n] : NULL;
 		DescRecord &rec = *getDescRecord ( n );
 
 		if ( srcrec )
@@ -879,8 +880,19 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 			case odtApplicationRow:
 			case odtApplicationParameter:
 			case odtImplementationParameter:
-#pragma FB_COMPILER_MESSAGE("If modify value realized ReAlloc FIXME!")
-				headCount = (SQLSMALLINT)(intptr_t)value;
+			{
+				if ((uintptr_t)value > 32767)
+					return sqlReturn(SQL_ERROR, "HY024", "Invalid descriptor count");
+				const SQLSMALLINT count = (SQLSMALLINT)(intptr_t)value;
+				if (count > headCount)
+					getDescRecord(count);
+				for (int i = count + 1; i <= headCount && i < recordSlots; ++i)
+				{
+					delete records[i];
+					records[i] = NULL;
+				}
+				headCount = count;
+			}
 				break;
 			default:
 				return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
@@ -1565,6 +1577,9 @@ int OdbcDesc::getConciseSize(int type, int length)
 	case SQL_C_SBIGINT:
 	case SQL_C_UBIGINT:
 		return 8;
+
+	case SQL_C_GUID:
+		return sizeof(SQLGUID);
 
 	case SQL_DECIMAL:
 	case SQL_C_NUMERIC:

@@ -98,7 +98,7 @@
 #define BUILD_ODBC_VER(zero1,major,zero2,minor,zero3,build) zero1 #major "." zero2 #minor "." zero3 #build
 #define STR_BUILD_ODBC_VER(zero1,major,zero2,minor,zero3,build) BUILD_ODBC_VER( zero1, major, zero2, minor, zero3, build )
 
-#define ODBC_DRIVER_VERSION	"03.51.0000"
+#define ODBC_DRIVER_VERSION	"03.51"
 #define ODBC_VERSION_NUMBER	STR_BUILD_ODBC_VER( ZERO_MAJOR, MAJOR_VERSION, ZERO_MINOR, MINOR_VERSION, ZERO_BUILDNUM, BUILDNUM_VERSION )
 
 namespace OdbcJdbcLibrary {
@@ -449,7 +449,13 @@ SQLRETURN OdbcConnection::sqlSetConnectAttr( SQLINTEGER attribute, SQLPOINTER va
 
 		//Added by CA
 	case SQL_ATTR_ASYNC_ENABLE:
-		asyncEnabled = (intptr_t) value;
+		if ((uintptr_t)value != SQL_ASYNC_ENABLE_OFF)
+			return sqlReturn(SQL_ERROR, "HYC00", "Asynchronous execution is not supported");
+		break;
+
+	case SQL_ATTR_CONNECTION_TIMEOUT:
+		if (value)
+			return sqlReturn(SQL_ERROR, "HYC00", "Connection timeout is not supported");
 		break;
 
 	case SQL_ATTR_ACCESS_MODE:
@@ -1529,8 +1535,7 @@ SQLRETURN OdbcConnection::sqlGetInfo( SQLUSMALLINT type, SQLPOINTER ptr, SQLSMAL
 		sprintf (temp, "  %s (string) %.128s\n", item->name, string);
 		OutputDebugString (temp);
 #endif
-		return (setString (string, (SQLCHAR*) ptr, maxLength, actualLength)) ?
-		       SQL_SUCCESS_WITH_INFO : SQL_SUCCESS;
+		return returnStringInfo(ptr, maxLength, actualLength, string);
 
 	case infoShort:
 #ifdef DEBUG
@@ -1738,7 +1743,7 @@ SQLRETURN OdbcConnection::connect(const char *sharedLibrary, const char * databa
 		connection->setAutoCommit( autoCommit );
 		connection->setTransactionIsolation( transactionIsolation );
 		connection->setExtInitTransaction( optTpb );
-		connection->setUseAppOdbcVersion( env->useAppOdbcVersion );
+		connection->setUseAppOdbcVersion(env->useAppOdbcVersion == SQL_OV_ODBC2 ? SQL_OV_ODBC2 : SQL_OV_ODBC3);
 		charsetCode = connection->getConnectionCharsetCode();
 		WcsToMbs = connection->getConnectionWcsToMbs();
 		MbsToWcs = connection->getConnectionMbsToWcs();
@@ -1746,7 +1751,8 @@ SQLRETURN OdbcConnection::connect(const char *sharedLibrary, const char * databa
 	catch (const SQLException &ex)
 	{
 		rollbackPartialConnect();
-		return sqlReturn( SQL_ERROR, "08004", ex.getText(), ex.getSqlcode() );
+		postError("08004", ex);
+		return SQL_ERROR;
 	}
 	catch (const std::exception &ex)
 	{
@@ -2167,7 +2173,14 @@ SQLRETURN OdbcConnection::sqlGetConnectAttr(int attribute, SQLPOINTER ptr, int b
 		string = databaseName;
 		break;
 
-	case SQL_LOGIN_TIMEOUT:			//   103
+	case SQL_ATTR_CONNECTION_TIMEOUT:
+		value = 0;
+		break;
+
+	case SQL_LOGIN_TIMEOUT:
+		value = connectionTimeout;
+		break;
+
 	case SQL_OPT_TRACE:				//   104
 	case SQL_OPT_TRACEFILE:			//   105
 	case SQL_TRANSLATE_DLL:			//   106
@@ -2179,8 +2192,6 @@ SQLRETURN OdbcConnection::sqlGetConnectAttr(int attribute, SQLPOINTER ptr, int b
 		return sqlReturn (SQL_ERROR, "HYC00", "Optional feature not implemented");
 	}
 
-	SQLINTEGER len = bufferLength;
-	lengthPtr = &len;
 	if (string)
 		return returnStringInfo (ptr, bufferLength, lengthPtr, string);
 
