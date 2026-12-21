@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 #include <cstdlib>
+#include <vector>
+#include <algorithm>
+#include <cctype>
+#include <cstring>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -65,13 +69,9 @@ protected:
 
     static void SetUpTestSuite() {
         const std::string path = findDriver();
-        if (!path.empty())
-            hDriver_ = LoadLibraryA(path.c_str());
-    }
-
-    void SetUp() override {
-        if (!hDriver_)
-            GTEST_SKIP() << "FirebirdODBC.dll not found; set FIREBIRD_ODBC_TEST_DLL";
+        if (path.empty()) GTEST_SKIP() << "Set FIREBIRD_ODBC_TEST_DLL to the built driver path";
+        hDriver_ = LoadLibraryA(path.c_str());
+        ASSERT_NE(hDriver_, nullptr) << "Cannot load " << path;
     }
 
     static void TearDownTestSuite() {
@@ -636,7 +636,12 @@ TEST_F(NullHandleTests, SQLGetFunctionsNullDbc)
 TEST_F(NullHandleTests, SQLNativeSqlNullDbc)
 {
     auto fn = getDriverFunc<SQLNativeSql_t>("SQLNativeSql");
-    if (!fn) return;
+    ASSERT_NE(fn, nullptr);
+    using WideFn = SQLRETURN (SQL_API*)(SQLHDBC, SQLWCHAR*, SQLINTEGER, SQLWCHAR*, SQLINTEGER, SQLINTEGER*);
+    auto wide = getDriverFunc<WideFn>("SQLNativeSqlW");
+    ASSERT_NE(wide, nullptr);
+    SQLWCHAR query[] = {'S', 0};
+    EXPECT_EQ(wide(SQL_NULL_HDBC, query, SQL_NTS, nullptr, 0, nullptr), SQL_INVALID_HANDLE);
     SQLCHAR out[128];
     SQLINTEGER outLen;
     SQLRETURN rc = fn(SQL_NULL_HDBC, (SQLCHAR*)"SELECT 1", SQL_NTS,
@@ -698,21 +703,594 @@ TEST_F(NullHandleTests, SQLEndTranNullEnv)
 // Descriptor handle (HDESC) entry points with NULL — Issue C-1
 // ---------------------------------------------------------------------------
 
-TEST_F(NullHandleTests, SQLCopyDescNullSource)
-{
-    auto fn = getDriverFunc<SQLCopyDesc_t>("SQLCopyDesc");
-    if (!fn) return;
-    // C-1: This previously crashed with access violation
-    SQLRETURN rc = fn(SQL_NULL_HDESC, SQL_NULL_HDESC);
-    EXPECT_EQ(rc, SQL_INVALID_HANDLE);
+// Allocate real driver handles. Driver Manager handles cannot be passed to exports.
+class DirectDriverTest : public NullHandleTests {
+protected:
+    SQLHENV env = nullptr;
+    SQLHDBC dbc = nullptr;
+    SQLHDESC desc = nullptr;
+    SQLFreeHandle_t release = nullptr;
+    SQLCopyDesc_t copy = nullptr;
+
+    void SetUp() override {
+        auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+        release = getDriverFunc<SQLFreeHandle_t>("SQLFreeHandle");
+        copy = getDriverFunc<SQLCopyDesc_t>("SQLCopyDesc");
+        auto set = getDriverFunc<SQLSetEnvAttr_t>("SQLSetEnvAttr");
+        ASSERT_TRUE(alloc && release && copy && set);
+        ASSERT_EQ(alloc(SQL_HANDLE_ENV, nullptr, &env), SQL_SUCCESS);
+        ASSERT_EQ(set(env, SQL_ATTR_ODBC_VERSION, (SQLPOINTER)SQL_OV_ODBC3, 0), SQL_SUCCESS);
+        ASSERT_EQ(alloc(SQL_HANDLE_DBC, env, &dbc), SQL_SUCCESS);
+    }
+
+    void TearDown() override {
+        if (desc) release(SQL_HANDLE_DESC, desc);
+        if (dbc) release(SQL_HANDLE_DBC, dbc);
+        if (env) release(SQL_HANDLE_ENV, env);
+    }
+
+    void CheckState(const char* expected) {
+        auto diag = getDriverFunc<SQLGetDiagRec_t>("SQLGetDiagRec");
+        ASSERT_NE(diag, nullptr);
+        SQLCHAR state[6] = {}, message[512] = {};
+        SQLINTEGER code = 0;
+        SQLSMALLINT length = 0;
+        ASSERT_TRUE(SQL_SUCCEEDED(diag(SQL_HANDLE_DBC, dbc, 1, state, &code, message,
+                                      sizeof(message), &length)));
+        EXPECT_STREQ((char*)state, expected);
+    }
+
+    void Connect() {
+        const char* connection = std::getenv("FIREBIRD_ODBC_CONNECTION");
+        ASSERT_NE(connection, nullptr);
+        auto connect = getDriverFunc<SQLDriverConnect_t>("SQLDriverConnect");
+        ASSERT_NE(connect, nullptr);
+        SQLCHAR out[1024] = {};
+        SQLSMALLINT length = 0;
+        ASSERT_TRUE(SQL_SUCCEEDED(connect(dbc, nullptr, (SQLCHAR*)connection, SQL_NTS,
+                                           out, sizeof(out), &length, SQL_DRIVER_NOPROMPT)));
+    }
+};
+
+TEST_F(DirectDriverTest, SQLCopyDescNullSource) {
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    ASSERT_EQ(alloc(SQL_HANDLE_DESC, dbc, &desc), SQL_SUCCESS);
+    EXPECT_EQ(copy(nullptr, desc), SQL_INVALID_HANDLE);
 }
 
-TEST_F(NullHandleTests, SQLCopyDescNullTarget)
-{
-    auto fn = getDriverFunc<SQLCopyDesc_t>("SQLCopyDesc");
-    if (!fn) return;
-    SQLRETURN rc = fn(SQL_NULL_HDESC, SQL_NULL_HDESC);
-    EXPECT_EQ(rc, SQL_INVALID_HANDLE);
+TEST_F(DirectDriverTest, SQLCopyDescNullTarget) {
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    ASSERT_EQ(alloc(SQL_HANDLE_DESC, dbc, &desc), SQL_SUCCESS);
+    EXPECT_EQ(copy(desc, nullptr), SQL_INVALID_HANDLE);
+}
+
+TEST_F(DirectDriverTest, DriverVersionValidation) {
+    auto set = getDriverFunc<SQLSetEnvAttr_t>("SQLSetEnvAttr");
+    auto get = getDriverFunc<SQLGetEnvAttr_t>("SQLGetEnvAttr");
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    ASSERT_TRUE(set && get && alloc);
+    SQLHENV other = nullptr;
+    ASSERT_EQ(alloc(SQL_HANDLE_ENV, nullptr, &other), SQL_SUCCESS);
+    EXPECT_EQ(set(other, SQL_ATTR_ODBC_VERSION, (SQLPOINTER)SQL_OV_ODBC2, 0), SQL_SUCCESS);
+    EXPECT_EQ(set(other, SQL_ATTR_ODBC_VERSION, (SQLPOINTER)999, 0), SQL_ERROR);
+    SQLINTEGER version = 0;
+    EXPECT_EQ(get(other, SQL_ATTR_ODBC_VERSION, &version, 0, nullptr), SQL_SUCCESS);
+    EXPECT_EQ(version, SQL_OV_ODBC2);
+    release(SQL_HANDLE_ENV, other);
+}
+
+class DiagnosticRecordTest : public DirectDriverTest {
+protected:
+    SQLGetDiagRec_t rec = nullptr;
+    decltype(&SQLGetDiagRecW) wide = nullptr;
+    SQLGetDiagField_t field = nullptr;
+    void SetUp() override {
+        ASSERT_NO_FATAL_FAILURE(DirectDriverTest::SetUp());
+        auto browse = getDriverFunc<SQLBrowseConnect_t>("SQLBrowseConnect");
+        rec = getDriverFunc<SQLGetDiagRec_t>("SQLGetDiagRec");
+        wide = getDriverFunc<decltype(&SQLGetDiagRecW)>("SQLGetDiagRecW");
+        field = getDriverFunc<SQLGetDiagField_t>("SQLGetDiagFieldW");
+        ASSERT_TRUE(browse && rec && wide && field);
+        ASSERT_EQ(browse(dbc, nullptr, 0, nullptr, 0, nullptr), SQL_ERROR);
+        CheckState("HY009");
+    }
+};
+
+TEST_F(DiagnosticRecordTest, WideProbeTruncateAndReread) {
+    SQLSMALLINT n = 0, actual = 0;
+    SQLWCHAR state[7] = {};
+    state[6] = 99;
+    ASSERT_EQ(wide(SQL_HANDLE_DBC, dbc, 1, nullptr, nullptr, nullptr, 0, &n), SQL_SUCCESS);
+    ASSERT_GT(n, 1);
+    std::vector<SQLWCHAR> out(n + 2, 99);
+    EXPECT_EQ(wide(SQL_HANDLE_DBC, dbc, 1, state, nullptr, out.data(), n, &actual), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(actual, n);
+    EXPECT_EQ(out[n - 1], 0);
+    EXPECT_EQ(out[n], 99);
+    EXPECT_EQ(state[6], 99);
+    EXPECT_STREQ(state, L"HY009");
+    EXPECT_EQ(wide(SQL_HANDLE_DBC, dbc, 1, nullptr, nullptr, out.data(), n + 1, &actual), SQL_SUCCESS);
+    EXPECT_EQ(actual, n);
+    EXPECT_EQ(out[n], 0);
+    EXPECT_NE(out[n - 1], 0);
+    EXPECT_EQ(out[n + 1], 99);
+    CheckState("HY009");
+}
+
+TEST_F(DiagnosticRecordTest, MinimalBuffersAndMissingRecord) {
+    SQLCHAR out[] = {11, 12};
+    SQLWCHAR w[] = {11, 12};
+    EXPECT_EQ(rec(SQL_HANDLE_DBC, dbc, 1, nullptr, nullptr, out, 0, nullptr), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(out[0], 11);
+    EXPECT_EQ(rec(SQL_HANDLE_DBC, dbc, 1, nullptr, nullptr, out, 1, nullptr), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(out[0], 0);
+    EXPECT_EQ(out[1], 12);
+    EXPECT_EQ(wide(SQL_HANDLE_DBC, dbc, 1, nullptr, nullptr, w, 1, nullptr), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(w[0], 0);
+    EXPECT_EQ(w[1], 12);
+    EXPECT_EQ(rec(SQL_HANDLE_DBC, dbc, 2, nullptr, nullptr, nullptr, 0, nullptr), SQL_NO_DATA);
+    EXPECT_EQ(wide(SQL_HANDLE_DBC, dbc, 2, nullptr, nullptr, nullptr, 0, nullptr), SQL_NO_DATA);
+}
+
+TEST_F(DiagnosticRecordTest, InvalidRequestsPreserveOriginalRecord) {
+    EXPECT_EQ(rec(SQL_HANDLE_DBC, dbc, 0, nullptr, nullptr, nullptr, 0, nullptr), SQL_ERROR);
+    EXPECT_EQ(wide(SQL_HANDLE_DBC, dbc, 1, nullptr, nullptr, nullptr, -1, nullptr), SQL_ERROR);
+    EXPECT_EQ(wide(SQL_HANDLE_STMT, dbc, 1, nullptr, nullptr, nullptr, 0, nullptr), SQL_INVALID_HANDLE);
+    EXPECT_EQ(field(SQL_HANDLE_DBC, dbc, 0, SQL_DIAG_SQLSTATE, nullptr, 0, nullptr), SQL_ERROR);
+    EXPECT_EQ(field(SQL_HANDLE_DBC, dbc, 1, SQL_DIAG_MESSAGE_TEXT, nullptr, -1, nullptr), SQL_ERROR);
+    CheckState("HY009");
+}
+
+TEST_F(DiagnosticRecordTest, FieldBytesAndNumericHeaders) {
+    SQLINTEGER count = -1;
+    SQLSMALLINT bytes = 0, chars = 0;
+    EXPECT_EQ(field(SQL_HANDLE_DBC, dbc, 0, SQL_DIAG_NUMBER, nullptr, 0, nullptr), SQL_SUCCESS);
+    ASSERT_EQ(field(SQL_HANDLE_DBC, dbc, 0, SQL_DIAG_NUMBER, &count, 0, nullptr), SQL_SUCCESS);
+    EXPECT_EQ(count, 1);
+    ASSERT_EQ(field(SQL_HANDLE_DBC, dbc, 1, SQL_DIAG_MESSAGE_TEXT, nullptr, 0, &bytes), SQL_SUCCESS);
+    ASSERT_EQ(wide(SQL_HANDLE_DBC, dbc, 1, nullptr, nullptr, nullptr, 0, &chars), SQL_SUCCESS);
+    EXPECT_EQ(bytes, chars * sizeof(SQLWCHAR));
+    SQLWCHAR out[] = {99, 99, 99};
+    EXPECT_EQ(field(SQL_HANDLE_DBC, dbc, 1, SQL_DIAG_SQLSTATE, out, 4, &bytes), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(bytes, 10);
+    EXPECT_EQ(out[0], 'H');
+    EXPECT_EQ(out[1], 0);
+    EXPECT_EQ(out[2], 99);
+}
+
+TEST_F(DiagnosticRecordTest, LegacyWideErrorConsumesOneRecord) {
+    auto legacy = getDriverFunc<decltype(&SQLErrorW)>("SQLErrorW");
+    ASSERT_NE(legacy, nullptr);
+    SQLWCHAR out[] = {99, 99};
+    EXPECT_EQ(legacy(nullptr, dbc, nullptr, nullptr, nullptr, out, 1, nullptr), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(out[0], 0);
+    EXPECT_EQ(out[1], 99);
+    EXPECT_EQ(wide(SQL_HANDLE_DBC, dbc, 1, nullptr, nullptr, nullptr, 0, nullptr), SQL_NO_DATA);
+}
+
+TEST_F(DirectDriverTest, EngineDiagnosticUtf8AndRowWidth) {
+    ASSERT_NO_FATAL_FAILURE(Connect());
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    auto exec = getDriverFunc<SQLExecDirect_t>("SQLExecDirect");
+    auto wide = getDriverFunc<decltype(&SQLGetDiagRecW)>("SQLGetDiagRecW");
+    auto field = getDriverFunc<SQLGetDiagField_t>("SQLGetDiagFieldW");
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    ASSERT_TRUE(alloc && exec && wide && field && disconnect);
+    SQLHSTMT stmt = nullptr;
+    ASSERT_EQ(alloc(SQL_HANDLE_STMT, dbc, &stmt), SQL_SUCCESS);
+    SQLCHAR query[] = "SELECT \"caf\xc3\xa9\" FROM RDB$DATABASE";
+    EXPECT_EQ(exec(stmt, query, SQL_NTS), SQL_ERROR);
+    SQLLEN row = 0;
+    EXPECT_EQ(field(SQL_HANDLE_STMT, stmt, 1, SQL_DIAG_ROW_NUMBER, &row, 0, nullptr), SQL_SUCCESS);
+    EXPECT_EQ(row, SQL_NO_ROW_NUMBER);
+    SQLWCHAR text[1024] = {};
+    SQLSMALLINT chars = 0, bytes = 0;
+    EXPECT_EQ(wide(SQL_HANDLE_STMT, stmt, 1, nullptr, nullptr, text, 1024, &chars), SQL_SUCCESS);
+    EXPECT_NE(std::wstring(text).find(L"caf\u00e9"), std::wstring::npos);
+    EXPECT_EQ(chars, std::wstring(text).size());
+    EXPECT_EQ(field(SQL_HANDLE_STMT, stmt, 1, SQL_DIAG_MESSAGE_TEXT, nullptr, 0, &bytes), SQL_SUCCESS);
+    EXPECT_EQ(bytes, chars * sizeof(SQLWCHAR));
+    EXPECT_EQ(release(SQL_HANDLE_STMT, stmt), SQL_SUCCESS);
+    EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
+}
+
+class StatementTextTest : public DirectDriverTest {
+protected:
+    SQLHSTMT stmt = nullptr;
+    decltype(&SQLPrepareW) prepare = nullptr;
+    decltype(&SQLExecDirectW) direct = nullptr;
+    void SetUp() override {
+        ASSERT_NO_FATAL_FAILURE(DirectDriverTest::SetUp());
+        ASSERT_NO_FATAL_FAILURE(Connect());
+        auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+        prepare = getDriverFunc<decltype(prepare)>("SQLPrepareW");
+        direct = getDriverFunc<decltype(direct)>("SQLExecDirectW");
+        ASSERT_TRUE(alloc && prepare && direct);
+        ASSERT_EQ(alloc(SQL_HANDLE_STMT, dbc, &stmt), SQL_SUCCESS);
+    }
+    void TearDown() override {
+        if (stmt) release(SQL_HANDLE_STMT, stmt);
+        auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+        if (disconnect && dbc) disconnect(dbc);
+        DirectDriverTest::TearDown();
+    }
+    void State(const char* expected) {
+        auto diag = getDriverFunc<SQLGetDiagRec_t>("SQLGetDiagRec");
+        ASSERT_TRUE(diag);
+        SQLCHAR state[6] = {};
+        ASSERT_EQ(diag(SQL_HANDLE_STMT, stmt, 1, state, nullptr, nullptr, 0, nullptr), SQL_SUCCESS);
+        EXPECT_STREQ((char*)state, expected);
+    }
+};
+
+TEST_F(StatementTextTest, RejectInvalidLengthsAndNullText) {
+    SQLWCHAR text[] = L"SELECT 1 FROM RDB$DATABASE";
+    for (auto call : {prepare, direct}) {
+        EXPECT_EQ(call(stmt, nullptr, SQL_NTS), SQL_ERROR);
+        State("HY009");
+        EXPECT_EQ(call(stmt, text, 0), SQL_ERROR);
+        State("HY090");
+        EXPECT_EQ(call(stmt, text, -2), SQL_ERROR);
+        State("HY090");
+    }
+    auto narrow = getDriverFunc<SQLPrepare_t>("SQLPrepare");
+    auto exec = getDriverFunc<SQLExecDirect_t>("SQLExecDirect");
+    ASSERT_TRUE(narrow && exec);
+    for (auto call : {narrow, exec}) {
+        EXPECT_EQ(call(stmt, nullptr, SQL_NTS), SQL_ERROR);
+        State("HY009");
+        EXPECT_EQ(call(stmt, (SQLCHAR*)"SELECT 1 FROM RDB$DATABASE", -2), SQL_ERROR);
+        State("HY090");
+    }
+}
+
+TEST_F(StatementTextTest, ReadOnlyExplicitPrefix) {
+    static const SQLWCHAR query[] = L"SELECT 42 FROM RDB$DATABASE!ignored";
+    const SQLINTEGER n = (SQLINTEGER)(wcschr(query, L'!') - query);
+    auto execute = getDriverFunc<SQLExecute_t>("SQLExecute");
+    auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
+    auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
+    auto close = getDriverFunc<SQLFreeStmt_t>("SQLFreeStmt");
+    ASSERT_TRUE(execute && fetch && get && close);
+    for (auto call : {prepare, direct}) {
+        ASSERT_EQ(call(stmt, const_cast<SQLWCHAR*>(query), n), SQL_SUCCESS);
+        if (call == prepare) ASSERT_EQ(execute(stmt), SQL_SUCCESS);
+        ASSERT_EQ(fetch(stmt), SQL_SUCCESS);
+        SQLINTEGER result = 0;
+        SQLLEN ind = 0;
+        ASSERT_EQ(get(stmt, 1, SQL_C_SLONG, &result, sizeof(result), &ind), SQL_SUCCESS);
+        EXPECT_EQ(result, 42);
+        ASSERT_EQ(close(stmt, SQL_CLOSE), SQL_SUCCESS);
+    }
+}
+
+TEST_F(StatementTextTest, ExplicitUnicodeRoundTrip) {
+    SQLWCHAR query[] = L"SELECT 'caf\u00e9 \U0001f30d' FROM RDB$DATABASE";
+    auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
+    auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
+    ASSERT_TRUE(fetch && get);
+    ASSERT_EQ(direct(stmt, query, (SQLINTEGER)wcslen(query)), SQL_SUCCESS);
+    ASSERT_EQ(fetch(stmt), SQL_SUCCESS);
+    SQLCHAR result[32] = {};
+    SQLLEN ind = 0;
+    ASSERT_EQ(get(stmt, 1, SQL_C_CHAR, result, sizeof(result), &ind), SQL_SUCCESS);
+    EXPECT_STREQ((char*)result, "caf\xc3\xa9 \xf0\x9f\x8c\x8d");
+    EXPECT_EQ(ind, 10);
+}
+
+TEST_F(StatementTextTest, FixedUtf8ChunksKeepPaddingAndWholeCharacters) {
+    SQLWCHAR query[] = L"SELECT CAST('caf\u00e9 \U0001f30d' AS CHAR(8) CHARACTER SET UTF8) FROM RDB$DATABASE";
+    auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
+    auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
+    ASSERT_TRUE(fetch && get);
+    ASSERT_EQ(direct(stmt, query, SQL_NTS), SQL_SUCCESS);
+    ASSERT_EQ(fetch(stmt), SQL_SUCCESS);
+    SQLCHAR out[9] = {};
+    SQLLEN ind = 0;
+    ASSERT_EQ(get(stmt, 1, SQL_C_CHAR, out, sizeof(out), &ind), SQL_SUCCESS_WITH_INFO);
+    State("01004");
+    EXPECT_STREQ((char*)out, "caf\xc3\xa9 ");
+    EXPECT_EQ(ind, 12);
+    ASSERT_EQ(get(stmt, 1, SQL_C_CHAR, out, sizeof(out), &ind), SQL_SUCCESS);
+    EXPECT_STREQ((char*)out, "\xf0\x9f\x8c\x8d  ");
+    EXPECT_EQ(ind, 6);
+    EXPECT_EQ(get(stmt, 1, SQL_C_CHAR, out, sizeof(out), &ind), SQL_NO_DATA);
+}
+
+TEST_F(StatementTextTest, IncompletePairRejectedBeforeExecution) {
+    SQLWCHAR query[] = L"SELECT 42 FROM RDB$DATABASE\U0001f30d";
+    for (auto call : {prepare, direct}) {
+        EXPECT_EQ(call(stmt, query, (SQLINTEGER)wcslen(query) - 1), SQL_ERROR);
+        State("22018");
+    }
+}
+
+TEST_F(DirectDriverTest, WideAttributeRejectsPartialUnit) {
+    auto attr = getDriverFunc<decltype(&SQLSetConnectAttrW)>("SQLSetConnectAttrW");
+    ASSERT_TRUE(attr);
+    SQLWCHAR value[] = L"abc";
+    EXPECT_EQ(attr(dbc, SQL_ATTR_CURRENT_CATALOG, value, 3), SQL_ERROR);
+    CheckState("HY090");
+}
+
+TEST_F(DirectDriverTest, InvalidConnectionArguments) {
+    auto connect = getDriverFunc<SQLConnect_t>("SQLConnect");
+    auto driver = getDriverFunc<SQLDriverConnect_t>("SQLDriverConnect");
+    auto browse = getDriverFunc<SQLBrowseConnect_t>("SQLBrowseConnect");
+    ASSERT_TRUE(connect && driver && browse);
+    SQLCHAR text[] = "DSN=test";
+    ASSERT_EQ(connect(dbc, text, SQL_NTS, text, -2, nullptr, 0), SQL_ERROR);
+    CheckState("HY090");
+    ASSERT_EQ(driver(dbc, nullptr, text, SQL_NTS, nullptr, -1, nullptr, SQL_DRIVER_NOPROMPT), SQL_ERROR);
+    CheckState("HY090");
+    ASSERT_EQ(driver(dbc, nullptr, text, SQL_NTS, nullptr, 0, nullptr, 999), SQL_ERROR);
+    CheckState("HY110");
+    ASSERT_EQ(browse(dbc, nullptr, 0, nullptr, 0, nullptr), SQL_ERROR);
+    CheckState("HY009");
+    std::string longDsn = "DSN=" + std::string(SQL_MAX_DSN_LENGTH + 1, 'x');
+    ASSERT_EQ(browse(dbc, (SQLCHAR*)longDsn.data(), SQL_NTS, nullptr, 0, nullptr), SQL_ERROR);
+    CheckState("IM010");
+}
+
+TEST_F(DirectDriverTest, BrowseBoundedInputAndPrompts) {
+    auto browse = getDriverFunc<SQLBrowseConnect_t>("SQLBrowseConnect");
+    ASSERT_NE(browse, nullptr);
+    SQLCHAR bare[] = {'U', 'I', 'D'};
+    ASSERT_EQ(browse(dbc, bare, sizeof(bare), nullptr, 0, nullptr), SQL_ERROR);
+    CheckState("HY000");
+    SQLCHAR broken[] = "ROLE={unclosed";
+    ASSERT_EQ(browse(dbc, broken, SQL_NTS, nullptr, 0, nullptr), SQL_ERROR);
+    CheckState("HY000");
+    SQLCHAR prompt[] = "DRIVER={Example};   ";
+    SQLCHAR buffer[128] = {};
+    SQLSMALLINT needed = -1;
+    ASSERT_EQ(browse(dbc, prompt, SQL_NTS, buffer, sizeof(buffer), &needed), SQL_NEED_DATA);
+    EXPECT_STREQ((char*)buffer, "*ROLE=?;*CHARSET=?;UID=?;PWD=?");
+    EXPECT_EQ(needed, (SQLSMALLINT)strlen((char*)buffer));
+    SQLCHAR empty[] = {'U', 'I', 'D', '='};
+    ASSERT_EQ(browse(dbc, empty, sizeof(empty), buffer, 2, &needed), SQL_NEED_DATA);
+    EXPECT_EQ(needed, 8);
+    EXPECT_EQ(buffer[1], 0);
+    CheckState("01004");
+}
+
+TEST_F(DirectDriverTest, LongConnectionStringRoundTrip) {
+    auto connect = getDriverFunc<SQLDriverConnect_t>("SQLDriverConnect");
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    const char* env = std::getenv("FIREBIRD_ODBC_CONNECTION");
+    ASSERT_TRUE(connect && disconnect && env);
+    const std::string marker = "{" + std::string(1300, 'x') + ";end}}name}";
+    std::string input = "DRIVER=" + marker + ";" + env;
+    std::vector<SQLCHAR> span(input.begin(), input.end());
+    SQLCHAR output[4096] = {};
+    SQLSMALLINT full = 0;
+    ASSERT_TRUE(SQL_SUCCEEDED(connect(dbc, nullptr, span.data(), (SQLSMALLINT)span.size(),
+        output, sizeof(output), &full, SQL_DRIVER_NOPROMPT)));
+    EXPECT_TRUE(std::string((char*)output).find(marker) != std::string::npos);
+    EXPECT_EQ(full, (SQLSMALLINT)strlen((char*)output));
+    std::string folded((char*)output);
+    std::transform(folded.begin(), folded.end(), folded.begin(), [](unsigned char c) { return std::toupper(c); });
+    EXPECT_TRUE(folded.find("PWD=") == std::string::npos && folded.find("PASSWORD=") == std::string::npos);
+    ASSERT_EQ(disconnect(dbc), SQL_SUCCESS);
+    SQLSMALLINT reported = 0;
+    SQLCHAR shortOutput[4] = {0, 0, 0, 99};
+    ASSERT_EQ(connect(dbc, nullptr, span.data(), (SQLSMALLINT)span.size(),
+        shortOutput, 3, &reported, SQL_DRIVER_NOPROMPT), SQL_SUCCESS_WITH_INFO);
+    CheckState("01004");
+    EXPECT_EQ(reported, full);
+    EXPECT_EQ(shortOutput[2], 0);
+    EXPECT_EQ(shortOutput[3], 99);
+    EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
+}
+
+TEST_F(DirectDriverTest, WideBrowseCountsCharacters) {
+    using BrowseW = SQLRETURN (SQL_API*)(SQLHDBC, SQLWCHAR*, SQLSMALLINT, SQLWCHAR*, SQLSMALLINT, SQLSMALLINT*);
+    auto browse = getDriverFunc<BrowseW>("SQLBrowseConnectW");
+    ASSERT_NE(browse, nullptr);
+    SQLWCHAR input[] = {'U', 'I', 'D', '=', 'a'};
+    SQLWCHAR output[4] = {0, 0, 0, 77};
+    SQLSMALLINT needed = -1;
+    ASSERT_EQ(browse(dbc, input, -2, output, 3, &needed), SQL_ERROR);
+    CheckState("HY090");
+    ASSERT_EQ(browse(dbc, input, 5, output, 3, &needed), SQL_NEED_DATA);
+    CheckState("01004");
+    EXPECT_EQ(needed, 8);
+    EXPECT_EQ(output[0], 'D');
+    EXPECT_EQ(output[1], 'B');
+    EXPECT_EQ(output[2], 0);
+    EXPECT_EQ(output[3], 77);
+}
+
+TEST_F(DirectDriverTest, WideConnectionLengthOnlyAndTruncation) {
+    using ConnectW = SQLRETURN (SQL_API*)(SQLHDBC, SQLHWND, SQLWCHAR*, SQLSMALLINT, SQLWCHAR*, SQLSMALLINT, SQLSMALLINT*, SQLUSMALLINT);
+    auto connect = getDriverFunc<ConnectW>("SQLDriverConnectW");
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    const char* env = std::getenv("FIREBIRD_ODBC_CONNECTION");
+    ASSERT_TRUE(connect && disconnect && env);
+    std::vector<SQLWCHAR> input(env, env + strlen(env));
+    SQLSMALLINT required = 0, reported = 0;
+    ASSERT_TRUE(SQL_SUCCEEDED(connect(dbc, nullptr, input.data(), (SQLSMALLINT)input.size(),
+        nullptr, 0, &required, SQL_DRIVER_NOPROMPT)));
+    EXPECT_GT(required, 3);
+    ASSERT_EQ(disconnect(dbc), SQL_SUCCESS);
+    SQLWCHAR shortOutput[4] = {0, 0, 0, 88};
+    ASSERT_EQ(connect(dbc, nullptr, input.data(), (SQLSMALLINT)input.size(),
+        shortOutput, 3, &reported, SQL_DRIVER_NOPROMPT), SQL_SUCCESS_WITH_INFO);
+    CheckState("01004");
+    EXPECT_EQ(reported, required);
+    EXPECT_EQ(shortOutput[2], 0);
+    EXPECT_EQ(shortOutput[3], 88);
+    EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
+}
+
+TEST_F(DirectDriverTest, BrowseCompletedStringOmitsPassword) {
+    auto browse = getDriverFunc<SQLBrowseConnect_t>("SQLBrowseConnect");
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    const char* env = std::getenv("FIREBIRD_ODBC_CONNECTION");
+    ASSERT_TRUE(browse && disconnect && env);
+    SQLCHAR output[2048] = {};
+    SQLSMALLINT needed = 0;
+    ASSERT_TRUE(SQL_SUCCEEDED(browse(dbc, (SQLCHAR*)env, SQL_NTS, output, sizeof(output), &needed)));
+    EXPECT_EQ(needed, (SQLSMALLINT)strlen((char*)output));
+    EXPECT_TRUE(strstr((char*)output, "DBNAME=") != nullptr);
+    EXPECT_TRUE(strstr((char*)output, "PWD=") == nullptr);
+    EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
+}
+
+#ifdef _WIN32
+TEST_F(DirectDriverTest, SavedFileOmitsCredentialsAndDoesNotCarryOver) {
+    auto connect = getDriverFunc<SQLDriverConnect_t>("SQLDriverConnect");
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    const char* env = std::getenv("FIREBIRD_ODBC_CONNECTION");
+    ASSERT_TRUE(connect && disconnect && env);
+    char dir[MAX_PATH] = {};
+    DWORD size = GetTempPathA(MAX_PATH, dir);
+    ASSERT_TRUE(size && size < MAX_PATH);
+    const std::string path = std::string(dir) + "FBOdbc-" + std::to_string(GetCurrentProcessId())
+                           + "-" + std::to_string(GetTickCount64()) + ".dsn";
+    HANDLE file = CreateFileA(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                              FILE_ATTRIBUTE_TEMPORARY, nullptr);
+    ASSERT_NE(file, INVALID_HANDLE_VALUE);
+    CloseHandle(file);
+    struct Cleanup {
+        const std::string& path;
+        ~Cleanup() { DeleteFileA(path.c_str()); }
+    } cleanup{path};
+    for (const char* key : {"Password", "PWD"})
+        ASSERT_TRUE(WritePrivateProfileStringA("ODBC", key, "old-test-value", path.c_str()));
+    std::string input = std::string(env) + ";SAVEDSN={" + path + "};";
+    ASSERT_TRUE(SQL_SUCCEEDED(connect(dbc, nullptr, (SQLCHAR*)input.c_str(), SQL_NTS,
+                                      nullptr, 0, nullptr, SQL_DRIVER_NOPROMPT)));
+    ASSERT_EQ(disconnect(dbc), SQL_SUCCESS);
+    char field[256] = {};
+    ASSERT_GT(GetPrivateProfileStringA("ODBC", "Driver", "", field, sizeof(field), path.c_str()), 0u);
+    for (const char* key : {"Password", "PWD"})
+        EXPECT_EQ(GetPrivateProfileStringA("ODBC", key, "", field, sizeof(field), path.c_str()), 0u);
+    ASSERT_TRUE(WritePrivateProfileStringA("ODBC", "Driver", "unchanged", path.c_str()));
+    ASSERT_TRUE(SQL_SUCCEEDED(connect(dbc, nullptr, (SQLCHAR*)env, SQL_NTS,
+                                      nullptr, 0, nullptr, SQL_DRIVER_NOPROMPT)));
+    ASSERT_EQ(disconnect(dbc), SQL_SUCCESS);
+    GetPrivateProfileStringA("ODBC", "Driver", "", field, sizeof(field), path.c_str());
+    EXPECT_STREQ(field, "unchanged");
+}
+#endif
+
+#ifdef _WIN32
+TEST_F(DirectDriverTest, CreateDatabaseWithQuotedPath) {
+    const char* base = std::getenv("FIREBIRD_ODBC_CREATE_TEST");
+    if (!base) GTEST_SKIP() << "Requires an isolated creation path supplied by run_isolated_audit.py";
+    auto connect = getDriverFunc<SQLDriverConnect_t>("SQLDriverConnect");
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    auto exec = getDriverFunc<SQLExecDirect_t>("SQLExecDirect");
+    auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
+    auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    ASSERT_TRUE(connect && alloc && exec && fetch && get && disconnect);
+    const auto create = [&](const char* pageSize) {
+        std::string input = std::string(base) + "PageSize=" + pageSize + ";";
+        return connect(dbc, nullptr, (SQLCHAR*)input.c_str(), SQL_NTS, nullptr, 0, nullptr, SQL_DRIVER_NOPROMPT);
+    };
+    ASSERT_EQ(create("8192bytes"), SQL_ERROR);
+    ASSERT_TRUE(SQL_SUCCEEDED(create("8192")));
+    SQLHSTMT stmt = nullptr;
+    ASSERT_EQ(alloc(SQL_HANDLE_STMT, dbc, &stmt), SQL_SUCCESS);
+    SQLCHAR query[] = "SELECT TRIM(RDB$CHARACTER_SET_NAME), MON$PAGE_SIZE, MON$SQL_DIALECT "
+                      "FROM RDB$DATABASE CROSS JOIN MON$DATABASE";
+    ASSERT_EQ(exec(stmt, query, SQL_NTS), SQL_SUCCESS);
+    ASSERT_EQ(fetch(stmt), SQL_SUCCESS);
+    SQLCHAR charset[32] = {};
+    SQLLEN length = 0;
+    SQLINTEGER size = 0, dialect = 0;
+    ASSERT_EQ(get(stmt, 1, SQL_C_CHAR, charset, sizeof(charset), &length), SQL_SUCCESS);
+    ASSERT_EQ(get(stmt, 2, SQL_C_SLONG, &size, sizeof(size), &length), SQL_SUCCESS);
+    ASSERT_EQ(get(stmt, 3, SQL_C_SLONG, &dialect, sizeof(dialect), &length), SQL_SUCCESS);
+    EXPECT_STREQ((char*)charset, "UTF8");
+    EXPECT_EQ(size, 8192);
+    EXPECT_EQ(dialect, 3);
+    EXPECT_EQ(release(SQL_HANDLE_STMT, stmt), SQL_SUCCESS);
+    EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
+}
+#endif
+
+TEST_F(DirectDriverTest, PutDataStateAndLengthDiagnostics) {
+    ASSERT_NO_FATAL_FAILURE(Connect());
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    auto prepare = getDriverFunc<SQLPrepare_t>("SQLPrepare");
+    auto bind = getDriverFunc<SQLBindParameter_t>("SQLBindParameter");
+    auto execute = getDriverFunc<SQLExecute_t>("SQLExecute");
+    auto param = getDriverFunc<SQLParamData_t>("SQLParamData");
+    auto put = getDriverFunc<SQLPutData_t>("SQLPutData");
+    auto cancel = getDriverFunc<SQLCancel_t>("SQLCancel");
+    auto diag = getDriverFunc<SQLGetDiagRec_t>("SQLGetDiagRec");
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    ASSERT_TRUE(alloc && prepare && bind && execute && param && put && cancel && diag && disconnect);
+    SQLHSTMT stmt = nullptr;
+    ASSERT_EQ(alloc(SQL_HANDLE_STMT, dbc, &stmt), SQL_SUCCESS);
+    auto state = [&](const char* expected) {
+        SQLCHAR code[6] = {}, message[256] = {};
+        SQLINTEGER native = 0;
+        SQLSMALLINT length = 0;
+        ASSERT_EQ(diag(SQL_HANDLE_STMT, stmt, 1, code, &native, message, sizeof(message), &length), SQL_SUCCESS);
+        EXPECT_STREQ((char*)code, expected);
+    };
+    SQLLEN marker = SQL_DATA_AT_EXEC;
+    SQLWCHAR chunk[] = {'A'};
+    EXPECT_EQ(put(stmt, chunk, sizeof(chunk)), SQL_ERROR);
+    state("HY010");
+    ASSERT_EQ(prepare(stmt, (SQLCHAR*)"SELECT CAST(? AS VARCHAR(20)) FROM RDB$DATABASE", SQL_NTS), SQL_SUCCESS);
+    ASSERT_EQ(bind(stmt, 1, SQL_PARAM_INPUT, SQL_C_WCHAR, SQL_WVARCHAR, 20, 0, &marker, 0, &marker), SQL_SUCCESS);
+    ASSERT_EQ(execute(stmt), SQL_NEED_DATA);
+    EXPECT_EQ(put(stmt, chunk, sizeof(chunk)), SQL_ERROR);
+    state("HY010");
+    ASSERT_EQ(param(stmt, nullptr), SQL_NEED_DATA);
+    EXPECT_EQ(put(stmt, nullptr, sizeof(chunk)), SQL_ERROR);
+    state("HY009");
+    EXPECT_EQ(put(stmt, chunk, 1), SQL_ERROR);
+    state("HY090");
+    EXPECT_EQ(put(stmt, chunk, -10), SQL_ERROR);
+    state("HY090");
+    ASSERT_EQ(put(stmt, chunk, sizeof(chunk)), SQL_SUCCESS);
+    EXPECT_EQ(put(stmt, nullptr, SQL_NULL_DATA), SQL_ERROR);
+    state("HY020");
+    EXPECT_EQ(marker, SQL_DATA_AT_EXEC);
+    ASSERT_EQ(cancel(stmt), SQL_SUCCESS);
+    EXPECT_EQ(param(stmt, nullptr), SQL_ERROR);
+    state("HY010");
+    ASSERT_EQ(execute(stmt), SQL_NEED_DATA);
+    SQLPOINTER requested = nullptr;
+    ASSERT_EQ(param(stmt, &requested), SQL_NEED_DATA);
+    EXPECT_EQ(requested, &marker);
+    ASSERT_EQ(put(stmt, chunk, sizeof(chunk)), SQL_SUCCESS);
+    ASSERT_EQ(param(stmt, nullptr), SQL_SUCCESS);
+    EXPECT_EQ(put(stmt, chunk, sizeof(chunk)), SQL_ERROR);
+    state("HY010");
+    EXPECT_EQ(release(SQL_HANDLE_STMT, stmt), SQL_SUCCESS);
+    EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
+}
+
+TEST_F(DirectDriverTest, TruncationLengthsAtDriverBoundary) {
+    ASSERT_NO_FATAL_FAILURE(Connect());
+    for (bool wide : {false, true}) {
+        auto info = getDriverFunc<SQLGetInfo_t>(wide ? "SQLGetInfoW" : "SQLGetInfo");
+        auto attr = getDriverFunc<SQLGetConnectAttr_t>(wide ? "SQLGetConnectAttrW" : "SQLGetConnectAttr");
+        ASSERT_TRUE(info && attr);
+        SQLWCHAR buffer[1024] = {};
+        const int unit = wide ? sizeof(SQLWCHAR) : 1;
+        SQLSMALLINT required = 0;
+        ASSERT_EQ(info(dbc, SQL_DBMS_NAME, buffer, sizeof(buffer), &required), SQL_SUCCESS);
+        EXPECT_EQ(required, 8 * unit);
+        SQLSMALLINT reported = 0;
+        EXPECT_EQ(info(dbc, SQL_DBMS_NAME, buffer, 2 * unit, &reported), SQL_SUCCESS_WITH_INFO);
+        EXPECT_EQ(reported, required);
+        SQLINTEGER full = 0, truncated = 0;
+        ASSERT_EQ(attr(dbc, SQL_ATTR_CURRENT_CATALOG, buffer, sizeof(buffer), &full), SQL_SUCCESS);
+        ASSERT_GT(full, 2 * unit);
+        EXPECT_EQ(attr(dbc, SQL_ATTR_CURRENT_CATALOG, buffer, 2 * unit, &truncated), SQL_SUCCESS_WITH_INFO);
+        EXPECT_EQ(truncated, full);
+    }
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    ASSERT_NE(disconnect, nullptr);
+    EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
 }
 
 TEST_F(NullHandleTests, SQLGetDescFieldNullDesc)

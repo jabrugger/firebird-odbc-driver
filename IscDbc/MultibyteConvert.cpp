@@ -32,6 +32,7 @@
 #include "IscDbc.h"
 #include "Mlist.h"
 #include "MultibyteConvert.h"
+#include "UnicodeEncoder.h"
 
 #define CODE_CHARSETS(name,code,size)	{#name,sizeof(#name)-1,code,size},
 
@@ -131,7 +132,7 @@ int findCharsetsCode( const char *charset )
 int getCharsetSize( int charsetCode )
 {
 	if ( charsetCode > 0 ) charsetCode &= 0xff;
-	if ( charsetCode < 0 || charsetCode > SIZE_OF_LISTCHARSETS )
+	if ( charsetCode < 0 || charsetCode >= SIZE_OF_LISTCHARSETS )
 		return 1;
 	return listCharsets[ charsetCode ].size;
 }
@@ -144,9 +145,9 @@ WCSTOMBS adressWcsToMbs( int charsetCode )
 	switch ( charsetCode )
 	{
 	case 3: // UNICODE_FSS
-		return (WCSTOMBS)fss_wcstombs;
+		return fss_wcstombs;
 	case 4: // UTF8
-		return (WCSTOMBS)utf8_wcstombs;
+		return utf8_wcstombs;
 	case 0: // NONE
 	default:
 		break;
@@ -317,68 +318,10 @@ unsigned int fss_mbstowcs( wchar_t *wcs, const char *mbs, unsigned int lengthFor
 	return length;
 }
 
-unsigned int fss_wcstombs( char *mbs, const wchar_t *wcs, unsigned int lengthForMBS )
-{ 
-	int l; 
-	int c;
-	Tab *t; 
-	unsigned int length = 0;
-
-	if ( !wcs || !*wcs )
-		return 0; 
-
-	if ( mbs != NULL )
-	{
-		do
-		{
-			l = *wcs; 
-
-			for ( t = tab; t->cmask; t++ )
-			{ 
-				if ( l <= t->lmask )
-				{ 
-					c = t->shift; 
-					*mbs++ = (char)(t->cval | ( l >> c )); 
-					++length;
-					while ( c > 0 )
-					{ 
-						c -= 6; 
-						*(mbs++) = (char)(0x80 | ( ( l >> c ) & 0x3F ));
-						++length;
-					} 
-					break;
-				} 
-			} 
-
-		} while ( *(++wcs) != L'\0' );
-	}
-	else
-	{
-		do
-		{
-			l = *wcs; 
-
-			for ( t = tab; t->cmask; t++ )
-			{ 
-				if ( l <= t->lmask )
-				{ 
-					c = t->shift; 
-					++length;
-					while ( c > 0 )
-					{ 
-						c -= 6; 
-						++length;
-					} 
-					break;
-				} 
-			} 
-
-		} while ( *(++wcs) != L'\0' );
-	}
-
-	return length;
+size_t fss_wcstombs(char* dest, const wchar_t* src, size_t capacity)
+{
+	return encodeUnicode(dest, src, capacity, true);
 }
-
 
 // Conversion error codes
 #define	CS_TRUNCATION_ERROR	1	// output buffer too small
@@ -551,95 +494,9 @@ unsigned int utf8_mbstowcs( wchar_t *wcs, const char *mbs, unsigned int lengthFo
 	return (const USHORT*)wcs - wcsStart;
 }
 
-unsigned int utf8_wcstombs( char *mbs, const wchar_t *wcs, unsigned int lengthForMBS )
+size_t utf8_wcstombs(char* dest, const wchar_t* src, size_t capacity)
 {
-	USHORT err_code = 0;
-	ULONG err_position = 0;
-	ULONG wcsLen = (ULONG)wcslen( wcs );
-
-	if ( !wcs || !*wcs )
-		return 0; 
-
-	if ( !mbs )
-		return wcsLen * 4;
-
-	const USHORT* wcsOrg = (const USHORT*)wcs;
-	const USHORT* const wcsEnd = wcsOrg + wcsLen;
-	UCHAR* mbsOrg = (UCHAR*)mbs;
-	const UCHAR* const mbsStart = (const UCHAR*)mbsOrg;
-	const UCHAR* const mbsEnd = (const UCHAR*)mbsOrg + lengthForMBS;
-
-	for ( ULONG i = 0; i < wcsLen; )
-	{
-		if ( !(mbsEnd - mbsOrg) )
-		{
-			err_code = CS_TRUNCATION_ERROR;
-			err_position = i * sizeof( *wcsOrg );
-			break;
-		}
-
-		UChar32 c = wcsOrg[i++];
-
-		if ( c <= 0x7F )
-		{
-			if ( !c )
-				break;
-			*mbsOrg++ = c;
-		}
-		else
-		{
-			err_position = (i - 1) * sizeof( *wcsOrg );
-
-			if ( U_IS_SURROGATE( c ) )
-			{
-				UChar32 c2;
-
-				if ( U_IS_SURROGATE_LEAD( c ) 
-					&& wcsOrg + i < wcsEnd
-					&& U16_IS_TRAIL( c2 = wcsOrg[i] ) )
-				{
-					++i;
-					c = U16_GET_SUPPLEMENTARY( c, c2 );
-				}
-				else
-				{
-					err_code = CS_BAD_INPUT;
-					break;
-				}
-			}
-
-			if ( U8_LENGTH( c ) <= mbsEnd - mbsOrg )
-			{
-				if ( (uint32_t)c <= 0x7f )
-					*mbsOrg++ = (uint8_t)c;
-				else
-				{
-					if ( (uint32_t)c <= 0x7ff )
-						*mbsOrg++ = (uint8_t)( (c >> 6) | 0xc0 );
-					else
-					{
-						if ( (uint32_t)c <= 0xffff )
-							*mbsOrg++ = (uint8_t)( ( c >> 12 ) | 0xe0 );
-						else
-						{
-							*mbsOrg++ = (uint8_t)( ( c >> 18 ) | 0xf0 );
-							*mbsOrg++ = (uint8_t)(( ( c >> 12 ) & 0x3f ) | 0x80 );
-						}
-						*mbsOrg++ = (uint8_t)(( ( c >> 6 ) & 0x3f ) | 0x80 );
-					}
-					*mbsOrg++ = (uint8_t) ( ( c & 0x3f ) | 0x80 );
-				}
-			}
-			else
-			{
-				err_code = CS_TRUNCATION_ERROR;
-				break;
-			}
-		}
-	}
-
-	*mbsOrg = '\0';
-	return (unsigned int)( ( mbsOrg - mbsStart ) * sizeof( *mbs ) );
+	return encodeUnicode(dest, src, capacity, false);
 }
 
 UChar32  utf8_nextCharSafeBody( const uint8_t *s,

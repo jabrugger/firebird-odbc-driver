@@ -3132,7 +3132,21 @@ int OdbcConvert::convStringToString(DescRecord * from, DescRecord * to)
 
 	SQLRETURN ret = SQL_SUCCESS;
 	int length = from->length;
-	int dataRemaining = length - from->dataOffset;
+	// Firebird CHAR stores padding up to its physical byte width. Keep the
+	// declared number of characters, including logical trailing spaces.
+	const bool unicode = from->type == JDBC_WCHAR && from->headSqlVarPtr;
+	if (unicode)
+	{
+		const int capacity = length * from->headSqlVarPtr->getSqlMultiple();
+		int bytes = 0;
+		for (int i = 0; i < length && bytes < capacity; ++i)
+		{
+			++bytes;
+			while (bytes < capacity && (pointerFrom[bytes] & 0xc0) == 0x80) ++bytes;
+		}
+		length = bytes;
+	}
+	int dataRemaining = MAX(0, length - (int)from->dataOffset);
 
 	if ( !to->length )
 		length = dataRemaining;
@@ -3144,7 +3158,9 @@ int OdbcConvert::convStringToString(DescRecord * from, DescRecord * to)
 	else
 	{
 		from->startedReturnSQLData = true;
-		int len = MIN(dataRemaining, MAX(0, (int)to->length-1));
+		int len = to->length > dataRemaining ? dataRemaining : (to->length > 0 ? (int)to->length - 1 : 0);
+		if (unicode && len < dataRemaining)
+			while (len > 0 && (pointerFrom[from->dataOffset + len] & 0xc0) == 0x80) --len;
 		 
 		if ( !pointerTo )
 			length = dataRemaining;
@@ -3158,7 +3174,7 @@ int OdbcConvert::convStringToString(DescRecord * from, DescRecord * to)
 			if ( !statusReturnData )
 				from->dataOffset += len;
 
-			if ( len && len < dataRemaining )
+			if ( len < dataRemaining )
 			{
 				OdbcError *error = parentStmt->postError (new OdbcError (0, "01004", "Data truncated"));
 				ret = SQL_SUCCESS_WITH_INFO;

@@ -1,11 +1,4 @@
-// test_odbc38_compliance.cpp
-// Tests for ODBC 3.8 compliance features:
-// - SQL_OV_ODBC3_80 env attr support
-// - SQL_DRIVER_ODBC_VER = "03.80"
-// - SQL_ATTR_RESET_CONNECTION
-// - SQL_GD_OUTPUT_PARAMS in SQL_GETDATA_EXTENSIONS
-// - SQL_ASYNC_DBC_FUNCTIONS info type
-
+// Driver Manager environment negotiation and actual driver capabilities.
 #include "test_helpers.h"
 
 // ============================================================
@@ -87,21 +80,19 @@ TEST_F(Odbc38EnvTest, AllocConnectionAfter380) {
 
 class Odbc38ConnectedTest : public OdbcConnectedTest {};
 
-// Test: SQL_DRIVER_ODBC_VER returns "03.80"
-TEST_F(Odbc38ConnectedTest, DriverOdbcVerIs380) {
-    GTEST_SKIP() << "Requires Phase 8: ODBC 3.8 compliance (not yet merged)";
+// Application environment version does not upgrade the driver.
+TEST_F(Odbc38ConnectedTest, DriverReportsSupportedVersion) {
     REQUIRE_FIREBIRD_CONNECTION();
 
     SQLCHAR version[32] = {};
     SQLSMALLINT len = 0;
     SQLRETURN ret = SQLGetInfo(hDbc, SQL_DRIVER_ODBC_VER, version, sizeof(version), &len);
     ASSERT_TRUE(SQL_SUCCEEDED(ret)) << GetOdbcError(SQL_HANDLE_DBC, hDbc);
-    EXPECT_STREQ((char*)version, "03.80") << "Driver should report ODBC 3.80 compliance";
+    EXPECT_STREQ((char*)version, "03.51");
 }
 
-// Test: SQL_GETDATA_EXTENSIONS includes SQL_GD_OUTPUT_PARAMS
-TEST_F(Odbc38ConnectedTest, GetDataExtensionsIncludesOutputParams) {
-    GTEST_SKIP() << "Requires Phase 8: ODBC 3.8 compliance (not yet merged)";
+// Test: SQL_GETDATA_EXTENSIONS does not promise unimplemented output streaming
+TEST_F(Odbc38ConnectedTest, GetDataExtensionsMatchDriver) {
     REQUIRE_FIREBIRD_CONNECTION();
 
     SQLUINTEGER extensions = 0;
@@ -113,20 +104,38 @@ TEST_F(Odbc38ConnectedTest, GetDataExtensionsIncludesOutputParams) {
     EXPECT_TRUE(extensions & SQL_GD_ANY_ORDER) << "Should support SQL_GD_ANY_ORDER";
     EXPECT_TRUE(extensions & SQL_GD_BLOCK) << "Should support SQL_GD_BLOCK";
     EXPECT_TRUE(extensions & SQL_GD_BOUND) << "Should support SQL_GD_BOUND";
-    EXPECT_TRUE(extensions & SQL_GD_OUTPUT_PARAMS) << "Should support SQL_GD_OUTPUT_PARAMS for ODBC 3.8";
+    EXPECT_EQ(extensions & SQL_GD_OUTPUT_PARAMS, 0u);
 }
 
 // Test: SQL_ASYNC_DBC_FUNCTIONS reports not capable
 TEST_F(Odbc38ConnectedTest, AsyncDbcFunctionsReportsNotCapable) {
-    GTEST_SKIP() << "Requires Phase 8: ODBC 3.8 compliance (not yet merged)";
     REQUIRE_FIREBIRD_CONNECTION();
 
     SQLUINTEGER value = 0xFFFF;
     SQLSMALLINT len = 0;
     SQLRETURN ret = SQLGetInfo(hDbc, SQL_ASYNC_DBC_FUNCTIONS, &value, sizeof(value), &len);
-    ASSERT_TRUE(SQL_SUCCEEDED(ret)) << GetOdbcError(SQL_HANDLE_DBC, hDbc);
-    EXPECT_EQ(value, (SQLUINTEGER)SQL_ASYNC_DBC_NOT_CAPABLE)
-        << "Driver should report SQL_ASYNC_DBC_NOT_CAPABLE";
+    if (ret == SQL_ERROR) {
+        // Pre-3.8 managers may reject this information type before dispatch.
+        EXPECT_EQ(GetSqlState(SQL_HANDLE_DBC, hDbc), "HY096");
+    } else {
+        ASSERT_EQ(ret, SQL_SUCCESS);
+        EXPECT_EQ(value, (SQLUINTEGER)SQL_ASYNC_DBC_NOT_CAPABLE);
+    }
+}
+
+// Pool reset is reserved for the Driver Manager. Applications cannot request it.
+TEST_F(Odbc38ConnectedTest, ApplicationResetRejectedWithoutStateChange) {
+    ASSERT_EQ(SQLSetConnectAttr(hDbc, SQL_ATTR_AUTOCOMMIT,
+                                (SQLPOINTER)SQL_AUTOCOMMIT_OFF, 0), SQL_SUCCESS);
+    ASSERT_EQ(SQLSetConnectAttr(hDbc, SQL_ATTR_RESET_CONNECTION,
+                                (SQLPOINTER)SQL_RESET_CONNECTION_YES, SQL_IS_UINTEGER), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_DBC, hDbc), "HY092");
+    SQLUINTEGER mode = SQL_AUTOCOMMIT_ON;
+    ASSERT_EQ(SQLGetConnectAttr(hDbc, SQL_ATTR_AUTOCOMMIT, &mode, 0, nullptr), SQL_SUCCESS);
+    EXPECT_EQ(mode, (SQLUINTEGER)SQL_AUTOCOMMIT_OFF);
+    ExecDirect("SELECT 1 FROM RDB$DATABASE");
+    EXPECT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    Rollback();
 }
 
 // Test: ODBC 3.8 ODBC_INTERFACE_CONFORMANCE reported correctly

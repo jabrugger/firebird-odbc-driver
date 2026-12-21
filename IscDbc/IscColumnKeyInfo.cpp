@@ -48,19 +48,16 @@ IscColumnKeyInfo::IscColumnKeyInfo( IscDatabaseMetaData *metaData )
 
 bool IscColumnKeyInfo::getColumnKeyInfo( const char *tableName, const char *columnName )
 {
-	char sqlQuery[1024];
-
-	sprintf( sqlQuery, "select cast(idx.rdb$unique_flag as smallint) as unique_column\n"
-			           "  from rdb$indices idx\n"
-			           "  join rdb$index_segments seg on idx.rdb$index_name = seg.rdb$index_name\n"
-					   "                and seg.rdb$field_name = '%s'\n"
-					   "  join rdb$relation_constraints relc on ( relc.rdb$index_name = idx.rdb$index_name\n"
-					   "                and relc.rdb$relation_name = idx.rdb$relation_name\n"
-					   "                and relc.rdb$constraint_type = 'PRIMARY KEY'\n"
-			           "                and idx.rdb$unique_flag = 1 and idx.rdb$relation_name = '%s' )\n",
-					columnName, tableName );
-
-	prepareStatement( sqlQuery );
+	const std::string sqlQuery =
+		"select cast(idx.rdb$unique_flag as smallint) as unique_column\n"
+		" from rdb$indices idx\n"
+		" join rdb$index_segments seg on idx.rdb$index_name = seg.rdb$index_name\n"
+		" and seg.rdb$field_name = " + literal(columnName) +
+		" join rdb$relation_constraints relc on (relc.rdb$index_name = idx.rdb$index_name\n"
+		" and relc.rdb$relation_name = idx.rdb$relation_name\n"
+		" and relc.rdb$constraint_type = 'PRIMARY KEY'\n"
+		" and idx.rdb$unique_flag = 1 and idx.rdb$relation_name = " + literal(tableName) + ")";
+	prepareStatement(sqlQuery.c_str());
 
 	if ( !sqlda->getCountRowsStaticCursor() )
 		return false;

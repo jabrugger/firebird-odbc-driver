@@ -1,0 +1,29 @@
+[
+  {
+    "case": "environment_version",
+    "requested": 3,
+    "set_rc": 0,
+    "get_rc": 0,
+    "returned": 3
+  },
+  {
+    "case": "environment_version",
+    "requested": 380,
+    "set_rc": 0,
+    "get_rc": 0,
+    "returned": 3
+  },
+  {
+    "case": "environment_version",
+    "requested": 999,
+    "set_rc": 0,
+    "get_rc": 0,
+    "returned": 3
+  },
+  {
+    "case": "current_catalog_length",
+    "rc": 0,
+    "value": "",
+    "length_after": 777
+  }
+]

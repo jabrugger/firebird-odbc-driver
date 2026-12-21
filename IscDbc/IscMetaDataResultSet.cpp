@@ -108,48 +108,57 @@ bool IscMetaDataResultSet::next()
 	return true;
 }
 
-bool IscMetaDataResultSet::isWildcarded(const char * pattern)
+// Catalog expressions are fixed driver SQL. Keep each supplied value inside
+// one Firebird string literal, including apostrophes in delimited identifiers.
+std::string IscMetaDataResultSet::literal(const char* value)
 {
-	for (const char *p = pattern; *p; ++p)
-		if (*p == '%' || *p == '\\' || *p == '*')
-			return true;
-
-	return false;
+	std::string result("'");
+	if (value)
+		for (; *value; ++value)
+		{
+			if (*value == '\'') result += '\'';
+			result += *value;
+		}
+	result += '\'';
+	return result;
 }
 
-void IscMetaDataResultSet::expandPattern(char *& stringOut, const char *prefix, const char * string, const char * pattern)
+void IscMetaDataResultSet::appendPrivilegeFilter(std::string& sql)
 {
-	char nameObj [256], * ch;
-	const char * ptObj;
-	int dialect = metaData->connection->getDatabaseDialect();
-	int len;
+	sql += "and priv.rdb$object_type = 0\nand ((priv.rdb$user = ";
+	sql += literal(metaData->getUserAccess());
+	sql += " and priv.rdb$user_type = ";
+	sql += std::to_string(metaData->getUserType());
+	sql += ") or (priv.rdb$user = 'PUBLIC' and priv.rdb$user_type = 8))\n";
+}
 
-	if ( dialect == 1 || *metaData->getIdentifierQuoteString() == ' '
-		|| metaData->storesUpperCaseIdentifiers() )
+void IscMetaDataResultSet::expandPattern(std::string& sql, const char* prefix,
+	const char* column, const char* pattern, bool search)
+{
+	std::string value(pattern);
+	if (metaData->connection->getDatabaseDialect() == 1 ||
+		*metaData->getIdentifierQuoteString() == ' ' || metaData->storesUpperCaseIdentifiers())
 	{
-		strcpy( nameObj, pattern );
-		ch = nameObj;
-		while ( (*ch = UPPER ( *ch )) )
-			++ch;
-		ptObj = nameObj;
+		for (char& c : value) c = UPPER(c);
+	}
+
+	sql += prefix;
+	if (search && value.find_first_of("%_\\") != std::string::npos)
+	{
+		// Firebird stores metadata names as space-padded CHAR fields.
+		sql += " trim(trailing from ";
+		sql += column;
+		sql += ") like ";
+		sql += literal(value.c_str());
+		sql += " escape '\\'\n";
 	}
 	else
-		ptObj = pattern;
-
-	if (isWildcarded (pattern))
-		len = sprintf (stringOut, "%s (%s like '%s %%' ESCAPE '\\' or %s like '%s' ESCAPE '\\')\n",
-							prefix, string, ptObj, string, ptObj);
-	else
-		len = sprintf (stringOut, "%s %s = \'%s\'\n",prefix, string, ptObj);
-
-	stringOut += len;
-}
-
-void IscMetaDataResultSet::addString(char *& stringOut, const char * string, int length)
-{
-	int len = length ? length : (int)strlen(string);
-	memcpy ( stringOut, string, len);
-	stringOut += len;
+	{
+		sql += column;
+		sql += " = ";
+		sql += literal(value.c_str());
+		sql += '\n';
+	}
 }
 
 void IscMetaDataResultSet::convertBlobToString( int indSrc, int indDst )

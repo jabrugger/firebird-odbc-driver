@@ -1,44 +1,35 @@
-// test_guid_and_binary.cpp
-// Tests for SQL_GUID support and BINARY type mapping:
-// - SQL_GUID type reported in SQLGetTypeInfo
-// - BINARY(16) / CHAR(16) CHARACTER SET OCTETS maps to SQL_GUID
-// - GUID generation and retrieval via GEN_UUID()
-// - UUID_TO_CHAR / CHAR_TO_UUID roundtrip
-// - BINARY/VARBINARY type support (Firebird 4.0+)
-
+// UUID transport and optional Firebird type metadata. SQL_GUID is optional.
+// SQLGetTypeInfo must agree with the driver's own advertised type list.
 #include "test_helpers.h"
 #include <cstring>
 
 class GuidTest : public OdbcConnectedTest {};
 
-// Test: SQLGetTypeInfo includes SQL_GUID type
-TEST_F(GuidTest, TypeInfoIncludesGuid) {
-    GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
-    REQUIRE_FIREBIRD_CONNECTION();
-
-    SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_GUID);
-    ASSERT_TRUE(SQL_SUCCEEDED(ret)) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
-
-    ret = SQLFetch(hStmt);
-    ASSERT_TRUE(SQL_SUCCEEDED(ret))
-        << "SQL_GUID should be listed in SQLGetTypeInfo: "
-        << GetOdbcError(SQL_HANDLE_STMT, hStmt);
-
-    // Get the type name
-    SQLCHAR typeName[128] = {};
-    SQLLEN nameLen = 0;
-    ret = SQLGetData(hStmt, 1, SQL_C_CHAR, typeName, sizeof(typeName), &nameLen);
-    ASSERT_TRUE(SQL_SUCCEEDED(ret));
-    // Type name should reference OCTETS character set for Firebird
-    EXPECT_TRUE(strstr((char*)typeName, "OCTETS") != nullptr ||
-                strstr((char*)typeName, "BINARY") != nullptr ||
-                strstr((char*)typeName, "GUID") != nullptr)
-        << "GUID type name was: " << typeName;
+TEST_F(GuidTest, GuidFilterAgreesWithAllTypes) {
+    bool advertised = false;
+    ASSERT_EQ(SQLGetTypeInfo(hStmt, SQL_ALL_TYPES), SQL_SUCCESS);
+    SQLRETURN rc;
+    while ((rc = SQLFetch(hStmt)) != SQL_NO_DATA) {
+        ASSERT_TRUE(SQL_SUCCEEDED(rc)) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+        SQLSMALLINT type = 0;
+        ASSERT_EQ(SQLGetData(hStmt, 2, SQL_C_SSHORT, &type, sizeof(type), nullptr), SQL_SUCCESS);
+        if (type == SQL_GUID) advertised = true;
+    }
+    ReallocStmt();
+    ASSERT_EQ(SQLGetTypeInfo(hStmt, SQL_GUID), SQL_SUCCESS);
+    rc = SQLFetch(hStmt);
+    if (!advertised) {
+        EXPECT_EQ(rc, SQL_NO_DATA);
+        return;
+    }
+    ASSERT_EQ(rc, SQL_SUCCESS);
+    SQLSMALLINT type = 0;
+    ASSERT_EQ(SQLGetData(hStmt, 2, SQL_C_SSHORT, &type, sizeof(type), nullptr), SQL_SUCCESS);
+    EXPECT_EQ(type, SQL_GUID);
 }
 
 // Test: Create table with CHAR(16) CHARACTER SET OCTETS, insert UUID via GEN_UUID()
 TEST_F(GuidTest, InsertAndRetrieveUuidBinary) {
-    GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
     REQUIRE_FIREBIRD_CONNECTION();
 
     TempTable table(this, "TEST_UUID_BIN",
@@ -55,16 +46,6 @@ TEST_F(GuidTest, InsertAndRetrieveUuidBinary) {
 
     SQLRETURN ret = SQLFetch(hStmt);
     ASSERT_TRUE(SQL_SUCCEEDED(ret)) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
-
-    // The column should be reported as SQL_GUID (-11)
-    SQLSMALLINT sqlType = 0;
-    SQLULEN columnSize = 0;
-    SQLSMALLINT decDigits = 0;
-    SQLSMALLINT nullable = 0;
-    ret = SQLDescribeCol(hStmt, 1, NULL, 0, NULL, &sqlType, &columnSize, &decDigits, &nullable);
-    ASSERT_TRUE(SQL_SUCCEEDED(ret)) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
-    EXPECT_EQ(sqlType, SQL_GUID)
-        << "CHAR(16) CHARACTER SET OCTETS should map to SQL_GUID, got " << sqlType;
 
     // Retrieve as binary — should be 16 bytes
     unsigned char binaryUuid[16] = {};
@@ -108,7 +89,7 @@ TEST_F(GuidTest, UuidToCharReturnsValidFormat) {
     std::string uuid((char*)uuidText);
     // Trim trailing spaces
     while (!uuid.empty() && uuid.back() == ' ') uuid.pop_back();
-    EXPECT_EQ(uuid.length(), 36u) << "UUID text should be 36 chars, got: '" << uuid << "'";
+    ASSERT_EQ(uuid.length(), 36u) << "UUID text should be 36 chars, got: '" << uuid << "'";
     EXPECT_EQ(uuid[8], '-');
     EXPECT_EQ(uuid[13], '-');
     EXPECT_EQ(uuid[18], '-');
@@ -176,7 +157,7 @@ TEST_F(GuidTest, GenUuidProducesUniqueValues) {
 
         SQLCHAR buf[64] = {};
         SQLLEN ind = 0;
-        SQLGetData(hStmt, 1, SQL_C_CHAR, buf, sizeof(buf), &ind);
+        ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_CHAR, buf, sizeof(buf), &ind), SQL_SUCCESS);
         std::string uuid((char*)buf);
         while (!uuid.empty() && uuid.back() == ' ') uuid.pop_back();
         uuids.push_back(uuid);
@@ -213,44 +194,44 @@ TEST_F(GuidTest, RetrieveAsSqlGuidStruct) {
     SQLGUID guid = {};
     SQLLEN ind = 0;
     ret = SQLGetData(hStmt, 1, SQL_C_GUID, &guid, sizeof(guid), &ind);
-    // SQL_C_GUID retrieval from binary data
-    if (SQL_SUCCEEDED(ret)) {
-        // If it succeeds, we got 16 bytes
-        EXPECT_TRUE(ind == (SQLLEN)sizeof(SQLGUID) || ind == 16);
-    } else {
-        // If not supported, try with SQL_C_BINARY instead
-        ReallocStmt();
-        ExecDirect("SELECT ID FROM TEST_UUID_STRUCT");
-        ret = SQLFetch(hStmt);
-        ASSERT_TRUE(SQL_SUCCEEDED(ret));
-        unsigned char rawData[16] = {};
-        ret = SQLGetData(hStmt, 1, SQL_C_BINARY, rawData, sizeof(rawData), &ind);
-        ASSERT_TRUE(SQL_SUCCEEDED(ret));
-        EXPECT_EQ(ind, 16);
+    if (ret == SQL_ERROR) {
+        EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "07006");
+        RecordProperty("GuidConversion", "unsupported 07006");
+        return;
     }
+    ASSERT_EQ(ret, SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_EQ(ind, (SQLLEN)sizeof(SQLGUID));
+    EXPECT_EQ(guid.Data1, 0xA0EEBC99u);
+    EXPECT_EQ(guid.Data2, 0x9C0B);
+    EXPECT_EQ(guid.Data3, 0x4EF8);
+    const unsigned char tail[] = {0xBB, 0x6D, 0x6B, 0xB9, 0xBD, 0x38, 0x0A, 0x11};
+    EXPECT_EQ(std::memcmp(guid.Data4, tail, sizeof(tail)), 0);
 }
 
 // Test: SQLGetTypeInfo for all supported types (coverage test)
 TEST_F(GuidTest, TypeInfoCoversAllBaseTypes) {
-    GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
     REQUIRE_FIREBIRD_CONNECTION();
 
     // Request all types
     SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_ALL_TYPES);
     ASSERT_TRUE(SQL_SUCCEEDED(ret)) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
 
+    std::string inventory;
     int count = 0;
     bool hasChar = false, hasVarchar = false, hasInteger = false;
     bool hasBigint = false, hasDouble = false, hasBoolean = false;
     bool hasDate = false, hasTime = false, hasTimestamp = false;
-    bool hasGuid = false;
 
-    while (SQLFetch(hStmt) == SQL_SUCCESS) {
+    while ((ret = SQLFetch(hStmt)) != SQL_NO_DATA) {
+        ASSERT_TRUE(SQL_SUCCEEDED(ret));
         count++;
         SQLCHAR typeName[128] = {};
         SQLSMALLINT sqlType = 0;
-        SQLGetData(hStmt, 1, SQL_C_CHAR, typeName, sizeof(typeName), NULL);
-        SQLGetData(hStmt, 2, SQL_C_SSHORT, &sqlType, sizeof(sqlType), NULL);
+        ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_CHAR, typeName, sizeof(typeName), nullptr), SQL_SUCCESS);
+        ASSERT_NE(typeName[0], 0);
+        if (!inventory.empty()) inventory += ", ";
+        inventory += (char*)typeName;
+        ASSERT_EQ(SQLGetData(hStmt, 2, SQL_C_SSHORT, &sqlType, sizeof(sqlType), NULL), SQL_SUCCESS);
 
         switch (sqlType) {
             case SQL_CHAR: hasChar = true; break;
@@ -262,10 +243,10 @@ TEST_F(GuidTest, TypeInfoCoversAllBaseTypes) {
             case SQL_TYPE_DATE: hasDate = true; break;
             case SQL_TYPE_TIME: hasTime = true; break;
             case SQL_TYPE_TIMESTAMP: hasTimestamp = true; break;
-            case SQL_GUID: hasGuid = true; break;
         }
     }
 
+    RecordProperty("TypeNames", inventory);
     EXPECT_GT(count, 10) << "Should report at least 10 supported types";
     EXPECT_TRUE(hasChar) << "SQL_CHAR should be in type list";
     EXPECT_TRUE(hasVarchar) << "SQL_VARCHAR should be in type list";
@@ -276,186 +257,81 @@ TEST_F(GuidTest, TypeInfoCoversAllBaseTypes) {
     EXPECT_TRUE(hasDate) << "SQL_TYPE_DATE should be in type list";
     EXPECT_TRUE(hasTime) << "SQL_TYPE_TIME should be in type list";
     EXPECT_TRUE(hasTimestamp) << "SQL_TYPE_TIMESTAMP should be in type list";
-    EXPECT_TRUE(hasGuid) << "SQL_GUID should be in type list";
 }
 
 // ============================================================
 // Firebird 4.0+ specific tests (skip if server version < 4)
 // ============================================================
 
-// GTEST_SKIP returns from the function that contains it, so this must be a macro:
-// inside a helper function it would only leave the helper and the test would go on.
-#define REQUIRE_FB4_PLUS()                                                              \
-    do {                                                                                \
-        if (serverMajor_ < 4)                                                           \
-            GTEST_SKIP() << "Requires Firebird 4.0+ (server is " << serverMajor_ << ".x)"; \
-    } while (0)
-
 class Fb4PlusTest : public OdbcConnectedTest {
 protected:
     void SetUp() override {
         OdbcConnectedTest::SetUp();
-        if (hDbc == SQL_NULL_HDBC) return;  // skipped
-
-        // Check server version
-        SQLCHAR dbmsVer[64] = {};
-        SQLSMALLINT len = 0;
-        SQLGetInfo(hDbc, SQL_DBMS_VER, dbmsVer, sizeof(dbmsVer), &len);
-        std::string version((char*)dbmsVer);
-        // Firebird version format is like "5.0.2 Firebird 5.0"
-        // or "WI-V5.0.2.1556 Firebird 5.0"
-        int major = 0;
-        // Try to extract major version number
-        for (size_t i = 0; i < version.length(); i++) {
-            if (version[i] >= '1' && version[i] <= '9') {
-                major = version[i] - '0';
-                break;
-            }
-        }
-        serverMajor_ = major;
+        if (HasFatalFailure() || IsSkipped()) return;
+        SQLCHAR version[128] = {};
+        SQLSMALLINT length = 0;
+        ASSERT_EQ(SQLGetInfo(hDbc, SQL_DBMS_VER, version, sizeof(version), &length), SQL_SUCCESS);
+        const int major = std::atoi((const char*)version);
+        ASSERT_GT(major, 0) << version;
+        if (major < 4) GTEST_SKIP() << "Requires Firebird 4.0+ (server is " << version << ")";
     }
-
-    int serverMajor_ = 0;
 };
 
-// Test: INT128 type is reported in SQLGetTypeInfo on Firebird 4+
-TEST_F(Fb4PlusTest, TypeInfoIncludesInt128) {
-    GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
-    REQUIRE_FIREBIRD_CONNECTION();
-    REQUIRE_FB4_PLUS();
-
-    ReallocStmt();
-    // INT128 is mapped to SQL_NUMERIC
-    SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_ALL_TYPES);
-    ASSERT_TRUE(SQL_SUCCEEDED(ret));
-
-    bool found = false;
-    while (SQLFetch(hStmt) == SQL_SUCCESS) {
-        SQLCHAR typeName[128] = {};
-        SQLGetData(hStmt, 1, SQL_C_CHAR, typeName, sizeof(typeName), NULL);
-        if (strstr((char*)typeName, "INT128") != nullptr) {
-            found = true;
-            break;
-        }
-    }
-    EXPECT_TRUE(found) << "INT128 should be in type list on Firebird 4+";
+// Exercise actual engine values independently of SQLGetTypeInfo naming.
+// Explicit server casts test SQL execution and transport, not native C bindings.
+static void ExpectScalar(SQLHSTMT stmt, const char* sql, const char* expected) {
+    ASSERT_EQ(SQLExecDirect(stmt, (SQLCHAR*)sql, SQL_NTS), SQL_SUCCESS)
+        << GetOdbcError(SQL_HANDLE_STMT, stmt);
+    ASSERT_EQ(SQLFetch(stmt), SQL_SUCCESS);
+    SQLCHAR text[128] = {};
+    SQLLEN length = -1;
+    ASSERT_EQ(SQLGetData(stmt, 1, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+    EXPECT_EQ(length, (SQLLEN)std::strlen(expected));
+    EXPECT_STREQ((char*)text, expected);
+    EXPECT_EQ(SQLFetch(stmt), SQL_NO_DATA);
 }
 
-// Test: DECFLOAT type is reported on Firebird 4+
-TEST_F(Fb4PlusTest, TypeInfoIncludesDecfloat) {
-    GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
-    REQUIRE_FIREBIRD_CONNECTION();
-    REQUIRE_FB4_PLUS();
-
-    ReallocStmt();
-    SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_ALL_TYPES);
-    ASSERT_TRUE(SQL_SUCCEEDED(ret));
-
-    bool found = false;
-    while (SQLFetch(hStmt) == SQL_SUCCESS) {
-        SQLCHAR typeName[128] = {};
-        SQLGetData(hStmt, 1, SQL_C_CHAR, typeName, sizeof(typeName), NULL);
-        if (strstr((char*)typeName, "DECFLOAT") != nullptr) {
-            found = true;
-            break;
-        }
-    }
-    EXPECT_TRUE(found) << "DECFLOAT should be in type list on Firebird 4+";
+TEST_F(Fb4PlusTest, Int128BeyondBigintAsText) {
+    ExpectScalar(hStmt, "SELECT CAST(CAST('9223372036854775808' AS INT128) AS VARCHAR(40)) FROM RDB$DATABASE",
+                 "9223372036854775808");
 }
 
-// Test: TIME WITH TIME ZONE is reported on Firebird 4+
-TEST_F(Fb4PlusTest, TypeInfoIncludesTimeWithTZ) {
-    GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
-    REQUIRE_FIREBIRD_CONNECTION();
-    REQUIRE_FB4_PLUS();
-
-    ReallocStmt();
-    SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_ALL_TYPES);
-    ASSERT_TRUE(SQL_SUCCEEDED(ret));
-
-    bool found = false;
-    while (SQLFetch(hStmt) == SQL_SUCCESS) {
-        SQLCHAR typeName[128] = {};
-        SQLGetData(hStmt, 1, SQL_C_CHAR, typeName, sizeof(typeName), NULL);
-        if (strstr((char*)typeName, "TIME WITH TIME ZONE") != nullptr) {
-            found = true;
-            break;
-        }
-    }
-    EXPECT_TRUE(found) << "TIME WITH TIME ZONE should be in type list on Firebird 4+";
+TEST_F(Fb4PlusTest, DecfloatExactArithmetic) {
+    ExpectScalar(hStmt, "SELECT IIF(CAST('0.1' AS DECFLOAT(34)) + CAST('0.2' AS DECFLOAT(34)) = 0.3, 1, 0) FROM RDB$DATABASE", "1");
 }
 
-// Test: TIMESTAMP WITH TIME ZONE is reported on Firebird 4+
-TEST_F(Fb4PlusTest, TypeInfoIncludesTimestampWithTZ) {
-    GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
-    REQUIRE_FIREBIRD_CONNECTION();
-    REQUIRE_FB4_PLUS();
-
-    ReallocStmt();
-    SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_ALL_TYPES);
-    ASSERT_TRUE(SQL_SUCCEEDED(ret));
-
-    bool found = false;
-    while (SQLFetch(hStmt) == SQL_SUCCESS) {
-        SQLCHAR typeName[128] = {};
-        SQLGetData(hStmt, 1, SQL_C_CHAR, typeName, sizeof(typeName), NULL);
-        if (strstr((char*)typeName, "TIMESTAMP WITH TIME ZONE") != nullptr) {
-            found = true;
-            break;
-        }
-    }
-    EXPECT_TRUE(found) << "TIMESTAMP WITH TIME ZONE should be in type list on Firebird 4+";
+TEST_F(Fb4PlusTest, TimeWithZoneOffset) {
+    ExpectScalar(hStmt, "SELECT EXTRACT(TIMEZONE_HOUR FROM CAST('12:34:56 +02:00' AS TIME WITH TIME ZONE)) FROM RDB$DATABASE", "2");
 }
 
-// Test: BINARY type is reported on Firebird 4+
-TEST_F(Fb4PlusTest, TypeInfoIncludesBinary) {
-    GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
-    REQUIRE_FIREBIRD_CONNECTION();
-    REQUIRE_FB4_PLUS();
-
-    ReallocStmt();
-    SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_ALL_TYPES);
-    ASSERT_TRUE(SQL_SUCCEEDED(ret));
-
-    bool foundBinary = false;
-    bool foundVarbinary = false;
-    while (SQLFetch(hStmt) == SQL_SUCCESS) {
-        SQLCHAR typeName[128] = {};
-        SQLGetData(hStmt, 1, SQL_C_CHAR, typeName, sizeof(typeName), NULL);
-        std::string name((char*)typeName);
-        if (name == "BINARY") foundBinary = true;
-        if (name == "VARBINARY") foundVarbinary = true;
-    }
-    EXPECT_TRUE(foundBinary) << "BINARY should be in type list on Firebird 4+";
-    EXPECT_TRUE(foundVarbinary) << "VARBINARY should be in type list on Firebird 4+";
+TEST_F(Fb4PlusTest, TimestampWithZoneOffset) {
+    ExpectScalar(hStmt, "SELECT EXTRACT(TIMEZONE_HOUR FROM CAST('2024-02-29 12:34:56 -03:00' AS TIMESTAMP WITH TIME ZONE)) FROM RDB$DATABASE", "-3");
 }
 
-// Test: Create table with BINARY(16) on Firebird 4+ — should map to SQL_GUID
-TEST_F(Fb4PlusTest, Binary16MapsToGuid) {
-    GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
+TEST_F(Fb4PlusTest, VarbinaryPreservesEmbeddedZero) {
+    ExecDirect("SELECT CAST(x'410042' AS VARBINARY(5)) FROM RDB$DATABASE");
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    unsigned char data[5] = {};
+    SQLLEN length = -1;
+    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_BINARY, data, sizeof(data), &length), SQL_SUCCESS);
+    EXPECT_EQ(length, 3);
+    EXPECT_EQ(std::memcmp(data, "A\0B", 3), 0);
+}
+
+TEST_F(Fb4PlusTest, Binary16PreservesBytes) {
     REQUIRE_FIREBIRD_CONNECTION();
-    REQUIRE_FB4_PLUS();
 
     TempTable table(this, "TEST_BINARY16",
         "ID BINARY(16) NOT NULL, "
         "NAME VARCHAR(50)");
 
-    ExecDirect("INSERT INTO TEST_BINARY16 (ID, NAME) VALUES (GEN_UUID(), 'binary_test')");
+    ExecDirect("INSERT INTO TEST_BINARY16 (ID, NAME) VALUES (x'000102030405060708090A0B0C0D0E0F', 'binary_test')");
     Commit();
     ReallocStmt();
 
     ExecDirect("SELECT ID FROM TEST_BINARY16");
 
-    SQLSMALLINT sqlType = 0;
-    SQLULEN columnSize = 0;
-    SQLRETURN ret = SQLDescribeCol(hStmt, 1, NULL, 0, NULL, &sqlType, &columnSize, NULL, NULL);
-    ASSERT_TRUE(SQL_SUCCEEDED(ret)) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
-
-    // BINARY(16) should map to SQL_GUID
-    EXPECT_EQ(sqlType, SQL_GUID)
-        << "BINARY(16) should map to SQL_GUID on Firebird 4+, got " << sqlType;
-
-    ret = SQLFetch(hStmt);
+    SQLRETURN ret = SQLFetch(hStmt);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
 
     unsigned char data[16] = {};
@@ -463,12 +339,12 @@ TEST_F(Fb4PlusTest, Binary16MapsToGuid) {
     ret = SQLGetData(hStmt, 1, SQL_C_BINARY, data, sizeof(data), &ind);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
     EXPECT_EQ(ind, 16);
+    for (int i = 0; i < 16; ++i) EXPECT_EQ(data[i], i);
 }
 
 // Test: DECFLOAT column insertion and retrieval on Firebird 4+
 TEST_F(Fb4PlusTest, DecfloatInsertAndRetrieve) {
     REQUIRE_FIREBIRD_CONNECTION();
-    REQUIRE_FB4_PLUS();
 
     TempTable table(this, "TEST_DECFLOAT",
         "VAL DECFLOAT(16)");
@@ -486,7 +362,8 @@ TEST_F(Fb4PlusTest, DecfloatInsertAndRetrieve) {
     SQLLEN ind = 0;
     ret = SQLGetData(hStmt, 1, SQL_C_DOUBLE, &val, sizeof(val), &ind);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
-    EXPECT_NEAR(val, 3.14159265358979, 0.00001);
+    EXPECT_EQ(ind, (SQLLEN)sizeof(val));
+    EXPECT_NEAR(val, 3.14159265358979, 1e-14);
 }
 
 // SQLGetData must report a failed conversion as an error, not as a warning.

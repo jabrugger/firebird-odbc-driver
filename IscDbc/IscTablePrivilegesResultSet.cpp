@@ -50,7 +50,7 @@ IscTablePrivilegesResultSet::IscTablePrivilegesResultSet(IscDatabaseMetaData *me
 
 void IscTablePrivilegesResultSet::getTablePrivileges(const char * catalog, const char * schemaPattern, const char * tableNamePattern)
 {
-	char sql[2048] =  "select cast ('' as varchar(7)) as table_cat,"					//1
+	std::string sql =  "select cast ('' as varchar(7)) as table_cat,"					//1
 						  "cast (tbl.rdb$owner_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_schem,"		//2
 						  "cast (tbl.rdb$relation_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_name,"	//3
 						  "cast (priv.rdb$grantor as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as grantor,"			//4
@@ -61,27 +61,21 @@ void IscTablePrivilegesResultSet::getTablePrivileges(const char * catalog, const
 						  "from rdb$relations tbl, rdb$user_privileges priv\n"
 						  "where tbl.rdb$relation_name = priv.rdb$relation_name\n";
 
-	char * ptFirst = sql + strlen(sql);
 
 	if ( !allTablesAreSelectable )
 	{
-		char buf[256];
-		int len = sprintf (buf, "and priv.rdb$object_type = 0\n"
-					  "and ( (priv.rdb$user = '%s' and priv.rdb$user_type = %d)\n"
-					  "\tor (priv.rdb$user = 'PUBLIC' and priv.rdb$user_type = 8) )\n",
-						metaData->getUserAccess(),metaData->getUserType());
-		addString(ptFirst, buf, len);
+		appendPrivilegeFilter(sql);
 	}
 
 	if (schemaPattern && *schemaPattern)
-		expandPattern (ptFirst, " and ","tbl.rdb$owner_name", schemaPattern);
+		expandPattern (sql, " and ","tbl.rdb$owner_name", schemaPattern);
 
 	if (tableNamePattern && *tableNamePattern)
-		expandPattern (ptFirst, " and ","tbl.rdb$relation_name", tableNamePattern);
+		expandPattern (sql, " and ","tbl.rdb$relation_name", tableNamePattern);
 
-	addString(ptFirst, " order by tbl.rdb$relation_name, priv.rdb$privilege, priv.rdb$user");
+	sql.append(" order by tbl.rdb$relation_name, priv.rdb$privilege, priv.rdb$user");
 
-	prepareStatement (sql);
+	prepareStatement (sql.c_str());
 	numberColumns = 7;
 }
 

@@ -133,7 +133,6 @@ TEST_F(ArrayBindingTest, ColumnWiseInsert) {
 // 2. Column-wise binding — using SQLPrepare + SQLExecute
 // ============================================================================
 TEST_F(ArrayBindingTest, ColumnWisePrepareExecute) {
-    GTEST_SKIP() << "Crashes on vanilla master: sizeof(SQLINTEGER) vs sizeof(SQLLEN) bug in OdbcStatement.cpp line 2891";
     const int ARRAY_SIZE = 10;
     SQLRETURN ret;
 
@@ -314,7 +313,6 @@ TEST_F(ArrayBindingTest, ColumnWiseWithNulls) {
 // 5. SQL_ATTR_PARAM_OPERATION_PTR — skip individual rows
 // ============================================================================
 TEST_F(ArrayBindingTest, ParamOperationPtrSkipRows) {
-    GTEST_SKIP() << "Crashes on vanilla master: sizeof(SQLINTEGER) vs sizeof(SQLLEN) bug in OdbcStatement.cpp line 2891";
     const int ARRAY_SIZE = 5;
     SQLRETURN ret;
 
@@ -886,7 +884,6 @@ TEST_F(ArrayBindingTest, ColumnWiseIntegerOnly) {
 // 16. Row-wise with SQL_ATTR_PARAM_OPERATION_PTR
 // ============================================================================
 TEST_F(ArrayBindingTest, RowWiseWithOperationPtr) {
-    GTEST_SKIP() << "Vanilla driver does not properly handle SQL_ATTR_PARAM_OPERATION_PTR";
     const int ARRAY_SIZE = 4;
     SQLRETURN ret;
 
@@ -977,4 +974,47 @@ TEST_F(ArrayBindingTest, WithoutStatusPointers) {
 
     Commit();
     EXPECT_EQ(CountRows(), ARRAY_SIZE);
+}
+
+TEST_F(ArrayBindingTest, ColumnOffsetAndFixedWidthStride) {
+    SQLULEN offset = sizeof(SQLLEN);
+    constexpr int padding = sizeof(SQLLEN) / sizeof(SQLINTEGER);
+    SQLINTEGER ids[padding + 2] = {};
+    ids[padding] = 41;
+    ids[padding + 1] = 42;
+    SQLLEN indicators[] = {SQL_NULL_DATA, 0, 0};
+    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_PARAM_BIND_OFFSET_PTR, &offset, 0), SQL_SUCCESS);
+    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_PARAMSET_SIZE, (SQLPOINTER)2, 0), SQL_SUCCESS);
+    // BufferLength is ignored for fixed-size C types.
+    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER,
+                               0, 0, ids, 1, indicators), SQL_SUCCESS);
+    ASSERT_EQ(SQLExecDirect(hStmt, (SQLCHAR*)"INSERT INTO ARRAY_BIND_TEST VALUES (?, 'ok')",
+                            SQL_NTS), SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_EQ(GetValue(41), "ok");
+    EXPECT_EQ(GetValue(42), "ok");
+    EXPECT_EQ(offset, sizeof(SQLLEN));
+}
+
+TEST_F(ArrayBindingTest, MiddleErrorThenReuse) {
+    SQLINTEGER ids[] = {51, 52, 53};
+    SQLLEN indicators[] = {0, SQL_NULL_DATA, 0};
+    SQLUSMALLINT status[3] = {};
+    SQLULEN processed = 0;
+    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_PARAM_STATUS_PTR, status, 0), SQL_SUCCESS);
+    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_PARAMS_PROCESSED_PTR, &processed, 0), SQL_SUCCESS);
+    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_PARAMSET_SIZE, (SQLPOINTER)3, 0), SQL_SUCCESS);
+    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER,
+                               0, 0, ids, sizeof(ids[0]), indicators), SQL_SUCCESS);
+    ASSERT_EQ(SQLPrepare(hStmt, (SQLCHAR*)"INSERT INTO ARRAY_BIND_TEST VALUES (?, 'ok')",
+                         SQL_NTS), SQL_SUCCESS);
+    ASSERT_EQ(SQLExecute(hStmt), SQL_ERROR);
+    EXPECT_EQ(processed, 2u);
+    EXPECT_EQ(status[0], SQL_PARAM_SUCCESS);
+    EXPECT_EQ(status[1], SQL_PARAM_ERROR);
+    EXPECT_EQ(status[2], SQL_PARAM_UNUSED);
+    indicators[1] = 0;
+    ASSERT_EQ(SQLExecute(hStmt), SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_EQ(processed, 3u);
+    for (auto item : status) EXPECT_EQ(item, SQL_PARAM_SUCCESS);
+    for (int id : ids) EXPECT_EQ(GetValue(id), "ok");
 }

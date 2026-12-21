@@ -23,7 +23,7 @@ TEST_F(DescriptorTest, GetIRDAfterPrepare) {
     ASSERT_NE(hIrd, (SQLHDESC)SQL_NULL_HDESC);
 
     // Verify record count via SQLGetDescField
-    SQLINTEGER count = 0;
+    SQLSMALLINT count = 0;
     ret = SQLGetDescField(hIrd, 0, SQL_DESC_COUNT, &count, 0, NULL);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
     EXPECT_EQ(count, 2);
@@ -52,7 +52,7 @@ TEST_F(DescriptorTest, GetDescFieldCount) {
     ret = SQLGetStmtAttr(hStmt, SQL_ATTR_IMP_ROW_DESC, &hIrd, 0, NULL);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
 
-    SQLINTEGER count = 0;
+    SQLSMALLINT count = 0;
     ret = SQLGetDescField(hIrd, 0, SQL_DESC_COUNT, &count, 0, NULL);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
     EXPECT_EQ(count, 3);
@@ -79,19 +79,25 @@ TEST_F(DescriptorTest, SetARDFieldAndBindCol) {
 // ===== SQLCopyDesc =====
 
 TEST_F(DescriptorTest, CopyDescARDToExplicit) {
+#ifndef _WIN32
     GTEST_SKIP() << "Hangs on Linux: SQLDisconnect deadlocks in mutex after SQLCopyDesc";
+#endif
     // Allocate an explicit descriptor
     SQLHDESC hExplicitDesc = SQL_NULL_HDESC;
     SQLRETURN ret = SQLAllocHandle(SQL_HANDLE_DESC, hDbc, &hExplicitDesc);
     ASSERT_TRUE(SQL_SUCCEEDED(ret))
         << "Failed to allocate explicit descriptor";
+    auto releaseDescriptor = [](void* descriptor) {
+        SQLFreeHandle(SQL_HANDLE_DESC, descriptor);
+    };
+    std::unique_ptr<void, decltype(releaseDescriptor)> explicitDesc(hExplicitDesc, releaseDescriptor);
 
     // Bind some columns in the ARD
     SQLINTEGER val1 = 0;
     SQLCHAR val2[50] = {};
     SQLLEN ind1 = 0, ind2 = 0;
-    SQLBindCol(hStmt, 1, SQL_C_SLONG, &val1, sizeof(val1), &ind1);
-    SQLBindCol(hStmt, 2, SQL_C_CHAR, val2, sizeof(val2), &ind2);
+    ASSERT_EQ(SQLBindCol(hStmt, 1, SQL_C_SLONG, &val1, sizeof(val1), &ind1), SQL_SUCCESS);
+    ASSERT_EQ(SQLBindCol(hStmt, 2, SQL_C_CHAR, val2, sizeof(val2), &ind2), SQL_SUCCESS);
 
     // Get ARD
     SQLHDESC hArd = SQL_NULL_HDESC;
@@ -104,13 +110,41 @@ TEST_F(DescriptorTest, CopyDescARDToExplicit) {
         << "CopyDesc failed: " << GetOdbcError(SQL_HANDLE_DESC, hExplicitDesc);
 
     // Verify the copy: explicit desc should have count = 2
-    SQLINTEGER count = 0;
+    SQLSMALLINT count = 0;
     ret = SQLGetDescField(hExplicitDesc, 0, SQL_DESC_COUNT, &count, 0, NULL);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
     EXPECT_EQ(count, 2);
 
-    // Cleanup
-    SQLFreeHandle(SQL_HANDLE_DESC, hExplicitDesc);
+    // Copying just the header count is insufficient: both records must retain
+    // their types, data/indicator addresses and buffer sizes.
+    for (SQLSMALLINT record : { (SQLSMALLINT)1, (SQLSMALLINT)2 }) {
+        SCOPED_TRACE(record);
+        SQLSMALLINT type = 0;
+        SQLPOINTER data = nullptr;
+        SQLLEN* indicator = nullptr;
+        SQLLEN octetLength = -1;
+        ASSERT_EQ(SQLGetDescField(hExplicitDesc, record, SQL_DESC_CONCISE_TYPE,
+                                 &type, 0, nullptr), SQL_SUCCESS);
+        EXPECT_EQ(type, record == 1 ? SQL_C_SLONG : SQL_C_CHAR);
+        ASSERT_EQ(SQLGetDescField(hExplicitDesc, record, SQL_DESC_DATA_PTR,
+                                 &data, 0, nullptr), SQL_SUCCESS);
+        EXPECT_EQ(data, record == 1 ? (SQLPOINTER)&val1 : (SQLPOINTER)val2);
+        ASSERT_EQ(SQLGetDescField(hExplicitDesc, record, SQL_DESC_INDICATOR_PTR,
+                                 &indicator, 0, nullptr), SQL_SUCCESS);
+        EXPECT_EQ(indicator, record == 1 ? &ind1 : &ind2);
+        ASSERT_EQ(SQLGetDescField(hExplicitDesc, record, SQL_DESC_OCTET_LENGTH,
+                                 &octetLength, 0, nullptr), SQL_SUCCESS);
+        EXPECT_EQ(octetLength, record == 1 ? (SQLLEN)sizeof(val1) : (SQLLEN)sizeof(val2));
+    }
+
+    SQLINTEGER replacement = 0;
+    SQLLEN replacementIndicator = 0;
+    ASSERT_EQ(SQLBindCol(hStmt, 1, SQL_C_SLONG, &replacement, sizeof(replacement),
+                         &replacementIndicator), SQL_SUCCESS);
+    SQLPOINTER copiedData = nullptr;
+    ASSERT_EQ(SQLGetDescField(hExplicitDesc, 1, SQL_DESC_DATA_PTR,
+                             &copiedData, 0, nullptr), SQL_SUCCESS);
+    EXPECT_EQ(copiedData, (SQLPOINTER)&val1) << "Rebinding the source must not alter its copy";
 }
 
 // ===== Explicit descriptor assigned to statement =====
@@ -194,12 +228,10 @@ TEST_F(CopyDescCrashTest, CopyEmptyARDDoesNotCrash) {
         << "SQLCopyDesc of empty ARD should succeed, got: "
         << GetOdbcError(SQL_HANDLE_DESC, hArd2);
 
-    // The key test is that we got here without crashing.
-    // Note: The DM may report its own descriptor count for implicit descriptors,
-    // so we only verify that SQLGetDescField itself succeeds.
-    SQLINTEGER count = -1;
+    SQLSMALLINT count = -1;
     ret = SQLGetDescField(hArd2, 0, SQL_DESC_COUNT, &count, 0, NULL);
-    EXPECT_TRUE(SQL_SUCCEEDED(ret));
+    ASSERT_TRUE(SQL_SUCCEEDED(ret));
+    EXPECT_EQ(count, 0);
 
     SQLFreeHandle(SQL_HANDLE_STMT, stmt1);
     SQLFreeHandle(SQL_HANDLE_STMT, stmt2);
@@ -241,7 +273,7 @@ TEST_F(CopyDescCrashTest, CopyPopulatedThenEmpty) {
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
 
     // Verify count = 1
-    SQLINTEGER count = 0;
+    SQLSMALLINT count = 0;
     SQLGetDescField(hExplicit, 0, SQL_DESC_COUNT, &count, 0, NULL);
     EXPECT_EQ(count, 1);
 
@@ -339,6 +371,8 @@ TEST_F(CopyDescCrashTest, SetDescCountReduceFreesRecords) {
     SQLGetDescField(hDesc, 0, SQL_DESC_COUNT, &count, 0, NULL);
     EXPECT_EQ(count, 1);
 
+    SQLSMALLINT removedType = 0;
+    EXPECT_EQ(SQLGetDescField(hDesc, 3, SQL_DESC_TYPE, &removedType, 0, nullptr), SQL_NO_DATA);
     SQLFreeHandle(SQL_HANDLE_DESC, hDesc);
 }
 

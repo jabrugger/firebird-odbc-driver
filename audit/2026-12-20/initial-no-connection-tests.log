@@ -1,0 +1,2454 @@
+[==========] Running 388 tests from 40 test suites.
+[----------] Global test environment set-up.
+[----------] 16 tests from DataTypeTest
+[ RUN      ] DataTypeTest.SmallintRoundTrip
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataTypeTest.SmallintRoundTrip (0 ms)
+[ RUN      ] DataTypeTest.IntegerRoundTrip
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataTypeTest.IntegerRoundTrip (0 ms)
+[ RUN      ] DataTypeTest.BigintRoundTrip
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataTypeTest.BigintRoundTrip (0 ms)
+[ RUN      ] DataTypeTest.FloatRoundTrip
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataTypeTest.FloatRoundTrip (0 ms)
+[ RUN      ] DataTypeTest.DoubleRoundTrip
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataTypeTest.DoubleRoundTrip (0 ms)
+[ RUN      ] DataTypeTest.NumericPrecision
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataTypeTest.NumericPrecision (0 ms)
+[ RUN      ] DataTypeTest.DecimalNegative
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataTypeTest.DecimalNegative (0 ms)
+[ RUN      ] DataTypeTest.NumericZero
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataTypeTest.NumericZero (0 ms)
+[ RUN      ] DataTypeTest.VarcharRoundTrip
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataTypeTest.VarcharRoundTrip (0 ms)
+[ RUN      ] DataTypeTest.CharPadding
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataTypeTest.CharPadding (0 ms)
+[ RUN      ] DataTypeTest.NullValue
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataTypeTest.NullValue (0 ms)
+[ RUN      ] DataTypeTest.DateRoundTrip
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataTypeTest.DateRoundTrip (0 ms)
+[ RUN      ] DataTypeTest.TimestampRoundTrip
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataTypeTest.TimestampRoundTrip (0 ms)
+[ RUN      ] DataTypeTest.StringToInteger
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataTypeTest.StringToInteger (0 ms)
+[ RUN      ] DataTypeTest.GetDataInteger
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataTypeTest.GetDataInteger (0 ms)
+[ RUN      ] DataTypeTest.ParameterizedInsertAndSelect
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataTypeTest.ParameterizedInsertAndSelect (0 ms)
+[----------] 16 tests from DataTypeTest (0 ms total)
+
+[----------] 35 tests from ResultConversionsTest
+[ RUN      ] ResultConversionsTest.IntegerToChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.IntegerToChar (0 ms)
+[ RUN      ] ResultConversionsTest.IntegerToSLong
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.IntegerToSLong (0 ms)
+[ RUN      ] ResultConversionsTest.IntegerToDouble
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.IntegerToDouble (0 ms)
+[ RUN      ] ResultConversionsTest.IntegerToSmallint
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.IntegerToSmallint (0 ms)
+[ RUN      ] ResultConversionsTest.IntegerToBigint
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.IntegerToBigint (0 ms)
+[ RUN      ] ResultConversionsTest.IntegerToFloat
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.IntegerToFloat (0 ms)
+[ RUN      ] ResultConversionsTest.IntegerToBit
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.IntegerToBit (0 ms)
+[ RUN      ] ResultConversionsTest.IntegerToBinary
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.IntegerToBinary (0 ms)
+[ RUN      ] ResultConversionsTest.DoubleToChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.DoubleToChar (0 ms)
+[ RUN      ] ResultConversionsTest.DoubleToSLong
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.DoubleToSLong (0 ms)
+[ RUN      ] ResultConversionsTest.DoubleToDouble
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.DoubleToDouble (0 ms)
+[ RUN      ] ResultConversionsTest.VarcharToChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.VarcharToChar (0 ms)
+[ RUN      ] ResultConversionsTest.VarcharNumericToSLong
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.VarcharNumericToSLong (0 ms)
+[ RUN      ] ResultConversionsTest.VarcharNumericToDouble
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.VarcharNumericToDouble (0 ms)
+[ RUN      ] ResultConversionsTest.CharTruncation
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.CharTruncation (0 ms)
+[ RUN      ] ResultConversionsTest.DateToChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.DateToChar (0 ms)
+[ RUN      ] ResultConversionsTest.DateToDateStruct
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.DateToDateStruct (0 ms)
+[ RUN      ] ResultConversionsTest.TimeToChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.TimeToChar (0 ms)
+[ RUN      ] ResultConversionsTest.TimeToTimeStruct
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.TimeToTimeStruct (0 ms)
+[ RUN      ] ResultConversionsTest.TimestampToTimestampStruct
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.TimestampToTimestampStruct (0 ms)
+[ RUN      ] ResultConversionsTest.NumericToChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.NumericToChar (0 ms)
+[ RUN      ] ResultConversionsTest.NumericToDouble
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.NumericToDouble (0 ms)
+[ RUN      ] ResultConversionsTest.NumericToInteger
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.NumericToInteger (0 ms)
+[ RUN      ] ResultConversionsTest.NullToChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.NullToChar (0 ms)
+[ RUN      ] ResultConversionsTest.NullToSLong
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.NullToSLong (0 ms)
+[ RUN      ] ResultConversionsTest.NullToDouble
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.NullToDouble (0 ms)
+[ RUN      ] ResultConversionsTest.NullToDate
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.NullToDate (0 ms)
+[ RUN      ] ResultConversionsTest.BooleanToChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.BooleanToChar (0 ms)
+[ RUN      ] ResultConversionsTest.BooleanToBit
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.BooleanToBit (0 ms)
+[ RUN      ] ResultConversionsTest.NegativeIntegerToChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.NegativeIntegerToChar (0 ms)
+[ RUN      ] ResultConversionsTest.NegativeDoubleToSLong
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.NegativeDoubleToSLong (0 ms)
+[ RUN      ] ResultConversionsTest.BigintToChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.BigintToChar (0 ms)
+[ RUN      ] ResultConversionsTest.BigintToBigint
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.BigintToBigint (0 ms)
+[ RUN      ] ResultConversionsTest.SmallintToChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.SmallintToChar (0 ms)
+[ RUN      ] ResultConversionsTest.SmallintToSShort
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ResultConversionsTest.SmallintToSShort (0 ms)
+[----------] 35 tests from ResultConversionsTest (0 ms total)
+
+[----------] 18 tests from ParamConversionsTest
+[ RUN      ] ParamConversionsTest.CharToInteger
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.CharToInteger (0 ms)
+[ RUN      ] ParamConversionsTest.CharToSmallint
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.CharToSmallint (0 ms)
+[ RUN      ] ParamConversionsTest.CharToFloat
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.CharToFloat (0 ms)
+[ RUN      ] ParamConversionsTest.CharToDouble
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.CharToDouble (0 ms)
+[ RUN      ] ParamConversionsTest.CharToChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.CharToChar (0 ms)
+[ RUN      ] ParamConversionsTest.SLongToInteger
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.SLongToInteger (0 ms)
+[ RUN      ] ParamConversionsTest.SLongNegativeToInteger
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.SLongNegativeToInteger (0 ms)
+[ RUN      ] ParamConversionsTest.SLongToSmallint
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.SLongToSmallint (0 ms)
+[ RUN      ] ParamConversionsTest.SmallintMaxValue
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.SmallintMaxValue (0 ms)
+[ RUN      ] ParamConversionsTest.SmallintMinValue
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.SmallintMinValue (0 ms)
+[ RUN      ] ParamConversionsTest.CharWithQuotes
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.CharWithQuotes (0 ms)
+[ RUN      ] ParamConversionsTest.NullParameter
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.NullParameter (0 ms)
+[ RUN      ] ParamConversionsTest.DoubleToDouble
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.DoubleToDouble (0 ms)
+[ RUN      ] ParamConversionsTest.FloatToFloat
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.FloatToFloat (0 ms)
+[ RUN      ] ParamConversionsTest.BigintParam
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.BigintParam (0 ms)
+[ RUN      ] ParamConversionsTest.DateParam
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.DateParam (0 ms)
+[ RUN      ] ParamConversionsTest.TimestampParam
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.TimestampParam (0 ms)
+[ RUN      ] ParamConversionsTest.NumericAsCharParam
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ParamConversionsTest.NumericAsCharParam (0 ms)
+[----------] 18 tests from ParamConversionsTest (0 ms total)
+
+[----------] 10 tests from PrepareTest
+[ RUN      ] PrepareTest.PrepareWithTextParam
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] PrepareTest.PrepareWithTextParam (0 ms)
+[ RUN      ] PrepareTest.NumResultColsBeforeExecute
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] PrepareTest.NumResultColsBeforeExecute (0 ms)
+[ RUN      ] PrepareTest.PrepareWithIntegerParam
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] PrepareTest.PrepareWithIntegerParam (0 ms)
+[ RUN      ] PrepareTest.ReExecuteWithDifferentParam
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] PrepareTest.ReExecuteWithDifferentParam (0 ms)
+[ RUN      ] PrepareTest.PrepareInsert
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] PrepareTest.PrepareInsert (0 ms)
+[ RUN      ] PrepareTest.DescribeColAfterPrepare
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] PrepareTest.DescribeColAfterPrepare (0 ms)
+[ RUN      ] PrepareTest.PrepareWithBlobParam
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] PrepareTest.PrepareWithBlobParam (0 ms)
+[ RUN      ] PrepareTest.MultipleParamsInWhere
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] PrepareTest.MultipleParamsInWhere (0 ms)
+[ RUN      ] PrepareTest.PrepareWithoutParams
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] PrepareTest.PrepareWithoutParams (0 ms)
+[ RUN      ] PrepareTest.VarcharParamColumnSize5
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] PrepareTest.VarcharParamColumnSize5 (0 ms)
+[----------] 10 tests from PrepareTest (0 ms total)
+
+[----------] 8 tests from CursorsTest
+[ RUN      ] CursorsTest.QueryCursorCommitBehavior
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorsTest.QueryCursorCommitBehavior (0 ms)
+[ RUN      ] CursorsTest.QueryCursorRollbackBehavior
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorsTest.QueryCursorRollbackBehavior (0 ms)
+[ RUN      ] CursorsTest.FetchAllWithoutInterruption
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorsTest.FetchAllWithoutInterruption (0 ms)
+[ RUN      ] CursorsTest.FetchWithCommitMidStream
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorsTest.FetchWithCommitMidStream (0 ms)
+[ RUN      ] CursorsTest.FetchWithRollbackMidStream
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorsTest.FetchWithRollbackMidStream (0 ms)
+[ RUN      ] CursorsTest.MultipleCursorsOnSameConnection
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorsTest.MultipleCursorsOnSameConnection (0 ms)
+[ RUN      ] CursorsTest.CloseAndReExecute
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorsTest.CloseAndReExecute (0 ms)
+[ RUN      ] CursorsTest.FetchPastEndReturnsNoData
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorsTest.FetchPastEndReturnsNoData (0 ms)
+[----------] 8 tests from CursorsTest (0 ms total)
+
+[----------] 6 tests from CursorCommitTest
+[ RUN      ] CursorCommitTest.BasicForwardOnlyCursor
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorCommitTest.BasicForwardOnlyCursor (0 ms)
+[ RUN      ] CursorCommitTest.CommitClosesForwardOnlyCursor
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorCommitTest.CommitClosesForwardOnlyCursor (0 ms)
+[ RUN      ] CursorCommitTest.StaticCursorSurvivesCommit
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorCommitTest.StaticCursorSurvivesCommit (0 ms)
+[ RUN      ] CursorCommitTest.RollbackClosesForwardOnlyCursor
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorCommitTest.RollbackClosesForwardOnlyCursor (0 ms)
+[ RUN      ] CursorCommitTest.MultipleCursorsAndCommit
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorCommitTest.MultipleCursorsAndCommit (0 ms)
+[ RUN      ] CursorCommitTest.ReOpenCursorAfterCommit
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorCommitTest.ReOpenCursorAfterCommit (0 ms)
+[----------] 6 tests from CursorCommitTest (0 ms total)
+
+[----------] 9 tests from CursorNameTest
+[ RUN      ] CursorNameTest.DefaultCursorNamePrefix
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorNameTest.DefaultCursorNamePrefix (0 ms)
+[ RUN      ] CursorNameTest.SetAndGetCursorName
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorNameTest.SetAndGetCursorName (0 ms)
+[ RUN      ] CursorNameTest.CursorNamePersistsAfterExec
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorNameTest.CursorNamePersistsAfterExec (0 ms)
+[ RUN      ] CursorNameTest.TwoStatementsHaveDifferentNames
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorNameTest.TwoStatementsHaveDifferentNames (0 ms)
+[ RUN      ] CursorNameTest.CursorNameBufferTooSmall
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorNameTest.CursorNameBufferTooSmall (0 ms)
+[ RUN      ] CursorNameTest.SetEmptyCursorName
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorNameTest.SetEmptyCursorName (0 ms)
+[ RUN      ] CursorNameTest.CursorNameDuringFetch
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorNameTest.CursorNameDuringFetch (0 ms)
+[ RUN      ] CursorNameTest.CursorNameAfterClose
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorNameTest.CursorNameAfterClose (0 ms)
+[ RUN      ] CursorNameTest.DuplicateCursorNameBehavior
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CursorNameTest.DuplicateCursorNameBehavior (0 ms)
+[----------] 9 tests from CursorNameTest (0 ms total)
+
+[----------] 6 tests from DataAtExecutionTest
+[ RUN      ] DataAtExecutionTest.SingleVarcharParam
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataAtExecutionTest.SingleVarcharParam (0 ms)
+[ RUN      ] DataAtExecutionTest.TwoVarcharParams
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataAtExecutionTest.TwoVarcharParams (0 ms)
+[ RUN      ] DataAtExecutionTest.InsertWithDAE
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataAtExecutionTest.InsertWithDAE (0 ms)
+[ RUN      ] DataAtExecutionTest.PutDataMultipleChunks
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataAtExecutionTest.PutDataMultipleChunks (0 ms)
+[ RUN      ] DataAtExecutionTest.CancelDuringDAE
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataAtExecutionTest.CancelDuringDAE (0 ms)
+[ RUN      ] DataAtExecutionTest.BlobDAE
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DataAtExecutionTest.BlobDAE (0 ms)
+[----------] 6 tests from DataAtExecutionTest (0 ms total)
+
+[----------] 17 tests from ArrayBindingTest
+[ RUN      ] ArrayBindingTest.ColumnWiseInsert
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ArrayBindingTest.ColumnWiseInsert (0 ms)
+[ RUN      ] ArrayBindingTest.ColumnWisePrepareExecute
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ArrayBindingTest.ColumnWisePrepareExecute (0 ms)
+[ RUN      ] ArrayBindingTest.RowWiseInsert
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ArrayBindingTest.RowWiseInsert (0 ms)
+[ RUN      ] ArrayBindingTest.ColumnWiseWithNulls
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ArrayBindingTest.ColumnWiseWithNulls (0 ms)
+[ RUN      ] ArrayBindingTest.ParamOperationPtrSkipRows
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ArrayBindingTest.ParamOperationPtrSkipRows (0 ms)
+[ RUN      ] ArrayBindingTest.LargeColumnWiseArray
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ArrayBindingTest.LargeColumnWiseArray (0 ms)
+[ RUN      ] ArrayBindingTest.ReExecuteWithDifferentData
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ArrayBindingTest.ReExecuteWithDifferentData (0 ms)
+[ RUN      ] ArrayBindingTest.NewHandleAfterArrayExec
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ArrayBindingTest.NewHandleAfterArrayExec (0 ms)
+[ RUN      ] ArrayBindingTest.RowWiseMultipleTypes
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ArrayBindingTest.RowWiseMultipleTypes (0 ms)
+[ RUN      ] ArrayBindingTest.ColumnWiseUpdate
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ArrayBindingTest.ColumnWiseUpdate (0 ms)
+[ RUN      ] ArrayBindingTest.ColumnWiseDelete
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ArrayBindingTest.ColumnWiseDelete (0 ms)
+[ RUN      ] ArrayBindingTest.ParamsetSizeOneIsNormal
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ArrayBindingTest.ParamsetSizeOneIsNormal (0 ms)
+[ RUN      ] ArrayBindingTest.GetInfoParamArrayRowCounts
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ArrayBindingTest.GetInfoParamArrayRowCounts (0 ms)
+[ RUN      ] ArrayBindingTest.GetInfoParamArraySelects
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ArrayBindingTest.GetInfoParamArraySelects (0 ms)
+[ RUN      ] ArrayBindingTest.ColumnWiseIntegerOnly
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ArrayBindingTest.ColumnWiseIntegerOnly (0 ms)
+[ RUN      ] ArrayBindingTest.RowWiseWithOperationPtr
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ArrayBindingTest.RowWiseWithOperationPtr (0 ms)
+[ RUN      ] ArrayBindingTest.WithoutStatusPointers
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ArrayBindingTest.WithoutStatusPointers (0 ms)
+[----------] 17 tests from ArrayBindingTest (0 ms total)
+
+[----------] 5 tests from BindColTest
+[ RUN      ] BindColTest.BasicBindAndFetch
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] BindColTest.BasicBindAndFetch (0 ms)
+[ RUN      ] BindColTest.UnbindAndRebindMidFetch
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] BindColTest.UnbindAndRebindMidFetch (0 ms)
+[ RUN      ] BindColTest.UnbindAllThenGetData
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] BindColTest.UnbindAllThenGetData (0 ms)
+[ RUN      ] BindColTest.RebindToDifferentType
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] BindColTest.RebindToDifferentType (0 ms)
+[ RUN      ] BindColTest.BindBeyondResultSetWidth
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] BindColTest.BindBeyondResultSetWidth (0 ms)
+[----------] 5 tests from BindColTest (0 ms total)
+
+[----------] 10 tests from DescRecTest
+[ RUN      ] DescRecTest.GetDescRecForAllColumnTypes
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DescRecTest.GetDescRecForAllColumnTypes (0 ms)
+[ RUN      ] DescRecTest.VerifyIntegerColumn
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DescRecTest.VerifyIntegerColumn (0 ms)
+[ RUN      ] DescRecTest.VerifyVarcharColumn
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DescRecTest.VerifyVarcharColumn (0 ms)
+[ RUN      ] DescRecTest.VerifyNumericColumn
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DescRecTest.VerifyNumericColumn (0 ms)
+[ RUN      ] DescRecTest.VerifyBigintColumn
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DescRecTest.VerifyBigintColumn (0 ms)
+[ RUN      ] DescRecTest.VerifyDateTimeColumns
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DescRecTest.VerifyDateTimeColumns (0 ms)
+[ RUN      ] DescRecTest.VerifyCharColumn
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DescRecTest.VerifyCharColumn (0 ms)
+[ RUN      ] DescRecTest.VerifyFloatColumns
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DescRecTest.VerifyFloatColumns (0 ms)
+[ RUN      ] DescRecTest.GetDescRecWithPrepareOnly
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DescRecTest.GetDescRecWithPrepareOnly (0 ms)
+[ RUN      ] DescRecTest.GetDescRecInvalidRecordNumber
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DescRecTest.GetDescRecInvalidRecordNumber (0 ms)
+[----------] 10 tests from DescRecTest (0 ms total)
+
+[----------] 3 tests from BlobTest
+[ RUN      ] BlobTest.SmallTextBlob
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] BlobTest.SmallTextBlob (0 ms)
+[ RUN      ] BlobTest.LargeTextBlob
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] BlobTest.LargeTextBlob (0 ms)
+[ RUN      ] BlobTest.NullBlob
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] BlobTest.NullBlob (0 ms)
+[----------] 3 tests from BlobTest (0 ms total)
+
+[----------] 4 tests from MultiStatementTest
+[ RUN      ] MultiStatementTest.TwoStatementsOnSameConnection
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] MultiStatementTest.TwoStatementsOnSameConnection (0 ms)
+[ RUN      ] MultiStatementTest.ManySimultaneousHandles
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] MultiStatementTest.ManySimultaneousHandles (0 ms)
+[ RUN      ] MultiStatementTest.PrepareAndExecOnDifferentStatements
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] MultiStatementTest.PrepareAndExecOnDifferentStatements (0 ms)
+[ RUN      ] MultiStatementTest.FreeOneHandleWhileOthersActive
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] MultiStatementTest.FreeOneHandleWhileOthersActive (0 ms)
+[----------] 4 tests from MultiStatementTest (0 ms total)
+
+[----------] 4 tests from StmtHandlesTest
+[ RUN      ] StmtHandlesTest.AllocateAndExecuteMany
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] StmtHandlesTest.AllocateAndExecuteMany (0 ms)
+[ RUN      ] StmtHandlesTest.InterleavedPrepareExecute
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] StmtHandlesTest.InterleavedPrepareExecute (0 ms)
+[ RUN      ] StmtHandlesTest.AllocFreeReallocPattern
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] StmtHandlesTest.AllocFreeReallocPattern (0 ms)
+[ RUN      ] StmtHandlesTest.ReuseAfterClose
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] StmtHandlesTest.ReuseAfterClose (0 ms)
+[----------] 4 tests from StmtHandlesTest (0 ms total)
+
+[----------] 8 tests from WCharTest
+[ RUN      ] WCharTest.FetchAsciiAsWChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] WCharTest.FetchAsciiAsWChar (0 ms)
+[ RUN      ] WCharTest.BindColAsWChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] WCharTest.BindColAsWChar (0 ms)
+[ RUN      ] WCharTest.BindParameterAsWChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] WCharTest.BindParameterAsWChar (0 ms)
+[ RUN      ] WCharTest.ReadSameColumnAsCharAndWChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] WCharTest.ReadSameColumnAsCharAndWChar (0 ms)
+[ RUN      ] WCharTest.WCharTruncationIndicator
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] WCharTest.WCharTruncationIndicator (0 ms)
+[ RUN      ] WCharTest.DescribeColReportsType
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] WCharTest.DescribeColReportsType (0 ms)
+[ RUN      ] WCharTest.EmptyStringWChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] WCharTest.EmptyStringWChar (0 ms)
+[ RUN      ] WCharTest.NullValueWChar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] WCharTest.NullValueWChar (0 ms)
+[----------] 8 tests from WCharTest (0 ms total)
+
+[----------] 13 tests from EscapeSequenceTest
+[ RUN      ] EscapeSequenceTest.SQLNativeSqlPassesThroughUnchanged
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] EscapeSequenceTest.SQLNativeSqlPassesThroughUnchanged (0 ms)
+[ RUN      ] EscapeSequenceTest.SQLNativeSqlPlainSqlUnchanged
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] EscapeSequenceTest.SQLNativeSqlPlainSqlUnchanged (0 ms)
+[ RUN      ] EscapeSequenceTest.NativeUpperFunction
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] EscapeSequenceTest.NativeUpperFunction (0 ms)
+[ RUN      ] EscapeSequenceTest.NativeLowerFunction
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] EscapeSequenceTest.NativeLowerFunction (0 ms)
+[ RUN      ] EscapeSequenceTest.NativeConcatOperator
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] EscapeSequenceTest.NativeConcatOperator (0 ms)
+[ RUN      ] EscapeSequenceTest.NativeDateLiteral
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] EscapeSequenceTest.NativeDateLiteral (0 ms)
+[ RUN      ] EscapeSequenceTest.NativeTimestampLiteral
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] EscapeSequenceTest.NativeTimestampLiteral (0 ms)
+[ RUN      ] EscapeSequenceTest.NativeOuterJoin
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] EscapeSequenceTest.NativeOuterJoin (0 ms)
+[ RUN      ] EscapeSequenceTest.GetInfoNoNumericFunctions
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] EscapeSequenceTest.GetInfoNoNumericFunctions (0 ms)
+[ RUN      ] EscapeSequenceTest.GetInfoNoStringFunctions
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] EscapeSequenceTest.GetInfoNoStringFunctions (0 ms)
+[ RUN      ] EscapeSequenceTest.GetInfoNoTimedateFunctions
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] EscapeSequenceTest.GetInfoNoTimedateFunctions (0 ms)
+[ RUN      ] EscapeSequenceTest.GetInfoNoSystemFunctions
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] EscapeSequenceTest.GetInfoNoSystemFunctions (0 ms)
+[ RUN      ] EscapeSequenceTest.GetInfoConvertFunctionsCastOnly
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] EscapeSequenceTest.GetInfoConvertFunctionsCastOnly (0 ms)
+[----------] 13 tests from EscapeSequenceTest (0 ms total)
+
+[----------] 6 tests from DescriptorTest
+[ RUN      ] DescriptorTest.GetIRDAfterPrepare
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DescriptorTest.GetIRDAfterPrepare (0 ms)
+[ RUN      ] DescriptorTest.GetDescFieldCount
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DescriptorTest.GetDescFieldCount (0 ms)
+[ RUN      ] DescriptorTest.SetARDFieldAndBindCol
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DescriptorTest.SetARDFieldAndBindCol (0 ms)
+[ RUN      ] DescriptorTest.CopyDescARDToExplicit
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DescriptorTest.CopyDescARDToExplicit (0 ms)
+[ RUN      ] DescriptorTest.ExplicitDescriptorAsARD
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DescriptorTest.ExplicitDescriptorAsARD (0 ms)
+[ RUN      ] DescriptorTest.IPDAfterBindParameter
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DescriptorTest.IPDAfterBindParameter (0 ms)
+[----------] 6 tests from DescriptorTest (0 ms total)
+
+[----------] 7 tests from CopyDescCrashTest
+[ RUN      ] CopyDescCrashTest.CopyEmptyARDDoesNotCrash
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CopyDescCrashTest.CopyEmptyARDDoesNotCrash (0 ms)
+[ RUN      ] CopyDescCrashTest.CopyEmptyToExplicitDescriptor
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CopyDescCrashTest.CopyEmptyToExplicitDescriptor (0 ms)
+[ RUN      ] CopyDescCrashTest.CopyPopulatedThenEmpty
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CopyDescCrashTest.CopyPopulatedThenEmpty (0 ms)
+[ RUN      ] CopyDescCrashTest.SetDescCountAllocatesRecords
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CopyDescCrashTest.SetDescCountAllocatesRecords (0 ms)
+[ RUN      ] CopyDescCrashTest.SetDescCountThenCopyDesc
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CopyDescCrashTest.SetDescCountThenCopyDesc (0 ms)
+[ RUN      ] CopyDescCrashTest.SetDescCountReduceFreesRecords
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CopyDescCrashTest.SetDescCountReduceFreesRecords (0 ms)
+[ RUN      ] CopyDescCrashTest.SetDescCountToZeroUnbindsAll
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CopyDescCrashTest.SetDescCountToZeroUnbindsAll (0 ms)
+[----------] 7 tests from CopyDescCrashTest (0 ms total)
+
+[----------] 9 tests from ConnectOptionsTest
+[ RUN      ] ConnectOptionsTest.BasicDriverConnect
+C:\Proyectos\firebird-odbc-driver\tests\test_connect_options.cpp(20): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectOptionsTest.BasicDriverConnect (0 ms)
+[ RUN      ] ConnectOptionsTest.AutocommitPersistsAcrossConnect
+C:\Proyectos\firebird-odbc-driver\tests\test_connect_options.cpp(20): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectOptionsTest.AutocommitPersistsAcrossConnect (0 ms)
+[ RUN      ] ConnectOptionsTest.RollbackUndoesInsert
+C:\Proyectos\firebird-odbc-driver\tests\test_connect_options.cpp(20): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectOptionsTest.RollbackUndoesInsert (0 ms)
+[ RUN      ] ConnectOptionsTest.AutocommitOnCommitsEveryStatement
+C:\Proyectos\firebird-odbc-driver\tests\test_connect_options.cpp(20): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectOptionsTest.AutocommitOnCommitsEveryStatement (0 ms)
+[ RUN      ] ConnectOptionsTest.ToggleAutocommit
+C:\Proyectos\firebird-odbc-driver\tests\test_connect_options.cpp(20): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectOptionsTest.ToggleAutocommit (0 ms)
+[ RUN      ] ConnectOptionsTest.ConnectionTimeoutAttribute
+C:\Proyectos\firebird-odbc-driver\tests\test_connect_options.cpp(20): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectOptionsTest.ConnectionTimeoutAttribute (0 ms)
+[ RUN      ] ConnectOptionsTest.AccessModeAttribute
+C:\Proyectos\firebird-odbc-driver\tests\test_connect_options.cpp(20): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectOptionsTest.AccessModeAttribute (0 ms)
+[ RUN      ] ConnectOptionsTest.BadPasswordReturnsValidDiagRec
+C:\Proyectos\firebird-odbc-driver\tests\test_connect_options.cpp(20): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectOptionsTest.BadPasswordReturnsValidDiagRec (0 ms)
+[ RUN      ] ConnectOptionsTest.NonexistentDatabaseReturnsValidDiagRec
+C:\Proyectos\firebird-odbc-driver\tests\test_connect_options.cpp(20): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectOptionsTest.NonexistentDatabaseReturnsValidDiagRec (0 ms)
+[----------] 9 tests from ConnectOptionsTest (0 ms total)
+
+[----------] 3 tests from ConnectionTimeoutTest
+[ RUN      ] ConnectionTimeoutTest.SetAndGetConnectionTimeout
+C:\Proyectos\firebird-odbc-driver\tests\test_connect_options.cpp(263): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectionTimeoutTest.SetAndGetConnectionTimeout (0 ms)
+[ RUN      ] ConnectionTimeoutTest.LoginTimeoutGetterWorks
+C:\Proyectos\firebird-odbc-driver\tests\test_connect_options.cpp(263): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectionTimeoutTest.LoginTimeoutGetterWorks (0 ms)
+[ RUN      ] ConnectionTimeoutTest.ConnectionTimeoutDefaultIsZero
+C:\Proyectos\firebird-odbc-driver\tests\test_connect_options.cpp(263): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectionTimeoutTest.ConnectionTimeoutDefaultIsZero (0 ms)
+[----------] 3 tests from ConnectionTimeoutTest (0 ms total)
+
+[----------] 5 tests from AsyncEnableTest
+[ RUN      ] AsyncEnableTest.ConnectionLevelRejectsAsyncOn
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] AsyncEnableTest.ConnectionLevelRejectsAsyncOn (0 ms)
+[ RUN      ] AsyncEnableTest.ConnectionLevelAcceptsAsyncOff
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] AsyncEnableTest.ConnectionLevelAcceptsAsyncOff (0 ms)
+[ RUN      ] AsyncEnableTest.ConnectionLevelGetReturnsOff
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] AsyncEnableTest.ConnectionLevelGetReturnsOff (0 ms)
+[ RUN      ] AsyncEnableTest.StatementLevelRejectsAsyncOn
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] AsyncEnableTest.StatementLevelRejectsAsyncOn (0 ms)
+[ RUN      ] AsyncEnableTest.StatementLevelGetReturnsOff
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] AsyncEnableTest.StatementLevelGetReturnsOff (0 ms)
+[----------] 5 tests from AsyncEnableTest (0 ms total)
+
+[----------] 1 test from AsyncModeTest
+[ RUN      ] AsyncModeTest.ReportsAsyncModeNone
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] AsyncModeTest.ReportsAsyncModeNone (0 ms)
+[----------] 1 test from AsyncModeTest (0 ms total)
+
+[----------] 7 tests from QueryTimeoutTest
+[ RUN      ] QueryTimeoutTest.DefaultTimeoutIsZero
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] QueryTimeoutTest.DefaultTimeoutIsZero (0 ms)
+[ RUN      ] QueryTimeoutTest.SetAndGetTimeout
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] QueryTimeoutTest.SetAndGetTimeout (0 ms)
+[ RUN      ] QueryTimeoutTest.SetTimeoutToZero
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] QueryTimeoutTest.SetTimeoutToZero (0 ms)
+[ RUN      ] QueryTimeoutTest.CancelWhenIdleSucceeds
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] QueryTimeoutTest.CancelWhenIdleSucceeds (0 ms)
+[ RUN      ] QueryTimeoutTest.CancelFromAnotherThread
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] QueryTimeoutTest.CancelFromAnotherThread (0 ms)
+[ RUN      ] QueryTimeoutTest.TimerFiresOnLongQuery
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] QueryTimeoutTest.TimerFiresOnLongQuery (0 ms)
+[ RUN      ] QueryTimeoutTest.ZeroTimeoutDoesNotCancel
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] QueryTimeoutTest.ZeroTimeoutDoesNotCancel (0 ms)
+[----------] 7 tests from QueryTimeoutTest (0 ms total)
+
+[----------] 6 tests from ConnectionResetTest
+[ RUN      ] ConnectionResetTest.ResetRestoresAutocommit
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectionResetTest.ResetRestoresAutocommit (0 ms)
+[ RUN      ] ConnectionResetTest.ResetRestoresTransactionIsolation
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectionResetTest.ResetRestoresTransactionIsolation (0 ms)
+[ RUN      ] ConnectionResetTest.ResetRollsBackPendingTransaction
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectionResetTest.ResetRollsBackPendingTransaction (0 ms)
+[ RUN      ] ConnectionResetTest.ConnectionReusableAfterReset
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectionResetTest.ConnectionReusableAfterReset (0 ms)
+[ RUN      ] ConnectionResetTest.ResetClosesOpenCursors
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectionResetTest.ResetClosesOpenCursors (0 ms)
+[ RUN      ] ConnectionResetTest.ResetResetsQueryTimeout
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnectionResetTest.ResetResetsQueryTimeout (0 ms)
+[----------] 6 tests from ConnectionResetTest (0 ms total)
+
+[----------] 11 tests from ErrorsTest
+[ RUN      ] ErrorsTest.SimpleParseError
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ErrorsTest.SimpleParseError (0 ms)
+[ RUN      ] ErrorsTest.RecoverAfterParseError
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ErrorsTest.RecoverAfterParseError (0 ms)
+[ RUN      ] ErrorsTest.ParseErrorWithBoundParam
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ErrorsTest.ParseErrorWithBoundParam (0 ms)
+[ RUN      ] ErrorsTest.RecoverAfterParamError
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ErrorsTest.RecoverAfterParamError (0 ms)
+[ RUN      ] ErrorsTest.PrepareErrorWithBoundParam
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ErrorsTest.PrepareErrorWithBoundParam (0 ms)
+[ RUN      ] ErrorsTest.TableNotFound
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ErrorsTest.TableNotFound (0 ms)
+[ RUN      ] ErrorsTest.UniqueConstraintViolation
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ErrorsTest.UniqueConstraintViolation (0 ms)
+[ RUN      ] ErrorsTest.MultipleSequentialErrors
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ErrorsTest.MultipleSequentialErrors (0 ms)
+[ RUN      ] ErrorsTest.ErrorMessageContainsMeaningfulText
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ErrorsTest.ErrorMessageContainsMeaningfulText (0 ms)
+[ RUN      ] ErrorsTest.NotNullConstraintViolation
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ErrorsTest.NotNullConstraintViolation (0 ms)
+[ RUN      ] ErrorsTest.DivisionByZero
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ErrorsTest.DivisionByZero (0 ms)
+[----------] 11 tests from ErrorsTest (0 ms total)
+
+[----------] 4 tests from DiagRowCountTest
+[ RUN      ] DiagRowCountTest.RowCountAfterInsert
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DiagRowCountTest.RowCountAfterInsert (0 ms)
+[ RUN      ] DiagRowCountTest.RowCountAfterUpdate
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DiagRowCountTest.RowCountAfterUpdate (0 ms)
+[ RUN      ] DiagRowCountTest.RowCountAfterDelete
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DiagRowCountTest.RowCountAfterDelete (0 ms)
+[ RUN      ] DiagRowCountTest.RowCountAfterSelectIsMinusOne
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] DiagRowCountTest.RowCountAfterSelectIsMinusOne (0 ms)
+[----------] 4 tests from DiagRowCountTest (0 ms total)
+
+[----------] 3 tests from TruncationIndicatorTest
+[ RUN      ] TruncationIndicatorTest.GetConnectAttrTruncationReportsFullLength
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] TruncationIndicatorTest.GetConnectAttrTruncationReportsFullLength (0 ms)
+[ RUN      ] TruncationIndicatorTest.GetInfoStringTruncationReportsFullLength
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] TruncationIndicatorTest.GetInfoStringTruncationReportsFullLength (0 ms)
+[ RUN      ] TruncationIndicatorTest.GetInfoZeroBufferReportsFullLength
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] TruncationIndicatorTest.GetInfoZeroBufferReportsFullLength (0 ms)
+[----------] 3 tests from TruncationIndicatorTest (0 ms total)
+
+[----------] 23 tests from CatalogFunctionsTest
+[ RUN      ] CatalogFunctionsTest.GetTypeInfoAllTypes
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.GetTypeInfoAllTypes (0 ms)
+[ RUN      ] CatalogFunctionsTest.GetTypeInfoVarchar
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.GetTypeInfoVarchar (0 ms)
+[ RUN      ] CatalogFunctionsTest.GetTypeInfoInteger
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.GetTypeInfoInteger (0 ms)
+[ RUN      ] CatalogFunctionsTest.TablesFindsTestTable
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.TablesFindsTestTable (0 ms)
+[ RUN      ] CatalogFunctionsTest.TablesWithWildcard
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.TablesWithWildcard (0 ms)
+[ RUN      ] CatalogFunctionsTest.TablesResultMetadata
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.TablesResultMetadata (0 ms)
+[ RUN      ] CatalogFunctionsTest.ColumnsReturnsAllColumns
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.ColumnsReturnsAllColumns (0 ms)
+[ RUN      ] CatalogFunctionsTest.ColumnsDataTypes
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.ColumnsDataTypes (0 ms)
+[ RUN      ] CatalogFunctionsTest.ColumnsNullability
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.ColumnsNullability (0 ms)
+[ RUN      ] CatalogFunctionsTest.PrimaryKeys
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.PrimaryKeys (0 ms)
+[ RUN      ] CatalogFunctionsTest.ForeignKeys
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.ForeignKeys (0 ms)
+[ RUN      ] CatalogFunctionsTest.SpecialColumnsBestRowId
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.SpecialColumnsBestRowId (0 ms)
+[ RUN      ] CatalogFunctionsTest.SpecialColumnsUniqueIndex
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.SpecialColumnsUniqueIndex (0 ms)
+[ RUN      ] CatalogFunctionsTest.SpecialColumnsRowVer
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.SpecialColumnsRowVer (0 ms)
+[ RUN      ] CatalogFunctionsTest.Statistics
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.Statistics (0 ms)
+[ RUN      ] CatalogFunctionsTest.StatisticsUniqueOnly
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.StatisticsUniqueOnly (0 ms)
+[ RUN      ] CatalogFunctionsTest.Procedures
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.Procedures (0 ms)
+[ RUN      ] CatalogFunctionsTest.ProcedureColumns
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.ProcedureColumns (0 ms)
+[ RUN      ] CatalogFunctionsTest.TablePrivileges
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.TablePrivileges (0 ms)
+[ RUN      ] CatalogFunctionsTest.ColumnPrivileges
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.ColumnPrivileges (0 ms)
+[ RUN      ] CatalogFunctionsTest.GetInfoTableTerm
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.GetInfoTableTerm (0 ms)
+[ RUN      ] CatalogFunctionsTest.GetInfoProcedureTerm
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.GetInfoProcedureTerm (0 ms)
+[ RUN      ] CatalogFunctionsTest.GetInfoMaxTableNameLen
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] CatalogFunctionsTest.GetInfoMaxTableNameLen (0 ms)
+[----------] 23 tests from CatalogFunctionsTest (0 ms total)
+
+[----------] 7 tests from TypeInfoTest
+[ RUN      ] TypeInfoTest.ResultSetSortedByDataType
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] TypeInfoTest.ResultSetSortedByDataType (0 ms)
+[ RUN      ] TypeInfoTest.MultipleRowsForSameDataType
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] TypeInfoTest.MultipleRowsForSameDataType (0 ms)
+[ RUN      ] TypeInfoTest.NumericReturnsMultipleOnFB4Plus
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] TypeInfoTest.NumericReturnsMultipleOnFB4Plus (0 ms)
+[ RUN      ] TypeInfoTest.NonexistentTypeReturnsNoRows
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] TypeInfoTest.NonexistentTypeReturnsNoRows (0 ms)
+[ RUN      ] TypeInfoTest.GuidSearchabilityIsAllExceptLike
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] TypeInfoTest.GuidSearchabilityIsAllExceptLike (0 ms)
+[ RUN      ] TypeInfoTest.NoDuplicateBinaryTypesOnFB4Plus
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] TypeInfoTest.NoDuplicateBinaryTypesOnFB4Plus (0 ms)
+[ RUN      ] TypeInfoTest.AllTypesReturnValidData
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] TypeInfoTest.AllTypesReturnValidData (0 ms)
+[----------] 7 tests from TypeInfoTest (0 ms total)
+
+[----------] 9 tests from ServerVersionTest
+[ RUN      ] ServerVersionTest.SQLGetInfoDBMSVer
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ServerVersionTest.SQLGetInfoDBMSVer (0 ms)
+[ RUN      ] ServerVersionTest.SQLGetInfoDBMSName
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ServerVersionTest.SQLGetInfoDBMSName (0 ms)
+[ RUN      ] ServerVersionTest.EngineVersionFromSQL
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ServerVersionTest.EngineVersionFromSQL (0 ms)
+[ RUN      ] ServerVersionTest.DBMSVerMajorMatchesEngineVersion
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ServerVersionTest.DBMSVerMajorMatchesEngineVersion (0 ms)
+[ RUN      ] ServerVersionTest.DBMSVerMinorMatchesEngineVersion
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ServerVersionTest.DBMSVerMinorMatchesEngineVersion (0 ms)
+[ RUN      ] ServerVersionTest.DBMSVerSuffixContainsDBMSName
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ServerVersionTest.DBMSVerSuffixContainsDBMSName (0 ms)
+[ RUN      ] ServerVersionTest.SQLGetTypeInfoShowsAllBaseTypes
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ServerVersionTest.SQLGetTypeInfoShowsAllBaseTypes (0 ms)
+[ RUN      ] ServerVersionTest.SQLGetTypeInfoShowsFB4TypesOnFB5
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ServerVersionTest.SQLGetTypeInfoShowsFB4TypesOnFB5 (0 ms)
+[ RUN      ] ServerVersionTest.ScrollOptionsReported
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ServerVersionTest.ScrollOptionsReported (0 ms)
+[----------] 9 tests from ServerVersionTest (0 ms total)
+
+[----------] 9 tests from ScrollableCursorTest
+[ RUN      ] ScrollableCursorTest.FetchFirstAndLast
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ScrollableCursorTest.FetchFirstAndLast (0 ms)
+[ RUN      ] ScrollableCursorTest.FetchPrior
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ScrollableCursorTest.FetchPrior (0 ms)
+[ RUN      ] ScrollableCursorTest.FetchAbsolute
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ScrollableCursorTest.FetchAbsolute (0 ms)
+[ RUN      ] ScrollableCursorTest.FetchRelative
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ScrollableCursorTest.FetchRelative (0 ms)
+[ RUN      ] ScrollableCursorTest.FetchNextInScrollable
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ScrollableCursorTest.FetchNextInScrollable (0 ms)
+[ RUN      ] ScrollableCursorTest.ForwardOnlyRejectsPrior
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ScrollableCursorTest.ForwardOnlyRejectsPrior (0 ms)
+[ RUN      ] ScrollableCursorTest.FetchBeyondEndReturnsNoData
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ScrollableCursorTest.FetchBeyondEndReturnsNoData (0 ms)
+[ RUN      ] ScrollableCursorTest.FetchBeforeStartReturnsNoData
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ScrollableCursorTest.FetchBeforeStartReturnsNoData (0 ms)
+[ RUN      ] ScrollableCursorTest.RewindAfterEnd
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ScrollableCursorTest.RewindAfterEnd (0 ms)
+[----------] 9 tests from ScrollableCursorTest (0 ms total)
+
+[----------] 4 tests from WideErrorsTest
+[ RUN      ] WideErrorsTest.GetDiagRecW_SqlState
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] WideErrorsTest.GetDiagRecW_SqlState (0 ms)
+[ RUN      ] WideErrorsTest.GetDiagRecW_Message
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] WideErrorsTest.GetDiagRecW_Message (0 ms)
+[ RUN      ] WideErrorsTest.GetDiagRecW_SmallBuffer
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] WideErrorsTest.GetDiagRecW_SmallBuffer (0 ms)
+[ RUN      ] WideErrorsTest.ErrorW_SqlState
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] WideErrorsTest.ErrorW_SqlState (0 ms)
+[----------] 4 tests from WideErrorsTest (0 ms total)
+
+[----------] 4 tests from WideExecTest
+[ RUN      ] WideExecTest.ExecDirectW_Ascii_Nts
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] WideExecTest.ExecDirectW_Ascii_Nts (0 ms)
+[ RUN      ] WideExecTest.ExecDirectW_Ascii_ExplicitLength
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] WideExecTest.ExecDirectW_Ascii_ExplicitLength (0 ms)
+[ RUN      ] WideExecTest.PrepareW_Ascii_Nts
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] WideExecTest.PrepareW_Ascii_Nts (0 ms)
+[ RUN      ] WideExecTest.ExecDirectW_Ascii_LongQuery
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] WideExecTest.ExecDirectW_Ascii_LongQuery (0 ms)
+[----------] 4 tests from WideExecTest (0 ms total)
+
+[----------] 65 tests from NullHandleTests
+[ RUN      ] NullHandleTests.SQLBindColNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(248): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLBindColNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLCancelNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(257): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLCancelNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLColAttributeNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(266): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLColAttributeNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLDescribeColNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(277): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLDescribeColNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLExecDirectNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(287): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLExecDirectNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLExecuteNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(296): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLExecuteNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLFetchNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(305): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLFetchNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLFetchScrollNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(314): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLFetchScrollNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLFreeStmtNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(323): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLFreeStmtNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLGetCursorNameNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(332): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLGetCursorNameNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLGetDataNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(343): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLGetDataNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLGetStmtAttrNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(354): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLGetStmtAttrNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLGetTypeInfoNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(365): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLGetTypeInfoNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLMoreResultsNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(374): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLMoreResultsNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLNumResultColsNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(383): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLNumResultColsNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLPrepareNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(393): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLPrepareNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLRowCountNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(402): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLRowCountNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLSetCursorNameNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(412): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLSetCursorNameNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLSetStmtAttrNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(421): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLSetStmtAttrNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLCloseCursorNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(431): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLCloseCursorNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLColumnsNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(440): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLColumnsNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLTablesNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(450): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLTablesNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLPrimaryKeysNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(460): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLPrimaryKeysNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLForeignKeysNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(470): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLForeignKeysNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLStatisticsNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(481): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLStatisticsNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLSpecialColumnsNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(491): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLSpecialColumnsNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLBindParameterNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(502): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLBindParameterNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLNumParamsNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(513): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLNumParamsNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLDescribeParamNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(523): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLDescribeParamNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLBulkOperationsNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(536): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLBulkOperationsNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLSetPosNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(545): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLSetPosNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLPutDataNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(554): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLPutDataNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLParamDataNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(564): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLParamDataNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLConnectNullDbc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(578): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLConnectNullDbc (0 ms)
+[ RUN      ] NullHandleTests.SQLDriverConnectNullDbc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(589): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLDriverConnectNullDbc (0 ms)
+[ RUN      ] NullHandleTests.SQLDisconnectNullDbc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(603): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLDisconnectNullDbc (0 ms)
+[ RUN      ] NullHandleTests.SQLGetConnectAttrNullDbc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(612): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLGetConnectAttrNullDbc (0 ms)
+[ RUN      ] NullHandleTests.SQLSetConnectAttrNullDbc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(623): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLSetConnectAttrNullDbc (0 ms)
+[ RUN      ] NullHandleTests.SQLGetInfoNullDbc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(633): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLGetInfoNullDbc (0 ms)
+[ RUN      ] NullHandleTests.SQLGetFunctionsNullDbc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(645): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLGetFunctionsNullDbc (0 ms)
+[ RUN      ] NullHandleTests.SQLNativeSqlNullDbc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(655): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLNativeSqlNullDbc (0 ms)
+[ RUN      ] NullHandleTests.SQLEndTranNullDbc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(667): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLEndTranNullDbc (0 ms)
+[ RUN      ] NullHandleTests.SQLBrowseConnectNullDbc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(676): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLBrowseConnectNullDbc (0 ms)
+[ RUN      ] NullHandleTests.SQLGetEnvAttrNullEnv
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(692): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLGetEnvAttrNullEnv (0 ms)
+[ RUN      ] NullHandleTests.SQLSetEnvAttrNullEnv
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(703): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLSetEnvAttrNullEnv (0 ms)
+[ RUN      ] NullHandleTests.SQLEndTranNullEnv
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(713): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLEndTranNullEnv (0 ms)
+[ RUN      ] NullHandleTests.SQLCopyDescNullSource
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(726): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLCopyDescNullSource (0 ms)
+[ RUN      ] NullHandleTests.SQLCopyDescNullTarget
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(736): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLCopyDescNullTarget (0 ms)
+[ RUN      ] NullHandleTests.SQLGetDescFieldNullDesc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(745): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLGetDescFieldNullDesc (0 ms)
+[ RUN      ] NullHandleTests.SQLGetDescRecNullDesc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(757): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLGetDescRecNullDesc (0 ms)
+[ RUN      ] NullHandleTests.SQLSetDescFieldNullDesc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(771): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLSetDescFieldNullDesc (0 ms)
+[ RUN      ] NullHandleTests.SQLSetDescRecNullDesc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(782): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLSetDescRecNullDesc (0 ms)
+[ RUN      ] NullHandleTests.SQLFreeHandleNullEnv
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(796): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLFreeHandleNullEnv (0 ms)
+[ RUN      ] NullHandleTests.SQLFreeHandleNullDbc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(805): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLFreeHandleNullDbc (0 ms)
+[ RUN      ] NullHandleTests.SQLFreeHandleNullStmt
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(814): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLFreeHandleNullStmt (0 ms)
+[ RUN      ] NullHandleTests.SQLFreeHandleNullDesc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(823): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLFreeHandleNullDesc (0 ms)
+[ RUN      ] NullHandleTests.SQLFreeHandleInvalidType
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(832): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLFreeHandleInvalidType (0 ms)
+[ RUN      ] NullHandleTests.SQLAllocHandleDbc_NullEnv
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(845): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLAllocHandleDbc_NullEnv (0 ms)
+[ RUN      ] NullHandleTests.SQLAllocHandleStmt_NullDbc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(855): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLAllocHandleStmt_NullDbc (0 ms)
+[ RUN      ] NullHandleTests.SQLGetDiagRecNullHandle
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(869): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLGetDiagRecNullHandle (0 ms)
+[ RUN      ] NullHandleTests.SQLGetDiagFieldNullHandle
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(884): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLGetDiagFieldNullHandle (0 ms)
+[ RUN      ] NullHandleTests.SQLAllocConnectNullEnv
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(901): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLAllocConnectNullEnv (0 ms)
+[ RUN      ] NullHandleTests.SQLAllocStmtNullDbc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(911): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLAllocStmtNullDbc (0 ms)
+[ RUN      ] NullHandleTests.SQLFreeConnectNullDbc
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(921): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLFreeConnectNullDbc (0 ms)
+[ RUN      ] NullHandleTests.SQLFreeEnvNullEnv
+C:\Proyectos\firebird-odbc-driver\tests\test_null_handles.cpp(930): Skipped
+Requires Phase 0: crash prevention (NULL handle checks not yet merged)
+
+[  SKIPPED ] NullHandleTests.SQLFreeEnvNullEnv (0 ms)
+[----------] 65 tests from NullHandleTests (2 ms total)
+
+[----------] 4 tests from SavepointTest
+[ RUN      ] SavepointTest.FailedStatementDoesNotCorruptTransaction
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] SavepointTest.FailedStatementDoesNotCorruptTransaction (0 ms)
+[ RUN      ] SavepointTest.MultipleFailuresDoNotCorruptTransaction
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] SavepointTest.MultipleFailuresDoNotCorruptTransaction (0 ms)
+[ RUN      ] SavepointTest.RollbackAfterPartialSuccess
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] SavepointTest.RollbackAfterPartialSuccess (0 ms)
+[ RUN      ] SavepointTest.SuccessfulStatementNotAffectedBySavepointOverhead
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] SavepointTest.SuccessfulStatementNotAffectedBySavepointOverhead (0 ms)
+[----------] 4 tests from SavepointTest (0 ms total)
+
+[----------] 3 tests from ConnSettingsTest
+[ RUN      ] ConnSettingsTest.ConnSettingsExecutesSQL
+C:\Proyectos\firebird-odbc-driver\tests\test_conn_settings.cpp(17): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnSettingsTest.ConnSettingsExecutesSQL (0 ms)
+[ RUN      ] ConnSettingsTest.EmptyConnSettingsIsIgnored
+C:\Proyectos\firebird-odbc-driver\tests\test_conn_settings.cpp(17): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnSettingsTest.EmptyConnSettingsIsIgnored (0 ms)
+[ RUN      ] ConnSettingsTest.InvalidConnSettingsFailsConnection
+C:\Proyectos\firebird-odbc-driver\tests\test_conn_settings.cpp(17): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] ConnSettingsTest.InvalidConnSettingsFailsConnection (0 ms)
+[----------] 3 tests from ConnSettingsTest (0 ms total)
+
+[----------] 6 tests from Odbc38EnvTest
+[ RUN      ] Odbc38EnvTest.AcceptsOdbcVersion380
+C:\Proyectos\firebird-odbc-driver\tests\test_odbc38_compliance.cpp(33): Skipped
+Requires Phase 8: ODBC 3.8 compliance (not yet merged)
+
+[  SKIPPED ] Odbc38EnvTest.AcceptsOdbcVersion380 (3 ms)
+[ RUN      ] Odbc38EnvTest.GetOdbcVersion380
+C:\Proyectos\firebird-odbc-driver\tests\test_odbc38_compliance.cpp(42): Skipped
+Requires Phase 8: ODBC 3.8 compliance (not yet merged)
+
+[  SKIPPED ] Odbc38EnvTest.GetOdbcVersion380 (0 ms)
+[ RUN      ] Odbc38EnvTest.AcceptsOdbcVersion2
+C:\Proyectos\firebird-odbc-driver\tests\test_odbc38_compliance.cpp(55): Skipped
+Requires Phase 8: ODBC 3.8 compliance (not yet merged)
+
+[  SKIPPED ] Odbc38EnvTest.AcceptsOdbcVersion2 (0 ms)
+[ RUN      ] Odbc38EnvTest.AcceptsOdbcVersion3
+C:\Proyectos\firebird-odbc-driver\tests\test_odbc38_compliance.cpp(63): Skipped
+Requires Phase 8: ODBC 3.8 compliance (not yet merged)
+
+[  SKIPPED ] Odbc38EnvTest.AcceptsOdbcVersion3 (0 ms)
+[ RUN      ] Odbc38EnvTest.RejectsInvalidOdbcVersion
+C:\Proyectos\firebird-odbc-driver\tests\test_odbc38_compliance.cpp(71): Skipped
+Requires Phase 8: ODBC 3.8 compliance (not yet merged)
+
+[  SKIPPED ] Odbc38EnvTest.RejectsInvalidOdbcVersion (0 ms)
+[ RUN      ] Odbc38EnvTest.AllocConnectionAfter380
+C:\Proyectos\firebird-odbc-driver\tests\test_odbc38_compliance.cpp(79): Skipped
+Requires Phase 8: ODBC 3.8 compliance (not yet merged)
+
+[  SKIPPED ] Odbc38EnvTest.AllocConnectionAfter380 (0 ms)
+[----------] 6 tests from Odbc38EnvTest (4 ms total)
+
+[----------] 6 tests from Odbc38ConnectedTest
+[ RUN      ] Odbc38ConnectedTest.DriverOdbcVerIs380
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] Odbc38ConnectedTest.DriverOdbcVerIs380 (0 ms)
+[ RUN      ] Odbc38ConnectedTest.GetDataExtensionsIncludesOutputParams
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] Odbc38ConnectedTest.GetDataExtensionsIncludesOutputParams (0 ms)
+[ RUN      ] Odbc38ConnectedTest.AsyncDbcFunctionsReportsNotCapable
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] Odbc38ConnectedTest.AsyncDbcFunctionsReportsNotCapable (0 ms)
+[ RUN      ] Odbc38ConnectedTest.ResetConnectionAccepted
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] Odbc38ConnectedTest.ResetConnectionAccepted (0 ms)
+[ RUN      ] Odbc38ConnectedTest.ResetConnectionRestoresAutocommit
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] Odbc38ConnectedTest.ResetConnectionRestoresAutocommit (0 ms)
+[ RUN      ] Odbc38ConnectedTest.OdbcInterfaceConformance
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] Odbc38ConnectedTest.OdbcInterfaceConformance (0 ms)
+[----------] 6 tests from Odbc38ConnectedTest (0 ms total)
+
+[----------] 7 tests from GuidTest
+[ RUN      ] GuidTest.TypeInfoIncludesGuid
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] GuidTest.TypeInfoIncludesGuid (0 ms)
+[ RUN      ] GuidTest.InsertAndRetrieveUuidBinary
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] GuidTest.InsertAndRetrieveUuidBinary (0 ms)
+[ RUN      ] GuidTest.UuidToCharReturnsValidFormat
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] GuidTest.UuidToCharReturnsValidFormat (0 ms)
+[ RUN      ] GuidTest.CharToUuidRoundtrip
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] GuidTest.CharToUuidRoundtrip (0 ms)
+[ RUN      ] GuidTest.GenUuidProducesUniqueValues
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] GuidTest.GenUuidProducesUniqueValues (0 ms)
+[ RUN      ] GuidTest.RetrieveAsSqlGuidStruct
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] GuidTest.RetrieveAsSqlGuidStruct (0 ms)
+[ RUN      ] GuidTest.TypeInfoCoversAllBaseTypes
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] GuidTest.TypeInfoCoversAllBaseTypes (0 ms)
+[----------] 7 tests from GuidTest (0 ms total)
+
+[----------] 7 tests from Fb4PlusTest
+[ RUN      ] Fb4PlusTest.TypeInfoIncludesInt128
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] Fb4PlusTest.TypeInfoIncludesInt128 (0 ms)
+[ RUN      ] Fb4PlusTest.TypeInfoIncludesDecfloat
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] Fb4PlusTest.TypeInfoIncludesDecfloat (0 ms)
+[ RUN      ] Fb4PlusTest.TypeInfoIncludesTimeWithTZ
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] Fb4PlusTest.TypeInfoIncludesTimeWithTZ (0 ms)
+[ RUN      ] Fb4PlusTest.TypeInfoIncludesTimestampWithTZ
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] Fb4PlusTest.TypeInfoIncludesTimestampWithTZ (0 ms)
+[ RUN      ] Fb4PlusTest.TypeInfoIncludesBinary
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] Fb4PlusTest.TypeInfoIncludesBinary (0 ms)
+[ RUN      ] Fb4PlusTest.Binary16MapsToGuid
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] Fb4PlusTest.Binary16MapsToGuid (0 ms)
+[ RUN      ] Fb4PlusTest.DecfloatInsertAndRetrieve
+C:\Proyectos\firebird-odbc-driver\tests\test_helpers.h(105): Skipped
+FIREBIRD_ODBC_CONNECTION not set
+
+[  SKIPPED ] Fb4PlusTest.DecfloatInsertAndRetrieve (0 ms)
+[----------] 7 tests from Fb4PlusTest (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 388 tests from 40 test suites ran. (13 ms total)
+[  PASSED  ] 0 tests.
+[  SKIPPED ] 388 tests, listed below:
+[  SKIPPED ] DataTypeTest.SmallintRoundTrip
+[  SKIPPED ] DataTypeTest.IntegerRoundTrip
+[  SKIPPED ] DataTypeTest.BigintRoundTrip
+[  SKIPPED ] DataTypeTest.FloatRoundTrip
+[  SKIPPED ] DataTypeTest.DoubleRoundTrip
+[  SKIPPED ] DataTypeTest.NumericPrecision
+[  SKIPPED ] DataTypeTest.DecimalNegative
+[  SKIPPED ] DataTypeTest.NumericZero
+[  SKIPPED ] DataTypeTest.VarcharRoundTrip
+[  SKIPPED ] DataTypeTest.CharPadding
+[  SKIPPED ] DataTypeTest.NullValue
+[  SKIPPED ] DataTypeTest.DateRoundTrip
+[  SKIPPED ] DataTypeTest.TimestampRoundTrip
+[  SKIPPED ] DataTypeTest.StringToInteger
+[  SKIPPED ] DataTypeTest.GetDataInteger
+[  SKIPPED ] DataTypeTest.ParameterizedInsertAndSelect
+[  SKIPPED ] ResultConversionsTest.IntegerToChar
+[  SKIPPED ] ResultConversionsTest.IntegerToSLong
+[  SKIPPED ] ResultConversionsTest.IntegerToDouble
+[  SKIPPED ] ResultConversionsTest.IntegerToSmallint
+[  SKIPPED ] ResultConversionsTest.IntegerToBigint
+[  SKIPPED ] ResultConversionsTest.IntegerToFloat
+[  SKIPPED ] ResultConversionsTest.IntegerToBit
+[  SKIPPED ] ResultConversionsTest.IntegerToBinary
+[  SKIPPED ] ResultConversionsTest.DoubleToChar
+[  SKIPPED ] ResultConversionsTest.DoubleToSLong
+[  SKIPPED ] ResultConversionsTest.DoubleToDouble
+[  SKIPPED ] ResultConversionsTest.VarcharToChar
+[  SKIPPED ] ResultConversionsTest.VarcharNumericToSLong
+[  SKIPPED ] ResultConversionsTest.VarcharNumericToDouble
+[  SKIPPED ] ResultConversionsTest.CharTruncation
+[  SKIPPED ] ResultConversionsTest.DateToChar
+[  SKIPPED ] ResultConversionsTest.DateToDateStruct
+[  SKIPPED ] ResultConversionsTest.TimeToChar
+[  SKIPPED ] ResultConversionsTest.TimeToTimeStruct
+[  SKIPPED ] ResultConversionsTest.TimestampToTimestampStruct
+[  SKIPPED ] ResultConversionsTest.NumericToChar
+[  SKIPPED ] ResultConversionsTest.NumericToDouble
+[  SKIPPED ] ResultConversionsTest.NumericToInteger
+[  SKIPPED ] ResultConversionsTest.NullToChar
+[  SKIPPED ] ResultConversionsTest.NullToSLong
+[  SKIPPED ] ResultConversionsTest.NullToDouble
+[  SKIPPED ] ResultConversionsTest.NullToDate
+[  SKIPPED ] ResultConversionsTest.BooleanToChar
+[  SKIPPED ] ResultConversionsTest.BooleanToBit
+[  SKIPPED ] ResultConversionsTest.NegativeIntegerToChar
+[  SKIPPED ] ResultConversionsTest.NegativeDoubleToSLong
+[  SKIPPED ] ResultConversionsTest.BigintToChar
+[  SKIPPED ] ResultConversionsTest.BigintToBigint
+[  SKIPPED ] ResultConversionsTest.SmallintToChar
+[  SKIPPED ] ResultConversionsTest.SmallintToSShort
+[  SKIPPED ] ParamConversionsTest.CharToInteger
+[  SKIPPED ] ParamConversionsTest.CharToSmallint
+[  SKIPPED ] ParamConversionsTest.CharToFloat
+[  SKIPPED ] ParamConversionsTest.CharToDouble
+[  SKIPPED ] ParamConversionsTest.CharToChar
+[  SKIPPED ] ParamConversionsTest.SLongToInteger
+[  SKIPPED ] ParamConversionsTest.SLongNegativeToInteger
+[  SKIPPED ] ParamConversionsTest.SLongToSmallint
+[  SKIPPED ] ParamConversionsTest.SmallintMaxValue
+[  SKIPPED ] ParamConversionsTest.SmallintMinValue
+[  SKIPPED ] ParamConversionsTest.CharWithQuotes
+[  SKIPPED ] ParamConversionsTest.NullParameter
+[  SKIPPED ] ParamConversionsTest.DoubleToDouble
+[  SKIPPED ] ParamConversionsTest.FloatToFloat
+[  SKIPPED ] ParamConversionsTest.BigintParam
+[  SKIPPED ] ParamConversionsTest.DateParam
+[  SKIPPED ] ParamConversionsTest.TimestampParam
+[  SKIPPED ] ParamConversionsTest.NumericAsCharParam
+[  SKIPPED ] PrepareTest.PrepareWithTextParam
+[  SKIPPED ] PrepareTest.NumResultColsBeforeExecute
+[  SKIPPED ] PrepareTest.PrepareWithIntegerParam
+[  SKIPPED ] PrepareTest.ReExecuteWithDifferentParam
+[  SKIPPED ] PrepareTest.PrepareInsert
+[  SKIPPED ] PrepareTest.DescribeColAfterPrepare
+[  SKIPPED ] PrepareTest.PrepareWithBlobParam
+[  SKIPPED ] PrepareTest.MultipleParamsInWhere
+[  SKIPPED ] PrepareTest.PrepareWithoutParams
+[  SKIPPED ] PrepareTest.VarcharParamColumnSize5
+[  SKIPPED ] CursorsTest.QueryCursorCommitBehavior
+[  SKIPPED ] CursorsTest.QueryCursorRollbackBehavior
+[  SKIPPED ] CursorsTest.FetchAllWithoutInterruption
+[  SKIPPED ] CursorsTest.FetchWithCommitMidStream
+[  SKIPPED ] CursorsTest.FetchWithRollbackMidStream
+[  SKIPPED ] CursorsTest.MultipleCursorsOnSameConnection
+[  SKIPPED ] CursorsTest.CloseAndReExecute
+[  SKIPPED ] CursorsTest.FetchPastEndReturnsNoData
+[  SKIPPED ] CursorCommitTest.BasicForwardOnlyCursor
+[  SKIPPED ] CursorCommitTest.CommitClosesForwardOnlyCursor
+[  SKIPPED ] CursorCommitTest.StaticCursorSurvivesCommit
+[  SKIPPED ] CursorCommitTest.RollbackClosesForwardOnlyCursor
+[  SKIPPED ] CursorCommitTest.MultipleCursorsAndCommit
+[  SKIPPED ] CursorCommitTest.ReOpenCursorAfterCommit
+[  SKIPPED ] CursorNameTest.DefaultCursorNamePrefix
+[  SKIPPED ] CursorNameTest.SetAndGetCursorName
+[  SKIPPED ] CursorNameTest.CursorNamePersistsAfterExec
+[  SKIPPED ] CursorNameTest.TwoStatementsHaveDifferentNames
+[  SKIPPED ] CursorNameTest.CursorNameBufferTooSmall
+[  SKIPPED ] CursorNameTest.SetEmptyCursorName
+[  SKIPPED ] CursorNameTest.CursorNameDuringFetch
+[  SKIPPED ] CursorNameTest.CursorNameAfterClose
+[  SKIPPED ] CursorNameTest.DuplicateCursorNameBehavior
+[  SKIPPED ] DataAtExecutionTest.SingleVarcharParam
+[  SKIPPED ] DataAtExecutionTest.TwoVarcharParams
+[  SKIPPED ] DataAtExecutionTest.InsertWithDAE
+[  SKIPPED ] DataAtExecutionTest.PutDataMultipleChunks
+[  SKIPPED ] DataAtExecutionTest.CancelDuringDAE
+[  SKIPPED ] DataAtExecutionTest.BlobDAE
+[  SKIPPED ] ArrayBindingTest.ColumnWiseInsert
+[  SKIPPED ] ArrayBindingTest.ColumnWisePrepareExecute
+[  SKIPPED ] ArrayBindingTest.RowWiseInsert
+[  SKIPPED ] ArrayBindingTest.ColumnWiseWithNulls
+[  SKIPPED ] ArrayBindingTest.ParamOperationPtrSkipRows
+[  SKIPPED ] ArrayBindingTest.LargeColumnWiseArray
+[  SKIPPED ] ArrayBindingTest.ReExecuteWithDifferentData
+[  SKIPPED ] ArrayBindingTest.NewHandleAfterArrayExec
+[  SKIPPED ] ArrayBindingTest.RowWiseMultipleTypes
+[  SKIPPED ] ArrayBindingTest.ColumnWiseUpdate
+[  SKIPPED ] ArrayBindingTest.ColumnWiseDelete
+[  SKIPPED ] ArrayBindingTest.ParamsetSizeOneIsNormal
+[  SKIPPED ] ArrayBindingTest.GetInfoParamArrayRowCounts
+[  SKIPPED ] ArrayBindingTest.GetInfoParamArraySelects
+[  SKIPPED ] ArrayBindingTest.ColumnWiseIntegerOnly
+[  SKIPPED ] ArrayBindingTest.RowWiseWithOperationPtr
+[  SKIPPED ] ArrayBindingTest.WithoutStatusPointers
+[  SKIPPED ] BindColTest.BasicBindAndFetch
+[  SKIPPED ] BindColTest.UnbindAndRebindMidFetch
+[  SKIPPED ] BindColTest.UnbindAllThenGetData
+[  SKIPPED ] BindColTest.RebindToDifferentType
+[  SKIPPED ] BindColTest.BindBeyondResultSetWidth
+[  SKIPPED ] DescRecTest.GetDescRecForAllColumnTypes
+[  SKIPPED ] DescRecTest.VerifyIntegerColumn
+[  SKIPPED ] DescRecTest.VerifyVarcharColumn
+[  SKIPPED ] DescRecTest.VerifyNumericColumn
+[  SKIPPED ] DescRecTest.VerifyBigintColumn
+[  SKIPPED ] DescRecTest.VerifyDateTimeColumns
+[  SKIPPED ] DescRecTest.VerifyCharColumn
+[  SKIPPED ] DescRecTest.VerifyFloatColumns
+[  SKIPPED ] DescRecTest.GetDescRecWithPrepareOnly
+[  SKIPPED ] DescRecTest.GetDescRecInvalidRecordNumber
+[  SKIPPED ] BlobTest.SmallTextBlob
+[  SKIPPED ] BlobTest.LargeTextBlob
+[  SKIPPED ] BlobTest.NullBlob
+[  SKIPPED ] MultiStatementTest.TwoStatementsOnSameConnection
+[  SKIPPED ] MultiStatementTest.ManySimultaneousHandles
+[  SKIPPED ] MultiStatementTest.PrepareAndExecOnDifferentStatements
+[  SKIPPED ] MultiStatementTest.FreeOneHandleWhileOthersActive
+[  SKIPPED ] StmtHandlesTest.AllocateAndExecuteMany
+[  SKIPPED ] StmtHandlesTest.InterleavedPrepareExecute
+[  SKIPPED ] StmtHandlesTest.AllocFreeReallocPattern
+[  SKIPPED ] StmtHandlesTest.ReuseAfterClose
+[  SKIPPED ] WCharTest.FetchAsciiAsWChar
+[  SKIPPED ] WCharTest.BindColAsWChar
+[  SKIPPED ] WCharTest.BindParameterAsWChar
+[  SKIPPED ] WCharTest.ReadSameColumnAsCharAndWChar
+[  SKIPPED ] WCharTest.WCharTruncationIndicator
+[  SKIPPED ] WCharTest.DescribeColReportsType
+[  SKIPPED ] WCharTest.EmptyStringWChar
+[  SKIPPED ] WCharTest.NullValueWChar
+[  SKIPPED ] EscapeSequenceTest.SQLNativeSqlPassesThroughUnchanged
+[  SKIPPED ] EscapeSequenceTest.SQLNativeSqlPlainSqlUnchanged
+[  SKIPPED ] EscapeSequenceTest.NativeUpperFunction
+[  SKIPPED ] EscapeSequenceTest.NativeLowerFunction
+[  SKIPPED ] EscapeSequenceTest.NativeConcatOperator
+[  SKIPPED ] EscapeSequenceTest.NativeDateLiteral
+[  SKIPPED ] EscapeSequenceTest.NativeTimestampLiteral
+[  SKIPPED ] EscapeSequenceTest.NativeOuterJoin
+[  SKIPPED ] EscapeSequenceTest.GetInfoNoNumericFunctions
+[  SKIPPED ] EscapeSequenceTest.GetInfoNoStringFunctions
+[  SKIPPED ] EscapeSequenceTest.GetInfoNoTimedateFunctions
+[  SKIPPED ] EscapeSequenceTest.GetInfoNoSystemFunctions
+[  SKIPPED ] EscapeSequenceTest.GetInfoConvertFunctionsCastOnly
+[  SKIPPED ] DescriptorTest.GetIRDAfterPrepare
+[  SKIPPED ] DescriptorTest.GetDescFieldCount
+[  SKIPPED ] DescriptorTest.SetARDFieldAndBindCol
+[  SKIPPED ] DescriptorTest.CopyDescARDToExplicit
+[  SKIPPED ] DescriptorTest.ExplicitDescriptorAsARD
+[  SKIPPED ] DescriptorTest.IPDAfterBindParameter
+[  SKIPPED ] CopyDescCrashTest.CopyEmptyARDDoesNotCrash
+[  SKIPPED ] CopyDescCrashTest.CopyEmptyToExplicitDescriptor
+[  SKIPPED ] CopyDescCrashTest.CopyPopulatedThenEmpty
+[  SKIPPED ] CopyDescCrashTest.SetDescCountAllocatesRecords
+[  SKIPPED ] CopyDescCrashTest.SetDescCountThenCopyDesc
+[  SKIPPED ] CopyDescCrashTest.SetDescCountReduceFreesRecords
+[  SKIPPED ] CopyDescCrashTest.SetDescCountToZeroUnbindsAll
+[  SKIPPED ] ConnectOptionsTest.BasicDriverConnect
+[  SKIPPED ] ConnectOptionsTest.AutocommitPersistsAcrossConnect
+[  SKIPPED ] ConnectOptionsTest.RollbackUndoesInsert
+[  SKIPPED ] ConnectOptionsTest.AutocommitOnCommitsEveryStatement
+[  SKIPPED ] ConnectOptionsTest.ToggleAutocommit
+[  SKIPPED ] ConnectOptionsTest.ConnectionTimeoutAttribute
+[  SKIPPED ] ConnectOptionsTest.AccessModeAttribute
+[  SKIPPED ] ConnectOptionsTest.BadPasswordReturnsValidDiagRec
+[  SKIPPED ] ConnectOptionsTest.NonexistentDatabaseReturnsValidDiagRec
+[  SKIPPED ] ConnectionTimeoutTest.SetAndGetConnectionTimeout
+[  SKIPPED ] ConnectionTimeoutTest.LoginTimeoutGetterWorks
+[  SKIPPED ] ConnectionTimeoutTest.ConnectionTimeoutDefaultIsZero
+[  SKIPPED ] AsyncEnableTest.ConnectionLevelRejectsAsyncOn
+[  SKIPPED ] AsyncEnableTest.ConnectionLevelAcceptsAsyncOff
+[  SKIPPED ] AsyncEnableTest.ConnectionLevelGetReturnsOff
+[  SKIPPED ] AsyncEnableTest.StatementLevelRejectsAsyncOn
+[  SKIPPED ] AsyncEnableTest.StatementLevelGetReturnsOff
+[  SKIPPED ] AsyncModeTest.ReportsAsyncModeNone
+[  SKIPPED ] QueryTimeoutTest.DefaultTimeoutIsZero
+[  SKIPPED ] QueryTimeoutTest.SetAndGetTimeout
+[  SKIPPED ] QueryTimeoutTest.SetTimeoutToZero
+[  SKIPPED ] QueryTimeoutTest.CancelWhenIdleSucceeds
+[  SKIPPED ] QueryTimeoutTest.CancelFromAnotherThread
+[  SKIPPED ] QueryTimeoutTest.TimerFiresOnLongQuery
+[  SKIPPED ] QueryTimeoutTest.ZeroTimeoutDoesNotCancel
+[  SKIPPED ] ConnectionResetTest.ResetRestoresAutocommit
+[  SKIPPED ] ConnectionResetTest.ResetRestoresTransactionIsolation
+[  SKIPPED ] ConnectionResetTest.ResetRollsBackPendingTransaction
+[  SKIPPED ] ConnectionResetTest.ConnectionReusableAfterReset
+[  SKIPPED ] ConnectionResetTest.ResetClosesOpenCursors
+[  SKIPPED ] ConnectionResetTest.ResetResetsQueryTimeout
+[  SKIPPED ] ErrorsTest.SimpleParseError
+[  SKIPPED ] ErrorsTest.RecoverAfterParseError
+[  SKIPPED ] ErrorsTest.ParseErrorWithBoundParam
+[  SKIPPED ] ErrorsTest.RecoverAfterParamError
+[  SKIPPED ] ErrorsTest.PrepareErrorWithBoundParam
+[  SKIPPED ] ErrorsTest.TableNotFound
+[  SKIPPED ] ErrorsTest.UniqueConstraintViolation
+[  SKIPPED ] ErrorsTest.MultipleSequentialErrors
+[  SKIPPED ] ErrorsTest.ErrorMessageContainsMeaningfulText
+[  SKIPPED ] ErrorsTest.NotNullConstraintViolation
+[  SKIPPED ] ErrorsTest.DivisionByZero
+[  SKIPPED ] DiagRowCountTest.RowCountAfterInsert
+[  SKIPPED ] DiagRowCountTest.RowCountAfterUpdate
+[  SKIPPED ] DiagRowCountTest.RowCountAfterDelete
+[  SKIPPED ] DiagRowCountTest.RowCountAfterSelectIsMinusOne
+[  SKIPPED ] TruncationIndicatorTest.GetConnectAttrTruncationReportsFullLength
+[  SKIPPED ] TruncationIndicatorTest.GetInfoStringTruncationReportsFullLength
+[  SKIPPED ] TruncationIndicatorTest.GetInfoZeroBufferReportsFullLength
+[  SKIPPED ] CatalogFunctionsTest.GetTypeInfoAllTypes
+[  SKIPPED ] CatalogFunctionsTest.GetTypeInfoVarchar
+[  SKIPPED ] CatalogFunctionsTest.GetTypeInfoInteger
+[  SKIPPED ] CatalogFunctionsTest.TablesFindsTestTable
+[  SKIPPED ] CatalogFunctionsTest.TablesWithWildcard
+[  SKIPPED ] CatalogFunctionsTest.TablesResultMetadata
+[  SKIPPED ] CatalogFunctionsTest.ColumnsReturnsAllColumns
+[  SKIPPED ] CatalogFunctionsTest.ColumnsDataTypes
+[  SKIPPED ] CatalogFunctionsTest.ColumnsNullability
+[  SKIPPED ] CatalogFunctionsTest.PrimaryKeys
+[  SKIPPED ] CatalogFunctionsTest.ForeignKeys
+[  SKIPPED ] CatalogFunctionsTest.SpecialColumnsBestRowId
+[  SKIPPED ] CatalogFunctionsTest.SpecialColumnsUniqueIndex
+[  SKIPPED ] CatalogFunctionsTest.SpecialColumnsRowVer
+[  SKIPPED ] CatalogFunctionsTest.Statistics
+[  SKIPPED ] CatalogFunctionsTest.StatisticsUniqueOnly
+[  SKIPPED ] CatalogFunctionsTest.Procedures
+[  SKIPPED ] CatalogFunctionsTest.ProcedureColumns
+[  SKIPPED ] CatalogFunctionsTest.TablePrivileges
+[  SKIPPED ] CatalogFunctionsTest.ColumnPrivileges
+[  SKIPPED ] CatalogFunctionsTest.GetInfoTableTerm
+[  SKIPPED ] CatalogFunctionsTest.GetInfoProcedureTerm
+[  SKIPPED ] CatalogFunctionsTest.GetInfoMaxTableNameLen
+[  SKIPPED ] TypeInfoTest.ResultSetSortedByDataType
+[  SKIPPED ] TypeInfoTest.MultipleRowsForSameDataType
+[  SKIPPED ] TypeInfoTest.NumericReturnsMultipleOnFB4Plus
+[  SKIPPED ] TypeInfoTest.NonexistentTypeReturnsNoRows
+[  SKIPPED ] TypeInfoTest.GuidSearchabilityIsAllExceptLike
+[  SKIPPED ] TypeInfoTest.NoDuplicateBinaryTypesOnFB4Plus
+[  SKIPPED ] TypeInfoTest.AllTypesReturnValidData
+[  SKIPPED ] ServerVersionTest.SQLGetInfoDBMSVer
+[  SKIPPED ] ServerVersionTest.SQLGetInfoDBMSName
+[  SKIPPED ] ServerVersionTest.EngineVersionFromSQL
+[  SKIPPED ] ServerVersionTest.DBMSVerMajorMatchesEngineVersion
+[  SKIPPED ] ServerVersionTest.DBMSVerMinorMatchesEngineVersion
+[  SKIPPED ] ServerVersionTest.DBMSVerSuffixContainsDBMSName
+[  SKIPPED ] ServerVersionTest.SQLGetTypeInfoShowsAllBaseTypes
+[  SKIPPED ] ServerVersionTest.SQLGetTypeInfoShowsFB4TypesOnFB5
+[  SKIPPED ] ServerVersionTest.ScrollOptionsReported
+[  SKIPPED ] ScrollableCursorTest.FetchFirstAndLast
+[  SKIPPED ] ScrollableCursorTest.FetchPrior
+[  SKIPPED ] ScrollableCursorTest.FetchAbsolute
+[  SKIPPED ] ScrollableCursorTest.FetchRelative
+[  SKIPPED ] ScrollableCursorTest.FetchNextInScrollable
+[  SKIPPED ] ScrollableCursorTest.ForwardOnlyRejectsPrior
+[  SKIPPED ] ScrollableCursorTest.FetchBeyondEndReturnsNoData
+[  SKIPPED ] ScrollableCursorTest.FetchBeforeStartReturnsNoData
+[  SKIPPED ] ScrollableCursorTest.RewindAfterEnd
+[  SKIPPED ] WideErrorsTest.GetDiagRecW_SqlState
+[  SKIPPED ] WideErrorsTest.GetDiagRecW_Message
+[  SKIPPED ] WideErrorsTest.GetDiagRecW_SmallBuffer
+[  SKIPPED ] WideErrorsTest.ErrorW_SqlState
+[  SKIPPED ] WideExecTest.ExecDirectW_Ascii_Nts
+[  SKIPPED ] WideExecTest.ExecDirectW_Ascii_ExplicitLength
+[  SKIPPED ] WideExecTest.PrepareW_Ascii_Nts
+[  SKIPPED ] WideExecTest.ExecDirectW_Ascii_LongQuery
+[  SKIPPED ] NullHandleTests.SQLBindColNullStmt
+[  SKIPPED ] NullHandleTests.SQLCancelNullStmt
+[  SKIPPED ] NullHandleTests.SQLColAttributeNullStmt
+[  SKIPPED ] NullHandleTests.SQLDescribeColNullStmt
+[  SKIPPED ] NullHandleTests.SQLExecDirectNullStmt
+[  SKIPPED ] NullHandleTests.SQLExecuteNullStmt
+[  SKIPPED ] NullHandleTests.SQLFetchNullStmt
+[  SKIPPED ] NullHandleTests.SQLFetchScrollNullStmt
+[  SKIPPED ] NullHandleTests.SQLFreeStmtNullStmt
+[  SKIPPED ] NullHandleTests.SQLGetCursorNameNullStmt
+[  SKIPPED ] NullHandleTests.SQLGetDataNullStmt
+[  SKIPPED ] NullHandleTests.SQLGetStmtAttrNullStmt
+[  SKIPPED ] NullHandleTests.SQLGetTypeInfoNullStmt
+[  SKIPPED ] NullHandleTests.SQLMoreResultsNullStmt
+[  SKIPPED ] NullHandleTests.SQLNumResultColsNullStmt
+[  SKIPPED ] NullHandleTests.SQLPrepareNullStmt
+[  SKIPPED ] NullHandleTests.SQLRowCountNullStmt
+[  SKIPPED ] NullHandleTests.SQLSetCursorNameNullStmt
+[  SKIPPED ] NullHandleTests.SQLSetStmtAttrNullStmt
+[  SKIPPED ] NullHandleTests.SQLCloseCursorNullStmt
+[  SKIPPED ] NullHandleTests.SQLColumnsNullStmt
+[  SKIPPED ] NullHandleTests.SQLTablesNullStmt
+[  SKIPPED ] NullHandleTests.SQLPrimaryKeysNullStmt
+[  SKIPPED ] NullHandleTests.SQLForeignKeysNullStmt
+[  SKIPPED ] NullHandleTests.SQLStatisticsNullStmt
+[  SKIPPED ] NullHandleTests.SQLSpecialColumnsNullStmt
+[  SKIPPED ] NullHandleTests.SQLBindParameterNullStmt
+[  SKIPPED ] NullHandleTests.SQLNumParamsNullStmt
+[  SKIPPED ] NullHandleTests.SQLDescribeParamNullStmt
+[  SKIPPED ] NullHandleTests.SQLBulkOperationsNullStmt
+[  SKIPPED ] NullHandleTests.SQLSetPosNullStmt
+[  SKIPPED ] NullHandleTests.SQLPutDataNullStmt
+[  SKIPPED ] NullHandleTests.SQLParamDataNullStmt
+[  SKIPPED ] NullHandleTests.SQLConnectNullDbc
+[  SKIPPED ] NullHandleTests.SQLDriverConnectNullDbc
+[  SKIPPED ] NullHandleTests.SQLDisconnectNullDbc
+[  SKIPPED ] NullHandleTests.SQLGetConnectAttrNullDbc
+[  SKIPPED ] NullHandleTests.SQLSetConnectAttrNullDbc
+[  SKIPPED ] NullHandleTests.SQLGetInfoNullDbc
+[  SKIPPED ] NullHandleTests.SQLGetFunctionsNullDbc
+[  SKIPPED ] NullHandleTests.SQLNativeSqlNullDbc
+[  SKIPPED ] NullHandleTests.SQLEndTranNullDbc
+[  SKIPPED ] NullHandleTests.SQLBrowseConnectNullDbc
+[  SKIPPED ] NullHandleTests.SQLGetEnvAttrNullEnv
+[  SKIPPED ] NullHandleTests.SQLSetEnvAttrNullEnv
+[  SKIPPED ] NullHandleTests.SQLEndTranNullEnv
+[  SKIPPED ] NullHandleTests.SQLCopyDescNullSource
+[  SKIPPED ] NullHandleTests.SQLCopyDescNullTarget
+[  SKIPPED ] NullHandleTests.SQLGetDescFieldNullDesc
+[  SKIPPED ] NullHandleTests.SQLGetDescRecNullDesc
+[  SKIPPED ] NullHandleTests.SQLSetDescFieldNullDesc
+[  SKIPPED ] NullHandleTests.SQLSetDescRecNullDesc
+[  SKIPPED ] NullHandleTests.SQLFreeHandleNullEnv
+[  SKIPPED ] NullHandleTests.SQLFreeHandleNullDbc
+[  SKIPPED ] NullHandleTests.SQLFreeHandleNullStmt
+[  SKIPPED ] NullHandleTests.SQLFreeHandleNullDesc
+[  SKIPPED ] NullHandleTests.SQLFreeHandleInvalidType
+[  SKIPPED ] NullHandleTests.SQLAllocHandleDbc_NullEnv
+[  SKIPPED ] NullHandleTests.SQLAllocHandleStmt_NullDbc
+[  SKIPPED ] NullHandleTests.SQLGetDiagRecNullHandle
+[  SKIPPED ] NullHandleTests.SQLGetDiagFieldNullHandle
+[  SKIPPED ] NullHandleTests.SQLAllocConnectNullEnv
+[  SKIPPED ] NullHandleTests.SQLAllocStmtNullDbc
+[  SKIPPED ] NullHandleTests.SQLFreeConnectNullDbc
+[  SKIPPED ] NullHandleTests.SQLFreeEnvNullEnv
+[  SKIPPED ] SavepointTest.FailedStatementDoesNotCorruptTransaction
+[  SKIPPED ] SavepointTest.MultipleFailuresDoNotCorruptTransaction
+[  SKIPPED ] SavepointTest.RollbackAfterPartialSuccess
+[  SKIPPED ] SavepointTest.SuccessfulStatementNotAffectedBySavepointOverhead
+[  SKIPPED ] ConnSettingsTest.ConnSettingsExecutesSQL
+[  SKIPPED ] ConnSettingsTest.EmptyConnSettingsIsIgnored
+[  SKIPPED ] ConnSettingsTest.InvalidConnSettingsFailsConnection
+[  SKIPPED ] Odbc38EnvTest.AcceptsOdbcVersion380
+[  SKIPPED ] Odbc38EnvTest.GetOdbcVersion380
+[  SKIPPED ] Odbc38EnvTest.AcceptsOdbcVersion2
+[  SKIPPED ] Odbc38EnvTest.AcceptsOdbcVersion3
+[  SKIPPED ] Odbc38EnvTest.RejectsInvalidOdbcVersion
+[  SKIPPED ] Odbc38EnvTest.AllocConnectionAfter380
+[  SKIPPED ] Odbc38ConnectedTest.DriverOdbcVerIs380
+[  SKIPPED ] Odbc38ConnectedTest.GetDataExtensionsIncludesOutputParams
+[  SKIPPED ] Odbc38ConnectedTest.AsyncDbcFunctionsReportsNotCapable
+[  SKIPPED ] Odbc38ConnectedTest.ResetConnectionAccepted
+[  SKIPPED ] Odbc38ConnectedTest.ResetConnectionRestoresAutocommit
+[  SKIPPED ] Odbc38ConnectedTest.OdbcInterfaceConformance
+[  SKIPPED ] GuidTest.TypeInfoIncludesGuid
+[  SKIPPED ] GuidTest.InsertAndRetrieveUuidBinary
+[  SKIPPED ] GuidTest.UuidToCharReturnsValidFormat
+[  SKIPPED ] GuidTest.CharToUuidRoundtrip
+[  SKIPPED ] GuidTest.GenUuidProducesUniqueValues
+[  SKIPPED ] GuidTest.RetrieveAsSqlGuidStruct
+[  SKIPPED ] GuidTest.TypeInfoCoversAllBaseTypes
+[  SKIPPED ] Fb4PlusTest.TypeInfoIncludesInt128
+[  SKIPPED ] Fb4PlusTest.TypeInfoIncludesDecfloat
+[  SKIPPED ] Fb4PlusTest.TypeInfoIncludesTimeWithTZ
+[  SKIPPED ] Fb4PlusTest.TypeInfoIncludesTimestampWithTZ
+[  SKIPPED ] Fb4PlusTest.TypeInfoIncludesBinary
+[  SKIPPED ] Fb4PlusTest.Binary16MapsToGuid
+[  SKIPPED ] Fb4PlusTest.DecfloatInsertAndRetrieve

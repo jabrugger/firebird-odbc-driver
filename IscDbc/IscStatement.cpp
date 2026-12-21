@@ -481,7 +481,13 @@ int	IscStatement::getQueryTimeout()
 
 void IscStatement::cancel()
 {
-	NOT_YET_IMPLEMENTED;
+	// The executing thread is already using the connection status vector.
+	CheckStatusWrapper status(connection->GDS->_master->getStatus());
+	connection->databaseHandle->cancelOperation(&status, fb_cancel_raise);
+	const bool failed = (status.getState() & IStatus::STATE_ERRORS) != 0;
+	status.dispose();
+	if (failed)
+		throw SQLEXCEPTION(RUNTIME_ERROR, "Unable to cancel operation");
 }
 
 ResultList* IscStatement::search(const char * searchString)

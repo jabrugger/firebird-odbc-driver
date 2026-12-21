@@ -231,7 +231,6 @@ TEST_F(ErrorsTest, DivisionByZero) {
 class DiagRowCountTest : public OdbcConnectedTest {};
 
 TEST_F(DiagRowCountTest, RowCountAfterInsert) {
-    GTEST_SKIP() << "Requires Phase 7 (OC-2): SQL_DIAG_ROW_COUNT fix";
     TempTable table(this, "ODBC_TEST_DIAGRC",
         "ID INTEGER NOT NULL PRIMARY KEY, NAME VARCHAR(50)");
     ReallocStmt();
@@ -252,7 +251,6 @@ TEST_F(DiagRowCountTest, RowCountAfterInsert) {
 }
 
 TEST_F(DiagRowCountTest, RowCountAfterUpdate) {
-    GTEST_SKIP() << "Requires Phase 7 (OC-2): SQL_DIAG_ROW_COUNT fix";
     TempTable table(this, "ODBC_TEST_DIAGRC",
         "ID INTEGER NOT NULL PRIMARY KEY, NAME VARCHAR(50)");
     ReallocStmt();
@@ -278,7 +276,6 @@ TEST_F(DiagRowCountTest, RowCountAfterUpdate) {
 }
 
 TEST_F(DiagRowCountTest, RowCountAfterDelete) {
-    GTEST_SKIP() << "Requires Phase 7 (OC-2): SQL_DIAG_ROW_COUNT fix";
     TempTable table(this, "ODBC_TEST_DIAGRC",
         "ID INTEGER NOT NULL PRIMARY KEY");
     ReallocStmt();
@@ -306,7 +303,6 @@ TEST_F(DiagRowCountTest, RowCountAfterDelete) {
 }
 
 TEST_F(DiagRowCountTest, RowCountAfterSelectIsMinusOne) {
-    GTEST_SKIP() << "Requires Phase 7 (OC-2): SQL_DIAG_ROW_COUNT fix";
     // SELECT should set SQL_DIAG_ROW_COUNT to -1 (spec says undefined for SELECTs,
     // but -1 is the conventional value used by drivers to indicate "not applicable")
     SQLRETURN ret = SQLExecDirect(hStmt,
@@ -325,63 +321,32 @@ TEST_F(DiagRowCountTest, RowCountAfterSelectIsMinusOne) {
 
 class TruncationIndicatorTest : public OdbcConnectedTest {};
 
+// Measure W bytes explicitly. Windows DM can expose wide byte counts when
+// converting a truncated W result to ANSI. DirectDriverTest covers both exports.
 TEST_F(TruncationIndicatorTest, GetConnectAttrTruncationReportsFullLength) {
-    GTEST_SKIP() << "Requires Phase 7 (OC-5): returnStringInfo truncation fix";
-    // SQL_ATTR_CURRENT_CATALOG returns the database path, which is typically long
-    // First, get the full length
-    SQLINTEGER fullLen = 0;
-    char fullBuf[1024] = {};
-    SQLRETURN ret = SQLGetConnectAttr(hDbc, SQL_ATTR_CURRENT_CATALOG,
-        fullBuf, sizeof(fullBuf), &fullLen);
-
-    if (!SQL_SUCCEEDED(ret)) {
-        GTEST_SKIP() << "SQL_ATTR_CURRENT_CATALOG not available";
-    }
-
-    // Skip if the catalog name is too short to trigger truncation
-    if (fullLen <= 5) {
-        GTEST_SKIP() << "Catalog name too short for truncation test (len=" << fullLen << ")";
-    }
-
-    // Now try with a small buffer that will trigger truncation
-    char smallBuf[6] = {};  // Very small buffer
-    SQLINTEGER reportedLen = 0;
-    ret = SQLGetConnectAttr(hDbc, SQL_ATTR_CURRENT_CATALOG,
-        smallBuf, sizeof(smallBuf), &reportedLen);
-
-    // Should return SQL_SUCCESS_WITH_INFO (truncation)
-    EXPECT_EQ(ret, SQL_SUCCESS_WITH_INFO)
-        << "Expected SQL_SUCCESS_WITH_INFO for truncated result";
-
-    // The reported length should be the FULL string length, not the truncated length
-    EXPECT_EQ(reportedLen, fullLen)
-        << "Truncated call should report full length (" << fullLen
-        << "), not truncated length";
+    SQLWCHAR full[1024] = {};
+    SQLINTEGER length = 0, reported = 0;
+    ASSERT_EQ(SQLGetConnectAttrW(hDbc, SQL_ATTR_CURRENT_CATALOG, full, sizeof(full), &length), SQL_SUCCESS);
+    ASSERT_GT(length, (SQLINTEGER)sizeof(SQLWCHAR));
+    SQLWCHAR shortOutput[] = {'?', '?', '!'};
+    ASSERT_EQ(SQLGetConnectAttrW(hDbc, SQL_ATTR_CURRENT_CATALOG, shortOutput, 2 * sizeof(SQLWCHAR), &reported),
+              SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_DBC, hDbc), "01004");
+    EXPECT_EQ(reported, length);
+    EXPECT_EQ(shortOutput[0], full[0]);
+    EXPECT_EQ(shortOutput[1], 0);
+    EXPECT_EQ(shortOutput[2], '!');
 }
 
 TEST_F(TruncationIndicatorTest, GetInfoStringTruncationReportsFullLength) {
-    GTEST_SKIP() << "Requires Phase 7 (OC-5): returnStringInfo truncation fix";
-    // Use SQL_DBMS_NAME which is always available
-    char fullBuf[256] = {};
-    SQLSMALLINT fullLen = 0;
-    SQLRETURN ret = SQLGetInfo(hDbc, SQL_DBMS_NAME,
-        fullBuf, sizeof(fullBuf), &fullLen);
-    ASSERT_TRUE(SQL_SUCCEEDED(ret));
-    ASSERT_GT(fullLen, 0) << "DBMS name should have nonzero length";
-
-    // Now try with a buffer too small (2 bytes: 1 char + null terminator)
-    char smallBuf[2] = {};
-    SQLSMALLINT reportedLen = 0;
-    ret = SQLGetInfo(hDbc, SQL_DBMS_NAME,
-        smallBuf, sizeof(smallBuf), &reportedLen);
-
-    // Should return SQL_SUCCESS_WITH_INFO
-    EXPECT_EQ(ret, SQL_SUCCESS_WITH_INFO);
-
-    // The reported length should be the FULL string length
-    EXPECT_EQ(reportedLen, fullLen)
-        << "Truncated SQLGetInfo should report full length (" << fullLen
-        << "), not truncated length (" << reportedLen << ")";
+    SQLWCHAR shortOutput[] = {'?', '?', '!'};
+    SQLSMALLINT length = 0;
+    ASSERT_EQ(SQLGetInfoW(hDbc, SQL_DBMS_NAME, shortOutput, 2 * sizeof(SQLWCHAR), &length), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_DBC, hDbc), "01004");
+    EXPECT_EQ(length, (SQLSMALLINT)(8 * sizeof(SQLWCHAR)));
+    EXPECT_EQ(shortOutput[0], 'F');
+    EXPECT_EQ(shortOutput[1], 0);
+    EXPECT_EQ(shortOutput[2], '!');
 }
 
 TEST_F(TruncationIndicatorTest, GetInfoZeroBufferReportsFullLength) {

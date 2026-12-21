@@ -55,7 +55,7 @@ void IscCrossReferenceResultSet::getCrossReference (const char * primaryCatalog,
 													const char * foreignSchema, 
 													const char * foreignTable)
 {
-	char sql[4096] =
+	std::string sql =
 		"select cast ('' as varchar(7)) as pktable_cat,\n"	// 1
 				" cast (ptbl.rdb$owner_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as pktable_schem,\n"		// 2
 				" cast (pidx.rdb$relation_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as pktable_name,\n"	// 3
@@ -85,9 +85,8 @@ void IscCrossReferenceResultSet::getCrossReference (const char * primaryCatalog,
 		"     and fidx.rdb$relation_name = ftbl.rdb$relation_name\n"
 		"     and pidx.rdb$relation_name = ptbl.rdb$relation_name\n";
 
-	char * ptFirst = sql + strlen(sql);
 
-	addString(ptFirst, "  and fkey.rdb$index_name = fidx.rdb$index_name\n"
+	sql.append("  and fkey.rdb$index_name = fidx.rdb$index_name\n"
 		"  and fidx.rdb$foreign_key = pidx.rdb$index_name\n"
 		"  and fidx.rdb$index_name = fseg.rdb$index_name\n"
 		"  and pidx.rdb$index_name = pseg.rdb$index_name\n"
@@ -95,19 +94,19 @@ void IscCrossReferenceResultSet::getCrossReference (const char * primaryCatalog,
 		"  and refc.rdb$constraint_name = fkey.rdb$constraint_name" );
 
 	if (primarySchema && *primarySchema)
-		expandPattern (ptFirst, " and ","ptbl.rdb$owner_name", primarySchema);
+		expandPattern (sql, " and ","ptbl.rdb$owner_name", primarySchema, false);
 
 	if (primaryTable && *primaryTable)
-		expandPattern (ptFirst, " and ","pidx.rdb$relation_name", primaryTable);
+		expandPattern (sql, " and ","pidx.rdb$relation_name", primaryTable, false);
 
 	if (foreignSchema && *foreignSchema)
-		expandPattern (ptFirst, " and ","ftbl.rdb$owner_name", foreignSchema);
+		expandPattern (sql, " and ","ftbl.rdb$owner_name", foreignSchema, false);
 
 	if (foreignTable && *foreignTable)
-		expandPattern (ptFirst, " and ","fkey.rdb$relation_name", foreignTable);
+		expandPattern (sql, " and ","fkey.rdb$relation_name", foreignTable, false);
 
-	addString(ptFirst, " order by pidx.rdb$relation_name, pseg.rdb$field_position\n");
-	prepareStatement (sql);
+	sql.append(" order by pidx.rdb$relation_name, pseg.rdb$field_position\n");
+	prepareStatement (sql.c_str());
 	numberColumns = 14;
 }
 

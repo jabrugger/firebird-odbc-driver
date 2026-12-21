@@ -1,0 +1,10 @@
+
+ENGINE_VERSION                  3.0.10
+
+
+
+DATABASE_CHARSET                UTF8
+
+
+
+PAGE_SIZE                       8192

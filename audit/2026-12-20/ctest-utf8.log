@@ -1,0 +1,949 @@
+Test project C:/Proyectos/firebird-odbc-driver/build-audit
+        Start   1: DataTypeTest.SmallintRoundTrip
+  1/388 Test   #1: DataTypeTest.SmallintRoundTrip ......................................   Passed    0.10 sec
+        Start   2: DataTypeTest.IntegerRoundTrip
+  2/388 Test   #2: DataTypeTest.IntegerRoundTrip .......................................   Passed    0.09 sec
+        Start   3: DataTypeTest.BigintRoundTrip
+  3/388 Test   #3: DataTypeTest.BigintRoundTrip ........................................   Passed    0.09 sec
+        Start   4: DataTypeTest.FloatRoundTrip
+  4/388 Test   #4: DataTypeTest.FloatRoundTrip .........................................   Passed    0.09 sec
+        Start   5: DataTypeTest.DoubleRoundTrip
+  5/388 Test   #5: DataTypeTest.DoubleRoundTrip ........................................   Passed    0.09 sec
+        Start   6: DataTypeTest.NumericPrecision
+  6/388 Test   #6: DataTypeTest.NumericPrecision .......................................   Passed    0.09 sec
+        Start   7: DataTypeTest.DecimalNegative
+  7/388 Test   #7: DataTypeTest.DecimalNegative ........................................   Passed    0.09 sec
+        Start   8: DataTypeTest.NumericZero
+  8/388 Test   #8: DataTypeTest.NumericZero ............................................   Passed    0.10 sec
+        Start   9: DataTypeTest.VarcharRoundTrip
+  9/388 Test   #9: DataTypeTest.VarcharRoundTrip .......................................   Passed    0.09 sec
+        Start  10: DataTypeTest.CharPadding
+ 10/388 Test  #10: DataTypeTest.CharPadding ............................................   Passed    0.09 sec
+        Start  11: DataTypeTest.NullValue
+ 11/388 Test  #11: DataTypeTest.NullValue ..............................................   Passed    0.09 sec
+        Start  12: DataTypeTest.DateRoundTrip
+ 12/388 Test  #12: DataTypeTest.DateRoundTrip ..........................................   Passed    0.09 sec
+        Start  13: DataTypeTest.TimestampRoundTrip
+ 13/388 Test  #13: DataTypeTest.TimestampRoundTrip .....................................   Passed    0.09 sec
+        Start  14: DataTypeTest.StringToInteger
+ 14/388 Test  #14: DataTypeTest.StringToInteger ........................................   Passed    0.09 sec
+        Start  15: DataTypeTest.GetDataInteger
+ 15/388 Test  #15: DataTypeTest.GetDataInteger .........................................   Passed    0.09 sec
+        Start  16: DataTypeTest.ParameterizedInsertAndSelect
+ 16/388 Test  #16: DataTypeTest.ParameterizedInsertAndSelect ...........................   Passed    0.09 sec
+        Start  17: ResultConversionsTest.IntegerToChar
+ 17/388 Test  #17: ResultConversionsTest.IntegerToChar .................................   Passed    0.06 sec
+        Start  18: ResultConversionsTest.IntegerToSLong
+ 18/388 Test  #18: ResultConversionsTest.IntegerToSLong ................................   Passed    0.06 sec
+        Start  19: ResultConversionsTest.IntegerToDouble
+ 19/388 Test  #19: ResultConversionsTest.IntegerToDouble ...............................   Passed    0.06 sec
+        Start  20: ResultConversionsTest.IntegerToSmallint
+ 20/388 Test  #20: ResultConversionsTest.IntegerToSmallint .............................   Passed    0.07 sec
+        Start  21: ResultConversionsTest.IntegerToBigint
+ 21/388 Test  #21: ResultConversionsTest.IntegerToBigint ...............................   Passed    0.07 sec
+        Start  22: ResultConversionsTest.IntegerToFloat
+ 22/388 Test  #22: ResultConversionsTest.IntegerToFloat ................................   Passed    0.07 sec
+        Start  23: ResultConversionsTest.IntegerToBit
+ 23/388 Test  #23: ResultConversionsTest.IntegerToBit ..................................   Passed    0.07 sec
+        Start  24: ResultConversionsTest.IntegerToBinary
+ 24/388 Test  #24: ResultConversionsTest.IntegerToBinary ...............................   Passed    0.07 sec
+        Start  25: ResultConversionsTest.DoubleToChar
+ 25/388 Test  #25: ResultConversionsTest.DoubleToChar ..................................   Passed    0.07 sec
+        Start  26: ResultConversionsTest.DoubleToSLong
+ 26/388 Test  #26: ResultConversionsTest.DoubleToSLong .................................   Passed    0.07 sec
+        Start  27: ResultConversionsTest.DoubleToDouble
+ 27/388 Test  #27: ResultConversionsTest.DoubleToDouble ................................   Passed    0.07 sec
+        Start  28: ResultConversionsTest.VarcharToChar
+ 28/388 Test  #28: ResultConversionsTest.VarcharToChar .................................   Passed    0.07 sec
+        Start  29: ResultConversionsTest.VarcharNumericToSLong
+ 29/388 Test  #29: ResultConversionsTest.VarcharNumericToSLong .........................   Passed    0.07 sec
+        Start  30: ResultConversionsTest.VarcharNumericToDouble
+ 30/388 Test  #30: ResultConversionsTest.VarcharNumericToDouble ........................   Passed    0.07 sec
+        Start  31: ResultConversionsTest.CharTruncation
+ 31/388 Test  #31: ResultConversionsTest.CharTruncation ................................   Passed    0.07 sec
+        Start  32: ResultConversionsTest.DateToChar
+ 32/388 Test  #32: ResultConversionsTest.DateToChar ....................................   Passed    0.07 sec
+        Start  33: ResultConversionsTest.DateToDateStruct
+ 33/388 Test  #33: ResultConversionsTest.DateToDateStruct ..............................   Passed    0.07 sec
+        Start  34: ResultConversionsTest.TimeToChar
+ 34/388 Test  #34: ResultConversionsTest.TimeToChar ....................................   Passed    0.07 sec
+        Start  35: ResultConversionsTest.TimeToTimeStruct
+ 35/388 Test  #35: ResultConversionsTest.TimeToTimeStruct ..............................   Passed    0.07 sec
+        Start  36: ResultConversionsTest.TimestampToTimestampStruct
+ 36/388 Test  #36: ResultConversionsTest.TimestampToTimestampStruct ....................   Passed    0.07 sec
+        Start  37: ResultConversionsTest.NumericToChar
+ 37/388 Test  #37: ResultConversionsTest.NumericToChar .................................   Passed    0.07 sec
+        Start  38: ResultConversionsTest.NumericToDouble
+ 38/388 Test  #38: ResultConversionsTest.NumericToDouble ...............................   Passed    0.07 sec
+        Start  39: ResultConversionsTest.NumericToInteger
+ 39/388 Test  #39: ResultConversionsTest.NumericToInteger ..............................   Passed    0.07 sec
+        Start  40: ResultConversionsTest.NullToChar
+ 40/388 Test  #40: ResultConversionsTest.NullToChar ....................................   Passed    0.08 sec
+        Start  41: ResultConversionsTest.NullToSLong
+ 41/388 Test  #41: ResultConversionsTest.NullToSLong ...................................   Passed    0.07 sec
+        Start  42: ResultConversionsTest.NullToDouble
+ 42/388 Test  #42: ResultConversionsTest.NullToDouble ..................................   Passed    0.07 sec
+        Start  43: ResultConversionsTest.NullToDate
+ 43/388 Test  #43: ResultConversionsTest.NullToDate ....................................   Passed    0.07 sec
+        Start  44: ResultConversionsTest.BooleanToChar
+ 44/388 Test  #44: ResultConversionsTest.BooleanToChar .................................   Passed    0.07 sec
+        Start  45: ResultConversionsTest.BooleanToBit
+ 45/388 Test  #45: ResultConversionsTest.BooleanToBit ..................................   Passed    0.07 sec
+        Start  46: ResultConversionsTest.NegativeIntegerToChar
+ 46/388 Test  #46: ResultConversionsTest.NegativeIntegerToChar .........................   Passed    0.07 sec
+        Start  47: ResultConversionsTest.NegativeDoubleToSLong
+ 47/388 Test  #47: ResultConversionsTest.NegativeDoubleToSLong .........................   Passed    0.06 sec
+        Start  48: ResultConversionsTest.BigintToChar
+ 48/388 Test  #48: ResultConversionsTest.BigintToChar ..................................   Passed    0.07 sec
+        Start  49: ResultConversionsTest.BigintToBigint
+ 49/388 Test  #49: ResultConversionsTest.BigintToBigint ................................   Passed    0.07 sec
+        Start  50: ResultConversionsTest.SmallintToChar
+ 50/388 Test  #50: ResultConversionsTest.SmallintToChar ................................   Passed    0.07 sec
+        Start  51: ResultConversionsTest.SmallintToSShort
+ 51/388 Test  #51: ResultConversionsTest.SmallintToSShort ..............................   Passed    0.07 sec
+        Start  52: ParamConversionsTest.CharToInteger
+ 52/388 Test  #52: ParamConversionsTest.CharToInteger ..................................   Passed    0.08 sec
+        Start  53: ParamConversionsTest.CharToSmallint
+ 53/388 Test  #53: ParamConversionsTest.CharToSmallint .................................   Passed    0.09 sec
+        Start  54: ParamConversionsTest.CharToFloat
+ 54/388 Test  #54: ParamConversionsTest.CharToFloat ....................................   Passed    0.09 sec
+        Start  55: ParamConversionsTest.CharToDouble
+ 55/388 Test  #55: ParamConversionsTest.CharToDouble ...................................   Passed    0.10 sec
+        Start  56: ParamConversionsTest.CharToChar
+ 56/388 Test  #56: ParamConversionsTest.CharToChar .....................................   Passed    0.10 sec
+        Start  57: ParamConversionsTest.SLongToInteger
+ 57/388 Test  #57: ParamConversionsTest.SLongToInteger .................................   Passed    0.09 sec
+        Start  58: ParamConversionsTest.SLongNegativeToInteger
+ 58/388 Test  #58: ParamConversionsTest.SLongNegativeToInteger .........................   Passed    0.09 sec
+        Start  59: ParamConversionsTest.SLongToSmallint
+ 59/388 Test  #59: ParamConversionsTest.SLongToSmallint ................................   Passed    0.09 sec
+        Start  60: ParamConversionsTest.SmallintMaxValue
+ 60/388 Test  #60: ParamConversionsTest.SmallintMaxValue ...............................   Passed    0.10 sec
+        Start  61: ParamConversionsTest.SmallintMinValue
+ 61/388 Test  #61: ParamConversionsTest.SmallintMinValue ...............................   Passed    0.09 sec
+        Start  62: ParamConversionsTest.CharWithQuotes
+ 62/388 Test  #62: ParamConversionsTest.CharWithQuotes .................................   Passed    0.09 sec
+        Start  63: ParamConversionsTest.NullParameter
+ 63/388 Test  #63: ParamConversionsTest.NullParameter ..................................   Passed    0.09 sec
+        Start  64: ParamConversionsTest.DoubleToDouble
+ 64/388 Test  #64: ParamConversionsTest.DoubleToDouble .................................   Passed    0.09 sec
+        Start  65: ParamConversionsTest.FloatToFloat
+ 65/388 Test  #65: ParamConversionsTest.FloatToFloat ...................................   Passed    0.09 sec
+        Start  66: ParamConversionsTest.BigintParam
+ 66/388 Test  #66: ParamConversionsTest.BigintParam ....................................   Passed    0.09 sec
+        Start  67: ParamConversionsTest.DateParam
+ 67/388 Test  #67: ParamConversionsTest.DateParam ......................................   Passed    0.09 sec
+        Start  68: ParamConversionsTest.TimestampParam
+ 68/388 Test  #68: ParamConversionsTest.TimestampParam .................................   Passed    0.10 sec
+        Start  69: ParamConversionsTest.NumericAsCharParam
+ 69/388 Test  #69: ParamConversionsTest.NumericAsCharParam .............................   Passed    0.10 sec
+        Start  70: PrepareTest.PrepareWithTextParam
+ 70/388 Test  #70: PrepareTest.PrepareWithTextParam ....................................   Passed    0.09 sec
+        Start  71: PrepareTest.NumResultColsBeforeExecute
+ 71/388 Test  #71: PrepareTest.NumResultColsBeforeExecute ..............................   Passed    0.08 sec
+        Start  72: PrepareTest.PrepareWithIntegerParam
+ 72/388 Test  #72: PrepareTest.PrepareWithIntegerParam .................................   Passed    0.09 sec
+        Start  73: PrepareTest.ReExecuteWithDifferentParam
+ 73/388 Test  #73: PrepareTest.ReExecuteWithDifferentParam .............................   Passed    0.09 sec
+        Start  74: PrepareTest.PrepareInsert
+ 74/388 Test  #74: PrepareTest.PrepareInsert ...........................................   Passed    0.09 sec
+        Start  75: PrepareTest.DescribeColAfterPrepare
+ 75/388 Test  #75: PrepareTest.DescribeColAfterPrepare .................................   Passed    0.08 sec
+        Start  76: PrepareTest.PrepareWithBlobParam
+ 76/388 Test  #76: PrepareTest.PrepareWithBlobParam ....................................   Passed    0.10 sec
+        Start  77: PrepareTest.MultipleParamsInWhere
+ 77/388 Test  #77: PrepareTest.MultipleParamsInWhere ...................................   Passed    0.08 sec
+        Start  78: PrepareTest.PrepareWithoutParams
+ 78/388 Test  #78: PrepareTest.PrepareWithoutParams ....................................   Passed    0.09 sec
+        Start  79: PrepareTest.VarcharParamColumnSize5
+ 79/388 Test  #79: PrepareTest.VarcharParamColumnSize5 .................................   Passed    0.09 sec
+        Start  80: CursorsTest.QueryCursorCommitBehavior
+ 80/388 Test  #80: CursorsTest.QueryCursorCommitBehavior ...............................   Passed    0.12 sec
+        Start  81: CursorsTest.QueryCursorRollbackBehavior
+ 81/388 Test  #81: CursorsTest.QueryCursorRollbackBehavior .............................   Passed    0.12 sec
+        Start  82: CursorsTest.FetchAllWithoutInterruption
+ 82/388 Test  #82: CursorsTest.FetchAllWithoutInterruption .............................   Passed    0.12 sec
+        Start  83: CursorsTest.FetchWithCommitMidStream
+ 83/388 Test  #83: CursorsTest.FetchWithCommitMidStream ................................   Passed    0.13 sec
+        Start  84: CursorsTest.FetchWithRollbackMidStream
+ 84/388 Test  #84: CursorsTest.FetchWithRollbackMidStream ..............................   Passed    0.12 sec
+        Start  85: CursorsTest.MultipleCursorsOnSameConnection
+ 85/388 Test  #85: CursorsTest.MultipleCursorsOnSameConnection .........................   Passed    0.12 sec
+        Start  86: CursorsTest.CloseAndReExecute
+ 86/388 Test  #86: CursorsTest.CloseAndReExecute .......................................   Passed    0.12 sec
+        Start  87: CursorsTest.FetchPastEndReturnsNoData
+ 87/388 Test  #87: CursorsTest.FetchPastEndReturnsNoData ...............................   Passed    0.12 sec
+        Start  88: CursorCommitTest.BasicForwardOnlyCursor
+ 88/388 Test  #88: CursorCommitTest.BasicForwardOnlyCursor .............................   Passed    0.08 sec
+        Start  89: CursorCommitTest.CommitClosesForwardOnlyCursor
+ 89/388 Test  #89: CursorCommitTest.CommitClosesForwardOnlyCursor ......................   Passed    0.09 sec
+        Start  90: CursorCommitTest.StaticCursorSurvivesCommit
+ 90/388 Test  #90: CursorCommitTest.StaticCursorSurvivesCommit .........................   Passed    0.09 sec
+        Start  91: CursorCommitTest.RollbackClosesForwardOnlyCursor
+ 91/388 Test  #91: CursorCommitTest.RollbackClosesForwardOnlyCursor ....................   Passed    0.09 sec
+        Start  92: CursorCommitTest.MultipleCursorsAndCommit
+ 92/388 Test  #92: CursorCommitTest.MultipleCursorsAndCommit ...........................   Passed    0.09 sec
+        Start  93: CursorCommitTest.ReOpenCursorAfterCommit
+ 93/388 Test  #93: CursorCommitTest.ReOpenCursorAfterCommit ............................   Passed    0.09 sec
+        Start  94: CursorNameTest.DefaultCursorNamePrefix
+ 94/388 Test  #94: CursorNameTest.DefaultCursorNamePrefix ..............................   Passed    0.09 sec
+        Start  95: CursorNameTest.SetAndGetCursorName
+ 95/388 Test  #95: CursorNameTest.SetAndGetCursorName ..................................   Passed    0.08 sec
+        Start  96: CursorNameTest.CursorNamePersistsAfterExec
+ 96/388 Test  #96: CursorNameTest.CursorNamePersistsAfterExec ..........................   Passed    0.09 sec
+        Start  97: CursorNameTest.TwoStatementsHaveDifferentNames
+ 97/388 Test  #97: CursorNameTest.TwoStatementsHaveDifferentNames ......................   Passed    0.09 sec
+        Start  98: CursorNameTest.CursorNameBufferTooSmall
+ 98/388 Test  #98: CursorNameTest.CursorNameBufferTooSmall .............................***Skipped   0.08 sec
+        Start  99: CursorNameTest.SetEmptyCursorName
+ 99/388 Test  #99: CursorNameTest.SetEmptyCursorName ...................................   Passed    0.08 sec
+        Start 100: CursorNameTest.CursorNameDuringFetch
+100/388 Test #100: CursorNameTest.CursorNameDuringFetch ................................   Passed    0.09 sec
+        Start 101: CursorNameTest.CursorNameAfterClose
+101/388 Test #101: CursorNameTest.CursorNameAfterClose .................................   Passed    0.09 sec
+        Start 102: CursorNameTest.DuplicateCursorNameBehavior
+102/388 Test #102: CursorNameTest.DuplicateCursorNameBehavior ..........................   Passed    0.08 sec
+        Start 103: DataAtExecutionTest.SingleVarcharParam
+103/388 Test #103: DataAtExecutionTest.SingleVarcharParam ..............................   Passed    0.08 sec
+        Start 104: DataAtExecutionTest.TwoVarcharParams
+104/388 Test #104: DataAtExecutionTest.TwoVarcharParams ................................   Passed    0.09 sec
+        Start 105: DataAtExecutionTest.InsertWithDAE
+105/388 Test #105: DataAtExecutionTest.InsertWithDAE ...................................   Passed    0.09 sec
+        Start 106: DataAtExecutionTest.PutDataMultipleChunks
+106/388 Test #106: DataAtExecutionTest.PutDataMultipleChunks ...........................   Passed    0.09 sec
+        Start 107: DataAtExecutionTest.CancelDuringDAE
+107/388 Test #107: DataAtExecutionTest.CancelDuringDAE .................................   Passed    0.09 sec
+        Start 108: DataAtExecutionTest.BlobDAE
+108/388 Test #108: DataAtExecutionTest.BlobDAE .........................................   Passed    0.09 sec
+        Start 109: ArrayBindingTest.ColumnWiseInsert
+109/388 Test #109: ArrayBindingTest.ColumnWiseInsert ...................................***Skipped   0.08 sec
+        Start 110: ArrayBindingTest.ColumnWisePrepareExecute
+110/388 Test #110: ArrayBindingTest.ColumnWisePrepareExecute ...........................***Skipped   0.08 sec
+        Start 111: ArrayBindingTest.RowWiseInsert
+111/388 Test #111: ArrayBindingTest.RowWiseInsert ......................................   Passed    0.08 sec
+        Start 112: ArrayBindingTest.ColumnWiseWithNulls
+112/388 Test #112: ArrayBindingTest.ColumnWiseWithNulls ................................***Skipped   0.08 sec
+        Start 113: ArrayBindingTest.ParamOperationPtrSkipRows
+113/388 Test #113: ArrayBindingTest.ParamOperationPtrSkipRows ..........................***Skipped   0.08 sec
+        Start 114: ArrayBindingTest.LargeColumnWiseArray
+114/388 Test #114: ArrayBindingTest.LargeColumnWiseArray ...............................***Skipped   0.08 sec
+        Start 115: ArrayBindingTest.ReExecuteWithDifferentData
+115/388 Test #115: ArrayBindingTest.ReExecuteWithDifferentData .........................***Skipped   0.08 sec
+        Start 116: ArrayBindingTest.NewHandleAfterArrayExec
+116/388 Test #116: ArrayBindingTest.NewHandleAfterArrayExec ............................***Skipped   0.08 sec
+        Start 117: ArrayBindingTest.RowWiseMultipleTypes
+117/388 Test #117: ArrayBindingTest.RowWiseMultipleTypes ...............................   Passed    0.09 sec
+        Start 118: ArrayBindingTest.ColumnWiseUpdate
+118/388 Test #118: ArrayBindingTest.ColumnWiseUpdate ...................................***Skipped   0.09 sec
+        Start 119: ArrayBindingTest.ColumnWiseDelete
+119/388 Test #119: ArrayBindingTest.ColumnWiseDelete ...................................***Skipped   0.08 sec
+        Start 120: ArrayBindingTest.ParamsetSizeOneIsNormal
+120/388 Test #120: ArrayBindingTest.ParamsetSizeOneIsNormal ............................   Passed    0.09 sec
+        Start 121: ArrayBindingTest.GetInfoParamArrayRowCounts
+121/388 Test #121: ArrayBindingTest.GetInfoParamArrayRowCounts .........................   Passed    0.09 sec
+        Start 122: ArrayBindingTest.GetInfoParamArraySelects
+122/388 Test #122: ArrayBindingTest.GetInfoParamArraySelects ...........................   Passed    0.08 sec
+        Start 123: ArrayBindingTest.ColumnWiseIntegerOnly
+123/388 Test #123: ArrayBindingTest.ColumnWiseIntegerOnly ..............................***Skipped   0.08 sec
+        Start 124: ArrayBindingTest.RowWiseWithOperationPtr
+124/388 Test #124: ArrayBindingTest.RowWiseWithOperationPtr ............................***Skipped   5.08 sec
+        Start 125: ArrayBindingTest.WithoutStatusPointers
+125/388 Test #125: ArrayBindingTest.WithoutStatusPointers ..............................***Skipped   0.08 sec
+        Start 126: BindColTest.BasicBindAndFetch
+126/388 Test #126: BindColTest.BasicBindAndFetch .......................................   Passed    0.09 sec
+        Start 127: BindColTest.UnbindAndRebindMidFetch
+127/388 Test #127: BindColTest.UnbindAndRebindMidFetch .................................   Passed    0.09 sec
+        Start 128: BindColTest.UnbindAllThenGetData
+128/388 Test #128: BindColTest.UnbindAllThenGetData ....................................   Passed    0.09 sec
+        Start 129: BindColTest.RebindToDifferentType
+129/388 Test #129: BindColTest.RebindToDifferentType ...................................   Passed    0.09 sec
+        Start 130: BindColTest.BindBeyondResultSetWidth
+130/388 Test #130: BindColTest.BindBeyondResultSetWidth ................................   Passed    0.09 sec
+        Start 131: DescRecTest.GetDescRecForAllColumnTypes
+131/388 Test #131: DescRecTest.GetDescRecForAllColumnTypes .............................   Passed    0.08 sec
+        Start 132: DescRecTest.VerifyIntegerColumn
+132/388 Test #132: DescRecTest.VerifyIntegerColumn .....................................   Passed    0.09 sec
+        Start 133: DescRecTest.VerifyVarcharColumn
+133/388 Test #133: DescRecTest.VerifyVarcharColumn .....................................   Passed    0.09 sec
+        Start 134: DescRecTest.VerifyNumericColumn
+134/388 Test #134: DescRecTest.VerifyNumericColumn .....................................   Passed    0.09 sec
+        Start 135: DescRecTest.VerifyBigintColumn
+135/388 Test #135: DescRecTest.VerifyBigintColumn ......................................   Passed    0.09 sec
+        Start 136: DescRecTest.VerifyDateTimeColumns
+136/388 Test #136: DescRecTest.VerifyDateTimeColumns ...................................   Passed    0.08 sec
+        Start 137: DescRecTest.VerifyCharColumn
+137/388 Test #137: DescRecTest.VerifyCharColumn ........................................   Passed    0.09 sec
+        Start 138: DescRecTest.VerifyFloatColumns
+138/388 Test #138: DescRecTest.VerifyFloatColumns ......................................   Passed    0.09 sec
+        Start 139: DescRecTest.GetDescRecWithPrepareOnly
+139/388 Test #139: DescRecTest.GetDescRecWithPrepareOnly ...............................   Passed    0.08 sec
+        Start 140: DescRecTest.GetDescRecInvalidRecordNumber
+140/388 Test #140: DescRecTest.GetDescRecInvalidRecordNumber ...........................   Passed    0.09 sec
+        Start 141: BlobTest.SmallTextBlob
+141/388 Test #141: BlobTest.SmallTextBlob ..............................................   Passed    0.09 sec
+        Start 142: BlobTest.LargeTextBlob
+142/388 Test #142: BlobTest.LargeTextBlob ..............................................   Passed    0.09 sec
+        Start 143: BlobTest.NullBlob
+143/388 Test #143: BlobTest.NullBlob ...................................................   Passed    0.09 sec
+        Start 144: MultiStatementTest.TwoStatementsOnSameConnection
+144/388 Test #144: MultiStatementTest.TwoStatementsOnSameConnection ....................   Passed    0.08 sec
+        Start 145: MultiStatementTest.ManySimultaneousHandles
+145/388 Test #145: MultiStatementTest.ManySimultaneousHandles ..........................   Passed    0.09 sec
+        Start 146: MultiStatementTest.PrepareAndExecOnDifferentStatements
+146/388 Test #146: MultiStatementTest.PrepareAndExecOnDifferentStatements ..............   Passed    0.08 sec
+        Start 147: MultiStatementTest.FreeOneHandleWhileOthersActive
+147/388 Test #147: MultiStatementTest.FreeOneHandleWhileOthersActive ...................   Passed    0.08 sec
+        Start 148: StmtHandlesTest.AllocateAndExecuteMany
+148/388 Test #148: StmtHandlesTest.AllocateAndExecuteMany ..............................   Passed    0.07 sec
+        Start 149: StmtHandlesTest.InterleavedPrepareExecute
+149/388 Test #149: StmtHandlesTest.InterleavedPrepareExecute ...........................   Passed    0.06 sec
+        Start 150: StmtHandlesTest.AllocFreeReallocPattern
+150/388 Test #150: StmtHandlesTest.AllocFreeReallocPattern .............................   Passed    0.07 sec
+        Start 151: StmtHandlesTest.ReuseAfterClose
+151/388 Test #151: StmtHandlesTest.ReuseAfterClose .....................................   Passed    0.06 sec
+        Start 152: WCharTest.FetchAsciiAsWChar
+152/388 Test #152: WCharTest.FetchAsciiAsWChar .........................................   Passed    0.08 sec
+        Start 153: WCharTest.BindColAsWChar
+153/388 Test #153: WCharTest.BindColAsWChar ............................................   Passed    0.08 sec
+        Start 154: WCharTest.BindParameterAsWChar
+154/388 Test #154: WCharTest.BindParameterAsWChar ......................................***Skipped   0.10 sec
+        Start 155: WCharTest.ReadSameColumnAsCharAndWChar
+155/388 Test #155: WCharTest.ReadSameColumnAsCharAndWChar ..............................   Passed    0.09 sec
+        Start 156: WCharTest.WCharTruncationIndicator
+156/388 Test #156: WCharTest.WCharTruncationIndicator ..................................   Passed    0.09 sec
+        Start 157: WCharTest.DescribeColReportsType
+157/388 Test #157: WCharTest.DescribeColReportsType ....................................   Passed    0.09 sec
+        Start 158: WCharTest.EmptyStringWChar
+158/388 Test #158: WCharTest.EmptyStringWChar ..........................................   Passed    0.09 sec
+        Start 159: WCharTest.NullValueWChar
+159/388 Test #159: WCharTest.NullValueWChar ............................................   Passed    0.09 sec
+        Start 160: EscapeSequenceTest.SQLNativeSqlPassesThroughUnchanged
+160/388 Test #160: EscapeSequenceTest.SQLNativeSqlPassesThroughUnchanged ...............***Skipped   0.07 sec
+        Start 161: EscapeSequenceTest.SQLNativeSqlPlainSqlUnchanged
+161/388 Test #161: EscapeSequenceTest.SQLNativeSqlPlainSqlUnchanged ....................   Passed    0.07 sec
+        Start 162: EscapeSequenceTest.NativeUpperFunction
+162/388 Test #162: EscapeSequenceTest.NativeUpperFunction ..............................   Passed    0.07 sec
+        Start 163: EscapeSequenceTest.NativeLowerFunction
+163/388 Test #163: EscapeSequenceTest.NativeLowerFunction ..............................   Passed    0.07 sec
+        Start 164: EscapeSequenceTest.NativeConcatOperator
+164/388 Test #164: EscapeSequenceTest.NativeConcatOperator .............................   Passed    0.08 sec
+        Start 165: EscapeSequenceTest.NativeDateLiteral
+165/388 Test #165: EscapeSequenceTest.NativeDateLiteral ................................   Passed    0.10 sec
+        Start 166: EscapeSequenceTest.NativeTimestampLiteral
+166/388 Test #166: EscapeSequenceTest.NativeTimestampLiteral ...........................   Passed    0.07 sec
+        Start 167: EscapeSequenceTest.NativeOuterJoin
+167/388 Test #167: EscapeSequenceTest.NativeOuterJoin ..................................   Passed    0.09 sec
+        Start 168: EscapeSequenceTest.GetInfoNoNumericFunctions
+168/388 Test #168: EscapeSequenceTest.GetInfoNoNumericFunctions ........................***Skipped   0.06 sec
+        Start 169: EscapeSequenceTest.GetInfoNoStringFunctions
+169/388 Test #169: EscapeSequenceTest.GetInfoNoStringFunctions .........................***Skipped   0.08 sec
+        Start 170: EscapeSequenceTest.GetInfoNoTimedateFunctions
+170/388 Test #170: EscapeSequenceTest.GetInfoNoTimedateFunctions .......................***Skipped   0.07 sec
+        Start 171: EscapeSequenceTest.GetInfoNoSystemFunctions
+171/388 Test #171: EscapeSequenceTest.GetInfoNoSystemFunctions .........................***Skipped   0.08 sec
+        Start 172: EscapeSequenceTest.GetInfoConvertFunctionsCastOnly
+172/388 Test #172: EscapeSequenceTest.GetInfoConvertFunctionsCastOnly ..................***Skipped   0.08 sec
+        Start 173: DescriptorTest.GetIRDAfterPrepare
+173/388 Test #173: DescriptorTest.GetIRDAfterPrepare ...................................   Passed    0.07 sec
+        Start 174: DescriptorTest.GetDescFieldCount
+174/388 Test #174: DescriptorTest.GetDescFieldCount ....................................   Passed    0.07 sec
+        Start 175: DescriptorTest.SetARDFieldAndBindCol
+175/388 Test #175: DescriptorTest.SetARDFieldAndBindCol ................................   Passed    0.07 sec
+        Start 176: DescriptorTest.CopyDescARDToExplicit
+176/388 Test #176: DescriptorTest.CopyDescARDToExplicit ................................***Skipped   0.06 sec
+        Start 177: DescriptorTest.ExplicitDescriptorAsARD
+177/388 Test #177: DescriptorTest.ExplicitDescriptorAsARD ..............................   Passed    0.06 sec
+        Start 178: DescriptorTest.IPDAfterBindParameter
+178/388 Test #178: DescriptorTest.IPDAfterBindParameter ................................   Passed    0.07 sec
+        Start 179: CopyDescCrashTest.CopyEmptyARDDoesNotCrash
+179/388 Test #179: CopyDescCrashTest.CopyEmptyARDDoesNotCrash ..........................***Skipped   0.07 sec
+        Start 180: CopyDescCrashTest.CopyEmptyToExplicitDescriptor
+180/388 Test #180: CopyDescCrashTest.CopyEmptyToExplicitDescriptor .....................***Skipped   0.07 sec
+        Start 181: CopyDescCrashTest.CopyPopulatedThenEmpty
+181/388 Test #181: CopyDescCrashTest.CopyPopulatedThenEmpty ............................***Skipped   0.07 sec
+        Start 182: CopyDescCrashTest.SetDescCountAllocatesRecords
+182/388 Test #182: CopyDescCrashTest.SetDescCountAllocatesRecords ......................***Skipped   0.07 sec
+        Start 183: CopyDescCrashTest.SetDescCountThenCopyDesc
+183/388 Test #183: CopyDescCrashTest.SetDescCountThenCopyDesc ..........................***Skipped   0.08 sec
+        Start 184: CopyDescCrashTest.SetDescCountReduceFreesRecords
+184/388 Test #184: CopyDescCrashTest.SetDescCountReduceFreesRecords ....................***Skipped   0.07 sec
+        Start 185: CopyDescCrashTest.SetDescCountToZeroUnbindsAll
+185/388 Test #185: CopyDescCrashTest.SetDescCountToZeroUnbindsAll ......................***Skipped   0.07 sec
+        Start 186: ConnectOptionsTest.BasicDriverConnect
+186/388 Test #186: ConnectOptionsTest.BasicDriverConnect ...............................   Passed    0.08 sec
+        Start 187: ConnectOptionsTest.AutocommitPersistsAcrossConnect
+187/388 Test #187: ConnectOptionsTest.AutocommitPersistsAcrossConnect ..................   Passed    0.08 sec
+        Start 188: ConnectOptionsTest.RollbackUndoesInsert
+188/388 Test #188: ConnectOptionsTest.RollbackUndoesInsert .............................   Passed    0.10 sec
+        Start 189: ConnectOptionsTest.AutocommitOnCommitsEveryStatement
+189/388 Test #189: ConnectOptionsTest.AutocommitOnCommitsEveryStatement ................   Passed    0.09 sec
+        Start 190: ConnectOptionsTest.ToggleAutocommit
+190/388 Test #190: ConnectOptionsTest.ToggleAutocommit .................................   Passed    0.07 sec
+        Start 191: ConnectOptionsTest.ConnectionTimeoutAttribute
+191/388 Test #191: ConnectOptionsTest.ConnectionTimeoutAttribute .......................***Skipped   0.02 sec
+        Start 192: ConnectOptionsTest.AccessModeAttribute
+192/388 Test #192: ConnectOptionsTest.AccessModeAttribute ..............................   Passed    0.07 sec
+        Start 193: ConnectOptionsTest.BadPasswordReturnsValidDiagRec
+193/388 Test #193: ConnectOptionsTest.BadPasswordReturnsValidDiagRec ...................***Skipped   0.09 sec
+        Start 194: ConnectOptionsTest.NonexistentDatabaseReturnsValidDiagRec
+194/388 Test #194: ConnectOptionsTest.NonexistentDatabaseReturnsValidDiagRec ...........   Passed    0.06 sec
+        Start 195: ConnectionTimeoutTest.SetAndGetConnectionTimeout
+195/388 Test #195: ConnectionTimeoutTest.SetAndGetConnectionTimeout ....................***Skipped   0.02 sec
+        Start 196: ConnectionTimeoutTest.LoginTimeoutGetterWorks
+196/388 Test #196: ConnectionTimeoutTest.LoginTimeoutGetterWorks .......................***Skipped   0.02 sec
+        Start 197: ConnectionTimeoutTest.ConnectionTimeoutDefaultIsZero
+197/388 Test #197: ConnectionTimeoutTest.ConnectionTimeoutDefaultIsZero ................***Skipped   0.02 sec
+        Start 198: AsyncEnableTest.ConnectionLevelRejectsAsyncOn
+198/388 Test #198: AsyncEnableTest.ConnectionLevelRejectsAsyncOn .......................***Skipped   0.07 sec
+        Start 199: AsyncEnableTest.ConnectionLevelAcceptsAsyncOff
+199/388 Test #199: AsyncEnableTest.ConnectionLevelAcceptsAsyncOff ......................***Skipped   0.06 sec
+        Start 200: AsyncEnableTest.ConnectionLevelGetReturnsOff
+200/388 Test #200: AsyncEnableTest.ConnectionLevelGetReturnsOff ........................***Skipped   0.07 sec
+        Start 201: AsyncEnableTest.StatementLevelRejectsAsyncOn
+201/388 Test #201: AsyncEnableTest.StatementLevelRejectsAsyncOn ........................***Skipped   0.06 sec
+        Start 202: AsyncEnableTest.StatementLevelGetReturnsOff
+202/388 Test #202: AsyncEnableTest.StatementLevelGetReturnsOff .........................***Skipped   0.06 sec
+        Start 203: AsyncModeTest.ReportsAsyncModeNone
+203/388 Test #203: AsyncModeTest.ReportsAsyncModeNone ..................................***Skipped   0.07 sec
+        Start 204: QueryTimeoutTest.DefaultTimeoutIsZero
+204/388 Test #204: QueryTimeoutTest.DefaultTimeoutIsZero ...............................***Skipped   0.07 sec
+        Start 205: QueryTimeoutTest.SetAndGetTimeout
+205/388 Test #205: QueryTimeoutTest.SetAndGetTimeout ...................................***Skipped   0.07 sec
+        Start 206: QueryTimeoutTest.SetTimeoutToZero
+206/388 Test #206: QueryTimeoutTest.SetTimeoutToZero ...................................***Skipped   0.07 sec
+        Start 207: QueryTimeoutTest.CancelWhenIdleSucceeds
+207/388 Test #207: QueryTimeoutTest.CancelWhenIdleSucceeds .............................***Skipped   0.07 sec
+        Start 208: QueryTimeoutTest.CancelFromAnotherThread
+208/388 Test #208: QueryTimeoutTest.CancelFromAnotherThread ............................***Skipped   0.07 sec
+        Start 209: QueryTimeoutTest.TimerFiresOnLongQuery
+209/388 Test #209: QueryTimeoutTest.TimerFiresOnLongQuery ..............................***Skipped   0.07 sec
+        Start 210: QueryTimeoutTest.ZeroTimeoutDoesNotCancel
+210/388 Test #210: QueryTimeoutTest.ZeroTimeoutDoesNotCancel ...........................***Skipped   0.07 sec
+        Start 211: ConnectionResetTest.ResetRestoresAutocommit
+211/388 Test #211: ConnectionResetTest.ResetRestoresAutocommit .........................***Skipped   0.07 sec
+        Start 212: ConnectionResetTest.ResetRestoresTransactionIsolation
+212/388 Test #212: ConnectionResetTest.ResetRestoresTransactionIsolation ...............***Skipped   0.08 sec
+        Start 213: ConnectionResetTest.ResetRollsBackPendingTransaction
+213/388 Test #213: ConnectionResetTest.ResetRollsBackPendingTransaction ................***Skipped   0.07 sec
+        Start 214: ConnectionResetTest.ConnectionReusableAfterReset
+214/388 Test #214: ConnectionResetTest.ConnectionReusableAfterReset ....................***Skipped   0.07 sec
+        Start 215: ConnectionResetTest.ResetClosesOpenCursors
+215/388 Test #215: ConnectionResetTest.ResetClosesOpenCursors ..........................***Skipped   0.07 sec
+        Start 216: ConnectionResetTest.ResetResetsQueryTimeout
+216/388 Test #216: ConnectionResetTest.ResetResetsQueryTimeout .........................***Skipped   0.07 sec
+        Start 217: ErrorsTest.SimpleParseError
+217/388 Test #217: ErrorsTest.SimpleParseError .........................................   Passed    0.07 sec
+        Start 218: ErrorsTest.RecoverAfterParseError
+218/388 Test #218: ErrorsTest.RecoverAfterParseError ...................................   Passed    0.07 sec
+        Start 219: ErrorsTest.ParseErrorWithBoundParam
+219/388 Test #219: ErrorsTest.ParseErrorWithBoundParam .................................   Passed    0.07 sec
+        Start 220: ErrorsTest.RecoverAfterParamError
+220/388 Test #220: ErrorsTest.RecoverAfterParamError ...................................   Passed    0.07 sec
+        Start 221: ErrorsTest.PrepareErrorWithBoundParam
+221/388 Test #221: ErrorsTest.PrepareErrorWithBoundParam ...............................   Passed    0.08 sec
+        Start 222: ErrorsTest.TableNotFound
+222/388 Test #222: ErrorsTest.TableNotFound ............................................   Passed    0.07 sec
+        Start 223: ErrorsTest.UniqueConstraintViolation
+223/388 Test #223: ErrorsTest.UniqueConstraintViolation ................................   Passed    0.09 sec
+        Start 224: ErrorsTest.MultipleSequentialErrors
+224/388 Test #224: ErrorsTest.MultipleSequentialErrors .................................   Passed    0.08 sec
+        Start 225: ErrorsTest.ErrorMessageContainsMeaningfulText
+225/388 Test #225: ErrorsTest.ErrorMessageContainsMeaningfulText .......................   Passed    0.07 sec
+        Start 226: ErrorsTest.NotNullConstraintViolation
+226/388 Test #226: ErrorsTest.NotNullConstraintViolation ...............................   Passed    0.08 sec
+        Start 227: ErrorsTest.DivisionByZero
+227/388 Test #227: ErrorsTest.DivisionByZero ...........................................   Passed    0.06 sec
+        Start 228: DiagRowCountTest.RowCountAfterInsert
+228/388 Test #228: DiagRowCountTest.RowCountAfterInsert ................................***Skipped   0.07 sec
+        Start 229: DiagRowCountTest.RowCountAfterUpdate
+229/388 Test #229: DiagRowCountTest.RowCountAfterUpdate ................................***Skipped   0.07 sec
+        Start 230: DiagRowCountTest.RowCountAfterDelete
+230/388 Test #230: DiagRowCountTest.RowCountAfterDelete ................................***Skipped   0.07 sec
+        Start 231: DiagRowCountTest.RowCountAfterSelectIsMinusOne
+231/388 Test #231: DiagRowCountTest.RowCountAfterSelectIsMinusOne ......................***Skipped   0.06 sec
+        Start 232: TruncationIndicatorTest.GetConnectAttrTruncationReportsFullLength
+232/388 Test #232: TruncationIndicatorTest.GetConnectAttrTruncationReportsFullLength ...***Skipped   0.07 sec
+        Start 233: TruncationIndicatorTest.GetInfoStringTruncationReportsFullLength
+233/388 Test #233: TruncationIndicatorTest.GetInfoStringTruncationReportsFullLength ....***Skipped   0.07 sec
+        Start 234: TruncationIndicatorTest.GetInfoZeroBufferReportsFullLength
+234/388 Test #234: TruncationIndicatorTest.GetInfoZeroBufferReportsFullLength ..........***Skipped   0.07 sec
+        Start 235: CatalogFunctionsTest.GetTypeInfoAllTypes
+235/388 Test #235: CatalogFunctionsTest.GetTypeInfoAllTypes ............................   Passed    0.11 sec
+        Start 236: CatalogFunctionsTest.GetTypeInfoVarchar
+236/388 Test #236: CatalogFunctionsTest.GetTypeInfoVarchar .............................   Passed    0.11 sec
+        Start 237: CatalogFunctionsTest.GetTypeInfoInteger
+237/388 Test #237: CatalogFunctionsTest.GetTypeInfoInteger .............................   Passed    0.11 sec
+        Start 238: CatalogFunctionsTest.TablesFindsTestTable
+238/388 Test #238: CatalogFunctionsTest.TablesFindsTestTable ...........................   Passed    0.12 sec
+        Start 239: CatalogFunctionsTest.TablesWithWildcard
+239/388 Test #239: CatalogFunctionsTest.TablesWithWildcard .............................   Passed    0.11 sec
+        Start 240: CatalogFunctionsTest.TablesResultMetadata
+240/388 Test #240: CatalogFunctionsTest.TablesResultMetadata ...........................   Passed    0.11 sec
+        Start 241: CatalogFunctionsTest.ColumnsReturnsAllColumns
+241/388 Test #241: CatalogFunctionsTest.ColumnsReturnsAllColumns .......................   Passed    0.11 sec
+        Start 242: CatalogFunctionsTest.ColumnsDataTypes
+242/388 Test #242: CatalogFunctionsTest.ColumnsDataTypes ...............................   Passed    0.12 sec
+        Start 243: CatalogFunctionsTest.ColumnsNullability
+243/388 Test #243: CatalogFunctionsTest.ColumnsNullability .............................   Passed    0.11 sec
+        Start 244: CatalogFunctionsTest.PrimaryKeys
+244/388 Test #244: CatalogFunctionsTest.PrimaryKeys ....................................   Passed    0.11 sec
+        Start 245: CatalogFunctionsTest.ForeignKeys
+245/388 Test #245: CatalogFunctionsTest.ForeignKeys ....................................   Passed    0.11 sec
+        Start 246: CatalogFunctionsTest.SpecialColumnsBestRowId
+246/388 Test #246: CatalogFunctionsTest.SpecialColumnsBestRowId ........................   Passed    0.11 sec
+        Start 247: CatalogFunctionsTest.SpecialColumnsUniqueIndex
+247/388 Test #247: CatalogFunctionsTest.SpecialColumnsUniqueIndex ......................   Passed    0.12 sec
+        Start 248: CatalogFunctionsTest.SpecialColumnsRowVer
+248/388 Test #248: CatalogFunctionsTest.SpecialColumnsRowVer ...........................   Passed    0.11 sec
+        Start 249: CatalogFunctionsTest.Statistics
+249/388 Test #249: CatalogFunctionsTest.Statistics .....................................   Passed    0.12 sec
+        Start 250: CatalogFunctionsTest.StatisticsUniqueOnly
+250/388 Test #250: CatalogFunctionsTest.StatisticsUniqueOnly ...........................   Passed    0.13 sec
+        Start 251: CatalogFunctionsTest.Procedures
+251/388 Test #251: CatalogFunctionsTest.Procedures .....................................   Passed    0.11 sec
+        Start 252: CatalogFunctionsTest.ProcedureColumns
+252/388 Test #252: CatalogFunctionsTest.ProcedureColumns ...............................   Passed    0.11 sec
+        Start 253: CatalogFunctionsTest.TablePrivileges
+253/388 Test #253: CatalogFunctionsTest.TablePrivileges ................................   Passed    0.11 sec
+        Start 254: CatalogFunctionsTest.ColumnPrivileges
+254/388 Test #254: CatalogFunctionsTest.ColumnPrivileges ...............................   Passed    0.11 sec
+        Start 255: CatalogFunctionsTest.GetInfoTableTerm
+255/388 Test #255: CatalogFunctionsTest.GetInfoTableTerm ...............................   Passed    0.10 sec
+        Start 256: CatalogFunctionsTest.GetInfoProcedureTerm
+256/388 Test #256: CatalogFunctionsTest.GetInfoProcedureTerm ...........................   Passed    0.11 sec
+        Start 257: CatalogFunctionsTest.GetInfoMaxTableNameLen
+257/388 Test #257: CatalogFunctionsTest.GetInfoMaxTableNameLen .........................   Passed    0.13 sec
+        Start 258: TypeInfoTest.ResultSetSortedByDataType
+258/388 Test #258: TypeInfoTest.ResultSetSortedByDataType ..............................***Skipped   0.09 sec
+        Start 259: TypeInfoTest.MultipleRowsForSameDataType
+259/388 Test #259: TypeInfoTest.MultipleRowsForSameDataType ............................   Passed    0.07 sec
+        Start 260: TypeInfoTest.NumericReturnsMultipleOnFB4Plus
+260/388 Test #260: TypeInfoTest.NumericReturnsMultipleOnFB4Plus ........................   Passed    0.07 sec
+        Start 261: TypeInfoTest.NonexistentTypeReturnsNoRows
+261/388 Test #261: TypeInfoTest.NonexistentTypeReturnsNoRows ...........................   Passed    0.08 sec
+        Start 262: TypeInfoTest.GuidSearchabilityIsAllExceptLike
+262/388 Test #262: TypeInfoTest.GuidSearchabilityIsAllExceptLike .......................***Skipped   0.07 sec
+        Start 263: TypeInfoTest.NoDuplicateBinaryTypesOnFB4Plus
+263/388 Test #263: TypeInfoTest.NoDuplicateBinaryTypesOnFB4Plus ........................***Skipped   0.07 sec
+        Start 264: TypeInfoTest.AllTypesReturnValidData
+264/388 Test #264: TypeInfoTest.AllTypesReturnValidData ................................   Passed    0.07 sec
+        Start 265: ServerVersionTest.SQLGetInfoDBMSVer
+265/388 Test #265: ServerVersionTest.SQLGetInfoDBMSVer .................................   Passed    0.08 sec
+        Start 266: ServerVersionTest.SQLGetInfoDBMSName
+266/388 Test #266: ServerVersionTest.SQLGetInfoDBMSName ................................   Passed    0.07 sec
+        Start 267: ServerVersionTest.EngineVersionFromSQL
+267/388 Test #267: ServerVersionTest.EngineVersionFromSQL ..............................   Passed    0.07 sec
+        Start 268: ServerVersionTest.DBMSVerMajorMatchesEngineVersion
+268/388 Test #268: ServerVersionTest.DBMSVerMajorMatchesEngineVersion ..................   Passed    0.07 sec
+        Start 269: ServerVersionTest.DBMSVerMinorMatchesEngineVersion
+269/388 Test #269: ServerVersionTest.DBMSVerMinorMatchesEngineVersion ..................   Passed    0.07 sec
+        Start 270: ServerVersionTest.DBMSVerSuffixContainsDBMSName
+270/388 Test #270: ServerVersionTest.DBMSVerSuffixContainsDBMSName .....................   Passed    0.06 sec
+        Start 271: ServerVersionTest.SQLGetTypeInfoShowsAllBaseTypes
+271/388 Test #271: ServerVersionTest.SQLGetTypeInfoShowsAllBaseTypes ...................***Skipped   0.06 sec
+        Start 272: ServerVersionTest.SQLGetTypeInfoShowsFB4TypesOnFB5
+272/388 Test #272: ServerVersionTest.SQLGetTypeInfoShowsFB4TypesOnFB5 ..................***Skipped   0.06 sec
+        Start 273: ServerVersionTest.ScrollOptionsReported
+273/388 Test #273: ServerVersionTest.ScrollOptionsReported .............................   Passed    0.07 sec
+        Start 274: ScrollableCursorTest.FetchFirstAndLast
+274/388 Test #274: ScrollableCursorTest.FetchFirstAndLast ..............................   Passed    0.09 sec
+        Start 275: ScrollableCursorTest.FetchPrior
+275/388 Test #275: ScrollableCursorTest.FetchPrior .....................................   Passed    0.09 sec
+        Start 276: ScrollableCursorTest.FetchAbsolute
+276/388 Test #276: ScrollableCursorTest.FetchAbsolute ..................................   Passed    0.09 sec
+        Start 277: ScrollableCursorTest.FetchRelative
+277/388 Test #277: ScrollableCursorTest.FetchRelative ..................................   Passed    0.10 sec
+        Start 278: ScrollableCursorTest.FetchNextInScrollable
+278/388 Test #278: ScrollableCursorTest.FetchNextInScrollable ..........................   Passed    0.09 sec
+        Start 279: ScrollableCursorTest.ForwardOnlyRejectsPrior
+279/388 Test #279: ScrollableCursorTest.ForwardOnlyRejectsPrior ........................***Skipped   0.09 sec
+        Start 280: ScrollableCursorTest.FetchBeyondEndReturnsNoData
+280/388 Test #280: ScrollableCursorTest.FetchBeyondEndReturnsNoData ....................***Skipped   0.09 sec
+        Start 281: ScrollableCursorTest.FetchBeforeStartReturnsNoData
+281/388 Test #281: ScrollableCursorTest.FetchBeforeStartReturnsNoData ..................***Skipped   0.09 sec
+        Start 282: ScrollableCursorTest.RewindAfterEnd
+282/388 Test #282: ScrollableCursorTest.RewindAfterEnd .................................***Skipped   0.09 sec
+        Start 283: WideErrorsTest.GetDiagRecW_SqlState
+283/388 Test #283: WideErrorsTest.GetDiagRecW_SqlState .................................   Passed    0.07 sec
+        Start 284: WideErrorsTest.GetDiagRecW_Message
+284/388 Test #284: WideErrorsTest.GetDiagRecW_Message ..................................   Passed    0.07 sec
+        Start 285: WideErrorsTest.GetDiagRecW_SmallBuffer
+285/388 Test #285: WideErrorsTest.GetDiagRecW_SmallBuffer ..............................   Passed    0.07 sec
+        Start 286: WideErrorsTest.ErrorW_SqlState
+286/388 Test #286: WideErrorsTest.ErrorW_SqlState ......................................   Passed    0.07 sec
+        Start 287: WideExecTest.ExecDirectW_Ascii_Nts
+287/388 Test #287: WideExecTest.ExecDirectW_Ascii_Nts ..................................   Passed    0.07 sec
+        Start 288: WideExecTest.ExecDirectW_Ascii_ExplicitLength
+288/388 Test #288: WideExecTest.ExecDirectW_Ascii_ExplicitLength .......................   Passed    0.08 sec
+        Start 289: WideExecTest.PrepareW_Ascii_Nts
+289/388 Test #289: WideExecTest.PrepareW_Ascii_Nts .....................................   Passed    0.07 sec
+        Start 290: WideExecTest.ExecDirectW_Ascii_LongQuery
+290/388 Test #290: WideExecTest.ExecDirectW_Ascii_LongQuery ............................   Passed    0.07 sec
+        Start 291: NullHandleTests.SQLBindColNullStmt
+291/388 Test #291: NullHandleTests.SQLBindColNullStmt ..................................***Skipped   0.02 sec
+        Start 292: NullHandleTests.SQLCancelNullStmt
+292/388 Test #292: NullHandleTests.SQLCancelNullStmt ...................................***Skipped   0.02 sec
+        Start 293: NullHandleTests.SQLColAttributeNullStmt
+293/388 Test #293: NullHandleTests.SQLColAttributeNullStmt .............................***Skipped   0.02 sec
+        Start 294: NullHandleTests.SQLDescribeColNullStmt
+294/388 Test #294: NullHandleTests.SQLDescribeColNullStmt ..............................***Skipped   0.02 sec
+        Start 295: NullHandleTests.SQLExecDirectNullStmt
+295/388 Test #295: NullHandleTests.SQLExecDirectNullStmt ...............................***Skipped   0.02 sec
+        Start 296: NullHandleTests.SQLExecuteNullStmt
+296/388 Test #296: NullHandleTests.SQLExecuteNullStmt ..................................***Skipped   0.02 sec
+        Start 297: NullHandleTests.SQLFetchNullStmt
+297/388 Test #297: NullHandleTests.SQLFetchNullStmt ....................................***Skipped   0.02 sec
+        Start 298: NullHandleTests.SQLFetchScrollNullStmt
+298/388 Test #298: NullHandleTests.SQLFetchScrollNullStmt ..............................***Skipped   0.02 sec
+        Start 299: NullHandleTests.SQLFreeStmtNullStmt
+299/388 Test #299: NullHandleTests.SQLFreeStmtNullStmt .................................***Skipped   0.02 sec
+        Start 300: NullHandleTests.SQLGetCursorNameNullStmt
+300/388 Test #300: NullHandleTests.SQLGetCursorNameNullStmt ............................***Skipped   0.02 sec
+        Start 301: NullHandleTests.SQLGetDataNullStmt
+301/388 Test #301: NullHandleTests.SQLGetDataNullStmt ..................................***Skipped   0.02 sec
+        Start 302: NullHandleTests.SQLGetStmtAttrNullStmt
+302/388 Test #302: NullHandleTests.SQLGetStmtAttrNullStmt ..............................***Skipped   0.02 sec
+        Start 303: NullHandleTests.SQLGetTypeInfoNullStmt
+303/388 Test #303: NullHandleTests.SQLGetTypeInfoNullStmt ..............................***Skipped   0.02 sec
+        Start 304: NullHandleTests.SQLMoreResultsNullStmt
+304/388 Test #304: NullHandleTests.SQLMoreResultsNullStmt ..............................***Skipped   0.02 sec
+        Start 305: NullHandleTests.SQLNumResultColsNullStmt
+305/388 Test #305: NullHandleTests.SQLNumResultColsNullStmt ............................***Skipped   0.02 sec
+        Start 306: NullHandleTests.SQLPrepareNullStmt
+306/388 Test #306: NullHandleTests.SQLPrepareNullStmt ..................................***Skipped   0.02 sec
+        Start 307: NullHandleTests.SQLRowCountNullStmt
+307/388 Test #307: NullHandleTests.SQLRowCountNullStmt .................................***Skipped   0.02 sec
+        Start 308: NullHandleTests.SQLSetCursorNameNullStmt
+308/388 Test #308: NullHandleTests.SQLSetCursorNameNullStmt ............................***Skipped   0.02 sec
+        Start 309: NullHandleTests.SQLSetStmtAttrNullStmt
+309/388 Test #309: NullHandleTests.SQLSetStmtAttrNullStmt ..............................***Skipped   0.02 sec
+        Start 310: NullHandleTests.SQLCloseCursorNullStmt
+310/388 Test #310: NullHandleTests.SQLCloseCursorNullStmt ..............................***Skipped   0.02 sec
+        Start 311: NullHandleTests.SQLColumnsNullStmt
+311/388 Test #311: NullHandleTests.SQLColumnsNullStmt ..................................***Skipped   0.02 sec
+        Start 312: NullHandleTests.SQLTablesNullStmt
+312/388 Test #312: NullHandleTests.SQLTablesNullStmt ...................................***Skipped   0.02 sec
+        Start 313: NullHandleTests.SQLPrimaryKeysNullStmt
+313/388 Test #313: NullHandleTests.SQLPrimaryKeysNullStmt ..............................***Skipped   0.02 sec
+        Start 314: NullHandleTests.SQLForeignKeysNullStmt
+314/388 Test #314: NullHandleTests.SQLForeignKeysNullStmt ..............................***Skipped   0.02 sec
+        Start 315: NullHandleTests.SQLStatisticsNullStmt
+315/388 Test #315: NullHandleTests.SQLStatisticsNullStmt ...............................***Skipped   0.02 sec
+        Start 316: NullHandleTests.SQLSpecialColumnsNullStmt
+316/388 Test #316: NullHandleTests.SQLSpecialColumnsNullStmt ...........................***Skipped   0.02 sec
+        Start 317: NullHandleTests.SQLBindParameterNullStmt
+317/388 Test #317: NullHandleTests.SQLBindParameterNullStmt ............................***Skipped   0.02 sec
+        Start 318: NullHandleTests.SQLNumParamsNullStmt
+318/388 Test #318: NullHandleTests.SQLNumParamsNullStmt ................................***Skipped   0.02 sec
+        Start 319: NullHandleTests.SQLDescribeParamNullStmt
+319/388 Test #319: NullHandleTests.SQLDescribeParamNullStmt ............................***Skipped   0.02 sec
+        Start 320: NullHandleTests.SQLBulkOperationsNullStmt
+320/388 Test #320: NullHandleTests.SQLBulkOperationsNullStmt ...........................***Skipped   0.02 sec
+        Start 321: NullHandleTests.SQLSetPosNullStmt
+321/388 Test #321: NullHandleTests.SQLSetPosNullStmt ...................................***Skipped   0.02 sec
+        Start 322: NullHandleTests.SQLPutDataNullStmt
+322/388 Test #322: NullHandleTests.SQLPutDataNullStmt ..................................***Skipped   0.02 sec
+        Start 323: NullHandleTests.SQLParamDataNullStmt
+323/388 Test #323: NullHandleTests.SQLParamDataNullStmt ................................***Skipped   0.03 sec
+        Start 324: NullHandleTests.SQLConnectNullDbc
+324/388 Test #324: NullHandleTests.SQLConnectNullDbc ...................................***Skipped   0.02 sec
+        Start 325: NullHandleTests.SQLDriverConnectNullDbc
+325/388 Test #325: NullHandleTests.SQLDriverConnectNullDbc .............................***Skipped   0.02 sec
+        Start 326: NullHandleTests.SQLDisconnectNullDbc
+326/388 Test #326: NullHandleTests.SQLDisconnectNullDbc ................................***Skipped   0.02 sec
+        Start 327: NullHandleTests.SQLGetConnectAttrNullDbc
+327/388 Test #327: NullHandleTests.SQLGetConnectAttrNullDbc ............................***Skipped   0.02 sec
+        Start 328: NullHandleTests.SQLSetConnectAttrNullDbc
+328/388 Test #328: NullHandleTests.SQLSetConnectAttrNullDbc ............................***Skipped   0.02 sec
+        Start 329: NullHandleTests.SQLGetInfoNullDbc
+329/388 Test #329: NullHandleTests.SQLGetInfoNullDbc ...................................***Skipped   0.02 sec
+        Start 330: NullHandleTests.SQLGetFunctionsNullDbc
+330/388 Test #330: NullHandleTests.SQLGetFunctionsNullDbc ..............................***Skipped   0.02 sec
+        Start 331: NullHandleTests.SQLNativeSqlNullDbc
+331/388 Test #331: NullHandleTests.SQLNativeSqlNullDbc .................................***Skipped   0.02 sec
+        Start 332: NullHandleTests.SQLEndTranNullDbc
+332/388 Test #332: NullHandleTests.SQLEndTranNullDbc ...................................***Skipped   0.02 sec
+        Start 333: NullHandleTests.SQLBrowseConnectNullDbc
+333/388 Test #333: NullHandleTests.SQLBrowseConnectNullDbc .............................***Skipped   0.02 sec
+        Start 334: NullHandleTests.SQLGetEnvAttrNullEnv
+334/388 Test #334: NullHandleTests.SQLGetEnvAttrNullEnv ................................***Skipped   0.02 sec
+        Start 335: NullHandleTests.SQLSetEnvAttrNullEnv
+335/388 Test #335: NullHandleTests.SQLSetEnvAttrNullEnv ................................***Skipped   0.02 sec
+        Start 336: NullHandleTests.SQLEndTranNullEnv
+336/388 Test #336: NullHandleTests.SQLEndTranNullEnv ...................................***Skipped   0.02 sec
+        Start 337: NullHandleTests.SQLCopyDescNullSource
+337/388 Test #337: NullHandleTests.SQLCopyDescNullSource ...............................***Skipped   0.02 sec
+        Start 338: NullHandleTests.SQLCopyDescNullTarget
+338/388 Test #338: NullHandleTests.SQLCopyDescNullTarget ...............................***Skipped   0.02 sec
+        Start 339: NullHandleTests.SQLGetDescFieldNullDesc
+339/388 Test #339: NullHandleTests.SQLGetDescFieldNullDesc .............................***Skipped   0.02 sec
+        Start 340: NullHandleTests.SQLGetDescRecNullDesc
+340/388 Test #340: NullHandleTests.SQLGetDescRecNullDesc ...............................***Skipped   0.02 sec
+        Start 341: NullHandleTests.SQLSetDescFieldNullDesc
+341/388 Test #341: NullHandleTests.SQLSetDescFieldNullDesc .............................***Skipped   0.02 sec
+        Start 342: NullHandleTests.SQLSetDescRecNullDesc
+342/388 Test #342: NullHandleTests.SQLSetDescRecNullDesc ...............................***Skipped   0.02 sec
+        Start 343: NullHandleTests.SQLFreeHandleNullEnv
+343/388 Test #343: NullHandleTests.SQLFreeHandleNullEnv ................................***Skipped   0.02 sec
+        Start 344: NullHandleTests.SQLFreeHandleNullDbc
+344/388 Test #344: NullHandleTests.SQLFreeHandleNullDbc ................................***Skipped   0.02 sec
+        Start 345: NullHandleTests.SQLFreeHandleNullStmt
+345/388 Test #345: NullHandleTests.SQLFreeHandleNullStmt ...............................***Skipped   0.02 sec
+        Start 346: NullHandleTests.SQLFreeHandleNullDesc
+346/388 Test #346: NullHandleTests.SQLFreeHandleNullDesc ...............................***Skipped   0.02 sec
+        Start 347: NullHandleTests.SQLFreeHandleInvalidType
+347/388 Test #347: NullHandleTests.SQLFreeHandleInvalidType ............................***Skipped   0.02 sec
+        Start 348: NullHandleTests.SQLAllocHandleDbc_NullEnv
+348/388 Test #348: NullHandleTests.SQLAllocHandleDbc_NullEnv ...........................***Skipped   0.02 sec
+        Start 349: NullHandleTests.SQLAllocHandleStmt_NullDbc
+349/388 Test #349: NullHandleTests.SQLAllocHandleStmt_NullDbc ..........................***Skipped   0.02 sec
+        Start 350: NullHandleTests.SQLGetDiagRecNullHandle
+350/388 Test #350: NullHandleTests.SQLGetDiagRecNullHandle .............................***Skipped   0.02 sec
+        Start 351: NullHandleTests.SQLGetDiagFieldNullHandle
+351/388 Test #351: NullHandleTests.SQLGetDiagFieldNullHandle ...........................***Skipped   0.02 sec
+        Start 352: NullHandleTests.SQLAllocConnectNullEnv
+352/388 Test #352: NullHandleTests.SQLAllocConnectNullEnv ..............................***Skipped   0.02 sec
+        Start 353: NullHandleTests.SQLAllocStmtNullDbc
+353/388 Test #353: NullHandleTests.SQLAllocStmtNullDbc .................................***Skipped   0.02 sec
+        Start 354: NullHandleTests.SQLFreeConnectNullDbc
+354/388 Test #354: NullHandleTests.SQLFreeConnectNullDbc ...............................***Skipped   0.02 sec
+        Start 355: NullHandleTests.SQLFreeEnvNullEnv
+355/388 Test #355: NullHandleTests.SQLFreeEnvNullEnv ...................................***Skipped   0.02 sec
+        Start 356: SavepointTest.FailedStatementDoesNotCorruptTransaction
+356/388 Test #356: SavepointTest.FailedStatementDoesNotCorruptTransaction ..............***Skipped   0.08 sec
+        Start 357: SavepointTest.MultipleFailuresDoNotCorruptTransaction
+357/388 Test #357: SavepointTest.MultipleFailuresDoNotCorruptTransaction ...............***Skipped   0.08 sec
+        Start 358: SavepointTest.RollbackAfterPartialSuccess
+358/388 Test #358: SavepointTest.RollbackAfterPartialSuccess ...........................***Skipped   0.08 sec
+        Start 359: SavepointTest.SuccessfulStatementNotAffectedBySavepointOverhead
+359/388 Test #359: SavepointTest.SuccessfulStatementNotAffectedBySavepointOverhead .....***Skipped   0.08 sec
+        Start 360: ConnSettingsTest.ConnSettingsExecutesSQL
+360/388 Test #360: ConnSettingsTest.ConnSettingsExecutesSQL ............................***Skipped   0.02 sec
+        Start 361: ConnSettingsTest.EmptyConnSettingsIsIgnored
+361/388 Test #361: ConnSettingsTest.EmptyConnSettingsIsIgnored .........................***Skipped   0.02 sec
+        Start 362: ConnSettingsTest.InvalidConnSettingsFailsConnection
+362/388 Test #362: ConnSettingsTest.InvalidConnSettingsFailsConnection .................***Skipped   0.02 sec
+        Start 363: Odbc38EnvTest.AcceptsOdbcVersion380
+363/388 Test #363: Odbc38EnvTest.AcceptsOdbcVersion380 .................................***Skipped   0.02 sec
+        Start 364: Odbc38EnvTest.GetOdbcVersion380
+364/388 Test #364: Odbc38EnvTest.GetOdbcVersion380 .....................................***Skipped   0.02 sec
+        Start 365: Odbc38EnvTest.AcceptsOdbcVersion2
+365/388 Test #365: Odbc38EnvTest.AcceptsOdbcVersion2 ...................................***Skipped   0.02 sec
+        Start 366: Odbc38EnvTest.AcceptsOdbcVersion3
+366/388 Test #366: Odbc38EnvTest.AcceptsOdbcVersion3 ...................................***Skipped   0.02 sec
+        Start 367: Odbc38EnvTest.RejectsInvalidOdbcVersion
+367/388 Test #367: Odbc38EnvTest.RejectsInvalidOdbcVersion .............................***Skipped   0.02 sec
+        Start 368: Odbc38EnvTest.AllocConnectionAfter380
+368/388 Test #368: Odbc38EnvTest.AllocConnectionAfter380 ...............................***Skipped   0.02 sec
+        Start 369: Odbc38ConnectedTest.DriverOdbcVerIs380
+369/388 Test #369: Odbc38ConnectedTest.DriverOdbcVerIs380 ..............................***Skipped   0.08 sec
+        Start 370: Odbc38ConnectedTest.GetDataExtensionsIncludesOutputParams
+370/388 Test #370: Odbc38ConnectedTest.GetDataExtensionsIncludesOutputParams ...........***Skipped   0.07 sec
+        Start 371: Odbc38ConnectedTest.AsyncDbcFunctionsReportsNotCapable
+371/388 Test #371: Odbc38ConnectedTest.AsyncDbcFunctionsReportsNotCapable ..............***Skipped   0.06 sec
+        Start 372: Odbc38ConnectedTest.ResetConnectionAccepted
+372/388 Test #372: Odbc38ConnectedTest.ResetConnectionAccepted .........................***Skipped   0.06 sec
+        Start 373: Odbc38ConnectedTest.ResetConnectionRestoresAutocommit
+373/388 Test #373: Odbc38ConnectedTest.ResetConnectionRestoresAutocommit ...............***Skipped   0.06 sec
+        Start 374: Odbc38ConnectedTest.OdbcInterfaceConformance
+374/388 Test #374: Odbc38ConnectedTest.OdbcInterfaceConformance ........................***Skipped   0.07 sec
+        Start 375: GuidTest.TypeInfoIncludesGuid
+375/388 Test #375: GuidTest.TypeInfoIncludesGuid .......................................***Skipped   0.08 sec
+        Start 376: GuidTest.InsertAndRetrieveUuidBinary
+376/388 Test #376: GuidTest.InsertAndRetrieveUuidBinary ................................***Skipped   0.07 sec
+        Start 377: GuidTest.UuidToCharReturnsValidFormat
+377/388 Test #377: GuidTest.UuidToCharReturnsValidFormat ...............................***Skipped   0.08 sec
+        Start 378: GuidTest.CharToUuidRoundtrip
+378/388 Test #378: GuidTest.CharToUuidRoundtrip ........................................***Skipped   0.09 sec
+        Start 379: GuidTest.GenUuidProducesUniqueValues
+379/388 Test #379: GuidTest.GenUuidProducesUniqueValues ................................***Skipped   0.09 sec
+        Start 380: GuidTest.RetrieveAsSqlGuidStruct
+380/388 Test #380: GuidTest.RetrieveAsSqlGuidStruct ....................................***Skipped   0.09 sec
+        Start 381: GuidTest.TypeInfoCoversAllBaseTypes
+381/388 Test #381: GuidTest.TypeInfoCoversAllBaseTypes .................................***Skipped   0.07 sec
+        Start 382: Fb4PlusTest.TypeInfoIncludesInt128
+382/388 Test #382: Fb4PlusTest.TypeInfoIncludesInt128 ..................................***Skipped   0.08 sec
+        Start 383: Fb4PlusTest.TypeInfoIncludesDecfloat
+383/388 Test #383: Fb4PlusTest.TypeInfoIncludesDecfloat ................................***Skipped   0.09 sec
+        Start 384: Fb4PlusTest.TypeInfoIncludesTimeWithTZ
+384/388 Test #384: Fb4PlusTest.TypeInfoIncludesTimeWithTZ ..............................***Skipped   0.07 sec
+        Start 385: Fb4PlusTest.TypeInfoIncludesTimestampWithTZ
+385/388 Test #385: Fb4PlusTest.TypeInfoIncludesTimestampWithTZ .........................***Skipped   0.08 sec
+        Start 386: Fb4PlusTest.TypeInfoIncludesBinary
+386/388 Test #386: Fb4PlusTest.TypeInfoIncludesBinary ..................................***Skipped   0.08 sec
+        Start 387: Fb4PlusTest.Binary16MapsToGuid
+387/388 Test #387: Fb4PlusTest.Binary16MapsToGuid ......................................***Skipped   0.09 sec
+        Start 388: Fb4PlusTest.DecfloatInsertAndRetrieve
+388/388 Test #388: Fb4PlusTest.DecfloatInsertAndRetrieve ...............................***Skipped   0.09 sec
+
+100% tests passed, 0 tests failed out of 388
+
+Total Test time (real) =  32.74 sec
+
+The following tests did not run:
+	 98 - CursorNameTest.CursorNameBufferTooSmall (Skipped)
+	109 - ArrayBindingTest.ColumnWiseInsert (Skipped)
+	110 - ArrayBindingTest.ColumnWisePrepareExecute (Skipped)
+	112 - ArrayBindingTest.ColumnWiseWithNulls (Skipped)
+	113 - ArrayBindingTest.ParamOperationPtrSkipRows (Skipped)
+	114 - ArrayBindingTest.LargeColumnWiseArray (Skipped)
+	115 - ArrayBindingTest.ReExecuteWithDifferentData (Skipped)
+	116 - ArrayBindingTest.NewHandleAfterArrayExec (Skipped)
+	118 - ArrayBindingTest.ColumnWiseUpdate (Skipped)
+	119 - ArrayBindingTest.ColumnWiseDelete (Skipped)
+	123 - ArrayBindingTest.ColumnWiseIntegerOnly (Skipped)
+	124 - ArrayBindingTest.RowWiseWithOperationPtr (Skipped)
+	125 - ArrayBindingTest.WithoutStatusPointers (Skipped)
+	154 - WCharTest.BindParameterAsWChar (Skipped)
+	160 - EscapeSequenceTest.SQLNativeSqlPassesThroughUnchanged (Skipped)
+	168 - EscapeSequenceTest.GetInfoNoNumericFunctions (Skipped)
+	169 - EscapeSequenceTest.GetInfoNoStringFunctions (Skipped)
+	170 - EscapeSequenceTest.GetInfoNoTimedateFunctions (Skipped)
+	171 - EscapeSequenceTest.GetInfoNoSystemFunctions (Skipped)
+	172 - EscapeSequenceTest.GetInfoConvertFunctionsCastOnly (Skipped)
+	176 - DescriptorTest.CopyDescARDToExplicit (Skipped)
+	179 - CopyDescCrashTest.CopyEmptyARDDoesNotCrash (Skipped)
+	180 - CopyDescCrashTest.CopyEmptyToExplicitDescriptor (Skipped)
+	181 - CopyDescCrashTest.CopyPopulatedThenEmpty (Skipped)
+	182 - CopyDescCrashTest.SetDescCountAllocatesRecords (Skipped)
+	183 - CopyDescCrashTest.SetDescCountThenCopyDesc (Skipped)
+	184 - CopyDescCrashTest.SetDescCountReduceFreesRecords (Skipped)
+	185 - CopyDescCrashTest.SetDescCountToZeroUnbindsAll (Skipped)
+	191 - ConnectOptionsTest.ConnectionTimeoutAttribute (Skipped)
+	193 - ConnectOptionsTest.BadPasswordReturnsValidDiagRec (Skipped)
+	195 - ConnectionTimeoutTest.SetAndGetConnectionTimeout (Skipped)
+	196 - ConnectionTimeoutTest.LoginTimeoutGetterWorks (Skipped)
+	197 - ConnectionTimeoutTest.ConnectionTimeoutDefaultIsZero (Skipped)
+	198 - AsyncEnableTest.ConnectionLevelRejectsAsyncOn (Skipped)
+	199 - AsyncEnableTest.ConnectionLevelAcceptsAsyncOff (Skipped)
+	200 - AsyncEnableTest.ConnectionLevelGetReturnsOff (Skipped)
+	201 - AsyncEnableTest.StatementLevelRejectsAsyncOn (Skipped)
+	202 - AsyncEnableTest.StatementLevelGetReturnsOff (Skipped)
+	203 - AsyncModeTest.ReportsAsyncModeNone (Skipped)
+	204 - QueryTimeoutTest.DefaultTimeoutIsZero (Skipped)
+	205 - QueryTimeoutTest.SetAndGetTimeout (Skipped)
+	206 - QueryTimeoutTest.SetTimeoutToZero (Skipped)
+	207 - QueryTimeoutTest.CancelWhenIdleSucceeds (Skipped)
+	208 - QueryTimeoutTest.CancelFromAnotherThread (Skipped)
+	209 - QueryTimeoutTest.TimerFiresOnLongQuery (Skipped)
+	210 - QueryTimeoutTest.ZeroTimeoutDoesNotCancel (Skipped)
+	211 - ConnectionResetTest.ResetRestoresAutocommit (Skipped)
+	212 - ConnectionResetTest.ResetRestoresTransactionIsolation (Skipped)
+	213 - ConnectionResetTest.ResetRollsBackPendingTransaction (Skipped)
+	214 - ConnectionResetTest.ConnectionReusableAfterReset (Skipped)
+	215 - ConnectionResetTest.ResetClosesOpenCursors (Skipped)
+	216 - ConnectionResetTest.ResetResetsQueryTimeout (Skipped)
+	228 - DiagRowCountTest.RowCountAfterInsert (Skipped)
+	229 - DiagRowCountTest.RowCountAfterUpdate (Skipped)
+	230 - DiagRowCountTest.RowCountAfterDelete (Skipped)
+	231 - DiagRowCountTest.RowCountAfterSelectIsMinusOne (Skipped)
+	232 - TruncationIndicatorTest.GetConnectAttrTruncationReportsFullLength (Skipped)
+	233 - TruncationIndicatorTest.GetInfoStringTruncationReportsFullLength (Skipped)
+	234 - TruncationIndicatorTest.GetInfoZeroBufferReportsFullLength (Skipped)
+	258 - TypeInfoTest.ResultSetSortedByDataType (Skipped)
+	262 - TypeInfoTest.GuidSearchabilityIsAllExceptLike (Skipped)
+	263 - TypeInfoTest.NoDuplicateBinaryTypesOnFB4Plus (Skipped)
+	271 - ServerVersionTest.SQLGetTypeInfoShowsAllBaseTypes (Skipped)
+	272 - ServerVersionTest.SQLGetTypeInfoShowsFB4TypesOnFB5 (Skipped)
+	279 - ScrollableCursorTest.ForwardOnlyRejectsPrior (Skipped)
+	280 - ScrollableCursorTest.FetchBeyondEndReturnsNoData (Skipped)
+	281 - ScrollableCursorTest.FetchBeforeStartReturnsNoData (Skipped)
+	282 - ScrollableCursorTest.RewindAfterEnd (Skipped)
+	291 - NullHandleTests.SQLBindColNullStmt (Skipped)
+	292 - NullHandleTests.SQLCancelNullStmt (Skipped)
+	293 - NullHandleTests.SQLColAttributeNullStmt (Skipped)
+	294 - NullHandleTests.SQLDescribeColNullStmt (Skipped)
+	295 - NullHandleTests.SQLExecDirectNullStmt (Skipped)
+	296 - NullHandleTests.SQLExecuteNullStmt (Skipped)
+	297 - NullHandleTests.SQLFetchNullStmt (Skipped)
+	298 - NullHandleTests.SQLFetchScrollNullStmt (Skipped)
+	299 - NullHandleTests.SQLFreeStmtNullStmt (Skipped)
+	300 - NullHandleTests.SQLGetCursorNameNullStmt (Skipped)
+	301 - NullHandleTests.SQLGetDataNullStmt (Skipped)
+	302 - NullHandleTests.SQLGetStmtAttrNullStmt (Skipped)
+	303 - NullHandleTests.SQLGetTypeInfoNullStmt (Skipped)
+	304 - NullHandleTests.SQLMoreResultsNullStmt (Skipped)
+	305 - NullHandleTests.SQLNumResultColsNullStmt (Skipped)
+	306 - NullHandleTests.SQLPrepareNullStmt (Skipped)
+	307 - NullHandleTests.SQLRowCountNullStmt (Skipped)
+	308 - NullHandleTests.SQLSetCursorNameNullStmt (Skipped)
+	309 - NullHandleTests.SQLSetStmtAttrNullStmt (Skipped)
+	310 - NullHandleTests.SQLCloseCursorNullStmt (Skipped)
+	311 - NullHandleTests.SQLColumnsNullStmt (Skipped)
+	312 - NullHandleTests.SQLTablesNullStmt (Skipped)
+	313 - NullHandleTests.SQLPrimaryKeysNullStmt (Skipped)
+	314 - NullHandleTests.SQLForeignKeysNullStmt (Skipped)
+	315 - NullHandleTests.SQLStatisticsNullStmt (Skipped)
+	316 - NullHandleTests.SQLSpecialColumnsNullStmt (Skipped)
+	317 - NullHandleTests.SQLBindParameterNullStmt (Skipped)
+	318 - NullHandleTests.SQLNumParamsNullStmt (Skipped)
+	319 - NullHandleTests.SQLDescribeParamNullStmt (Skipped)
+	320 - NullHandleTests.SQLBulkOperationsNullStmt (Skipped)
+	321 - NullHandleTests.SQLSetPosNullStmt (Skipped)
+	322 - NullHandleTests.SQLPutDataNullStmt (Skipped)
+	323 - NullHandleTests.SQLParamDataNullStmt (Skipped)
+	324 - NullHandleTests.SQLConnectNullDbc (Skipped)
+	325 - NullHandleTests.SQLDriverConnectNullDbc (Skipped)
+	326 - NullHandleTests.SQLDisconnectNullDbc (Skipped)
+	327 - NullHandleTests.SQLGetConnectAttrNullDbc (Skipped)
+	328 - NullHandleTests.SQLSetConnectAttrNullDbc (Skipped)
+	329 - NullHandleTests.SQLGetInfoNullDbc (Skipped)
+	330 - NullHandleTests.SQLGetFunctionsNullDbc (Skipped)
+	331 - NullHandleTests.SQLNativeSqlNullDbc (Skipped)
+	332 - NullHandleTests.SQLEndTranNullDbc (Skipped)
+	333 - NullHandleTests.SQLBrowseConnectNullDbc (Skipped)
+	334 - NullHandleTests.SQLGetEnvAttrNullEnv (Skipped)
+	335 - NullHandleTests.SQLSetEnvAttrNullEnv (Skipped)
+	336 - NullHandleTests.SQLEndTranNullEnv (Skipped)
+	337 - NullHandleTests.SQLCopyDescNullSource (Skipped)
+	338 - NullHandleTests.SQLCopyDescNullTarget (Skipped)
+	339 - NullHandleTests.SQLGetDescFieldNullDesc (Skipped)
+	340 - NullHandleTests.SQLGetDescRecNullDesc (Skipped)
+	341 - NullHandleTests.SQLSetDescFieldNullDesc (Skipped)
+	342 - NullHandleTests.SQLSetDescRecNullDesc (Skipped)
+	343 - NullHandleTests.SQLFreeHandleNullEnv (Skipped)
+	344 - NullHandleTests.SQLFreeHandleNullDbc (Skipped)
+	345 - NullHandleTests.SQLFreeHandleNullStmt (Skipped)
+	346 - NullHandleTests.SQLFreeHandleNullDesc (Skipped)
+	347 - NullHandleTests.SQLFreeHandleInvalidType (Skipped)
+	348 - NullHandleTests.SQLAllocHandleDbc_NullEnv (Skipped)
+	349 - NullHandleTests.SQLAllocHandleStmt_NullDbc (Skipped)
+	350 - NullHandleTests.SQLGetDiagRecNullHandle (Skipped)
+	351 - NullHandleTests.SQLGetDiagFieldNullHandle (Skipped)
+	352 - NullHandleTests.SQLAllocConnectNullEnv (Skipped)
+	353 - NullHandleTests.SQLAllocStmtNullDbc (Skipped)
+	354 - NullHandleTests.SQLFreeConnectNullDbc (Skipped)
+	355 - NullHandleTests.SQLFreeEnvNullEnv (Skipped)
+	356 - SavepointTest.FailedStatementDoesNotCorruptTransaction (Skipped)
+	357 - SavepointTest.MultipleFailuresDoNotCorruptTransaction (Skipped)
+	358 - SavepointTest.RollbackAfterPartialSuccess (Skipped)
+	359 - SavepointTest.SuccessfulStatementNotAffectedBySavepointOverhead (Skipped)
+	360 - ConnSettingsTest.ConnSettingsExecutesSQL (Skipped)
+	361 - ConnSettingsTest.EmptyConnSettingsIsIgnored (Skipped)
+	362 - ConnSettingsTest.InvalidConnSettingsFailsConnection (Skipped)
+	363 - Odbc38EnvTest.AcceptsOdbcVersion380 (Skipped)
+	364 - Odbc38EnvTest.GetOdbcVersion380 (Skipped)
+	365 - Odbc38EnvTest.AcceptsOdbcVersion2 (Skipped)
+	366 - Odbc38EnvTest.AcceptsOdbcVersion3 (Skipped)
+	367 - Odbc38EnvTest.RejectsInvalidOdbcVersion (Skipped)
+	368 - Odbc38EnvTest.AllocConnectionAfter380 (Skipped)
+	369 - Odbc38ConnectedTest.DriverOdbcVerIs380 (Skipped)
+	370 - Odbc38ConnectedTest.GetDataExtensionsIncludesOutputParams (Skipped)
+	371 - Odbc38ConnectedTest.AsyncDbcFunctionsReportsNotCapable (Skipped)
+	372 - Odbc38ConnectedTest.ResetConnectionAccepted (Skipped)
+	373 - Odbc38ConnectedTest.ResetConnectionRestoresAutocommit (Skipped)
+	374 - Odbc38ConnectedTest.OdbcInterfaceConformance (Skipped)
+	375 - GuidTest.TypeInfoIncludesGuid (Skipped)
+	376 - GuidTest.InsertAndRetrieveUuidBinary (Skipped)
+	377 - GuidTest.UuidToCharReturnsValidFormat (Skipped)
+	378 - GuidTest.CharToUuidRoundtrip (Skipped)
+	379 - GuidTest.GenUuidProducesUniqueValues (Skipped)
+	380 - GuidTest.RetrieveAsSqlGuidStruct (Skipped)
+	381 - GuidTest.TypeInfoCoversAllBaseTypes (Skipped)
+	382 - Fb4PlusTest.TypeInfoIncludesInt128 (Skipped)
+	383 - Fb4PlusTest.TypeInfoIncludesDecfloat (Skipped)
+	384 - Fb4PlusTest.TypeInfoIncludesTimeWithTZ (Skipped)
+	385 - Fb4PlusTest.TypeInfoIncludesTimestampWithTZ (Skipped)
+	386 - Fb4PlusTest.TypeInfoIncludesBinary (Skipped)
+	387 - Fb4PlusTest.Binary16MapsToGuid (Skipped)
+	388 - Fb4PlusTest.DecfloatInsertAndRetrieve (Skipped)

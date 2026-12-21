@@ -129,55 +129,56 @@ void Attachment::loadClientLiblary( Properties *properties )
 
 void Attachment::createDatabase(const char *dbName, Properties *properties)
 {
-	char sql[1024];
-	char *p = sql;
+	if (!GDS)
+		loadClientLiblary(properties);
 
-	if( !GDS )
-		loadClientLiblary( properties );
+	const char* dialect = properties->findValue("dialect", NULL);
+	databaseDialect = dialect && *dialect == '1' ? SQL_DIALECT_V5 : SQL_DIALECT_V6;
+	const char* user = properties->findValue("user", NULL);
+	const char* password = properties->findValue("password", NULL);
+	const char* charset = properties->findValue("charset", NULL);
+	if (!charset) charset = properties->findValue("characterset", NULL);
 
-	p += sprintf( p, "CREATE DATABASE \'%s\' ", dbName );
-
-	const char *dialect = properties->findValue ("dialect", NULL);
-
-	if ( dialect && *dialect == '1')
-		databaseDialect = SQL_DIALECT_V5;
-	else
-		databaseDialect = SQL_DIALECT_V6;
-
-	const char *user = properties->findValue ("user", NULL);
-
-	if (user && *user)
-		p += sprintf( p, "USER \'%s\' ", user );
-
-	const char *password = properties->findValue ("password", NULL);
-
-	if (password && *password)
-		p += sprintf( p, "PASSWORD \'%s\' ", password );
-
-	const char *pagesize = properties->findValue ("pagesize", NULL);
-
+	const char* pagesize = properties->findValue("pagesize", NULL);
+	int pageBytes = 0;
 	if (pagesize && *pagesize)
-		p += sprintf( p, "PAGE_SIZE %s ", pagesize );
+	{
+		if (strspn(pagesize, "0123456789") != strlen(pagesize))
+			throw SQLEXCEPTION(RUNTIME_ERROR, "Invalid database page size");
+		const unsigned long parsed = strtoul(pagesize, NULL, 10);
+		if (parsed != 4096 && parsed != 8192 && parsed != 16384 && parsed != 32768)
+			throw SQLEXCEPTION(RUNTIME_ERROR, "Unsupported database page size");
+		pageBytes = (int)parsed;
+	}
 
-	const char *charset = properties->findValue ("charset", NULL);
-	if ( !charset )
-		charset = properties->findValue ("characterset", NULL);
-
-	if (charset && *charset)
-		p += sprintf( p, "DEFAULT CHARACTER SET %s ", charset );
-
-	*p = '\0';
-	
-	ThrowStatusWrapper status( GDS->_status );
+	// Pass the path and properties separately. No credentials or identifiers
+	// are interpolated into SQL, and an existing file must never be replaced.
+	ThrowStatusWrapper status(GDS->_status);
 	try
 	{
-		databaseHandle =
-			GDS->_master->getUtilInterface()->executeCreateDatabase( &status, strlen(sql), sql, databaseDialect, nullptr );
+		struct ParametersBlock
+		{
+			IXpbBuilder* value;
+			~ParametersBlock() { value->dispose(); }
+		} block{GDS->_master->getUtilInterface()->getXpbBuilder(&status, IXpbBuilder::DPB, nullptr, 0)};
+		auto* dpb = block.value;
+		dpb->insertInt(&status, isc_dpb_overwrite, 0);
+		dpb->insertInt(&status, isc_dpb_sql_dialect, databaseDialect);
+		if (user && *user) dpb->insertString(&status, isc_dpb_user_name, user);
+		if (password && *password) dpb->insertString(&status, isc_dpb_password, password);
+		if (pageBytes) dpb->insertInt(&status, isc_dpb_page_size, pageBytes);
+		if (charset && *charset)
+		{
+			dpb->insertString(&status, isc_dpb_set_db_charset, charset);
+			dpb->insertString(&status, isc_dpb_lc_ctype, charset);
+		}
+		databaseHandle = GDS->_prov->createDatabase(&status, dbName,
+			dpb->getBufferLength(&status), dpb->getBuffer(&status));
 	}
-	catch( const FbException& error )
+	catch (const FbException& error)
 	{
-		const ISC_STATUS * statusVector = error.getStatus()->getErrors();
-		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ) );
+		const ISC_STATUS* v = error.getStatus()->getErrors();
+		throw SQLEXCEPTION(GDS->getSqlCode(v), v[1], getIscStatusText(error.getStatus()));
 	}
 }
 

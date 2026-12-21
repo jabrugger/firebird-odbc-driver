@@ -1,0 +1,30 @@
+{
+  "connection_rc": 0,
+  "driver_path": "C:\\Proyectos\\firebird-odbc-driver\\build-audit\\Release\\FirebirdODBC.dll",
+  "database": "C:\\Proyectos\\firebird-odbc-driver\\build-audit\\integration\\audit-utf8.fdb",
+  "driver_name": {
+    "rc": 0,
+    "value": "FirebirdODBC"
+  },
+  "driver_version": {
+    "rc": 0,
+    "value": "00.00.000"
+  },
+  "dbms_version": {
+    "rc": 0,
+    "value": "03.00.33601 WI-V Firebird 3.0"
+  },
+  "native_sql": {
+    "rc": 0,
+    "reported_length": 39,
+    "actual_length": 39,
+    "sql": "SELECT UPPER('hello') FROM RDB$DATABASE",
+    "direct_driver": true
+  },
+  "native_sql_w": {
+    "rc": 0,
+    "reported_characters": 78,
+    "actual_characters": 39,
+    "direct_driver": true
+  }
+}

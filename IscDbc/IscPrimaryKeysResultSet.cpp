@@ -41,7 +41,7 @@ IscPrimaryKeysResultSet::IscPrimaryKeysResultSet(IscDatabaseMetaData *metaData)
 
 void IscPrimaryKeysResultSet::getPrimaryKeys(const char * catalog, const char * schemaPattern, const char * tableNamePattern)
 {
-	char sql[2048] =
+	std::string sql =
 		"select cast ('' as varchar(7)) as table_cat,\n"							// 1
 				"\tcast (tbl.rdb$owner_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_schem,\n"	// 2
 				"\tcast (rel.rdb$relation_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_name,\n"	// 3
@@ -55,16 +55,15 @@ void IscPrimaryKeysResultSet::getPrimaryKeys(const char * catalog, const char * 
 			" and rel.rdb$index_name = idx.rdb$index_name\n"
 			" and idx.rdb$index_name = seg.rdb$index_name\n";
 
-	char * ptFirst = sql + strlen(sql);
 
 	if (schemaPattern && *schemaPattern)
-		expandPattern (ptFirst, " and ","tbl.rdb$owner_name", schemaPattern);
+		expandPattern (sql, " and ","tbl.rdb$owner_name", schemaPattern, false);
 
 	if (tableNamePattern && *tableNamePattern)
-		expandPattern (ptFirst, " and ","rel.rdb$relation_name", tableNamePattern);
+		expandPattern (sql, " and ","rel.rdb$relation_name", tableNamePattern, false);
 
-	addString(ptFirst, " order by rel.rdb$relation_name, idx.rdb$index_name, seg.rdb$field_position");
-	prepareStatement (sql);
+	sql.append(" order by rel.rdb$relation_name, idx.rdb$index_name, seg.rdb$field_position");
+	prepareStatement (sql.c_str());
 	numberColumns = 6;
 }
 

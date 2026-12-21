@@ -247,19 +247,6 @@ SQLRETURN SQL_API SQLConnect( SQLHDBC hDbc,
 
 	SQLRETURN ret = ((OdbcConnection*) hDbc)->sqlConnect( serverName, nameLength1, userName,
 												nameLength2, authentication, nameLength3 );
-	LOG_PRINT(( logFile, 
-				"SQLConnect            : Line %d\n"
-				"   +status            : %d\n"
-				"   +hDbc              : %p\n"
-				"   +serverName        : %s\n"
-				"   +userName          : %s\n"
-				"   +authentication    : %s\n\n",
-					__LINE__,
-					ret,
-					hDbc,
-					serverName ? serverName : (SQLCHAR*)"",
-					userName ? userName : (SQLCHAR*)"",
-					authentication ? authentication : (SQLCHAR*)"" ));
 	return ret;
 }
 
@@ -299,6 +286,7 @@ SQLRETURN SQL_API SQLError( SQLHENV hEnv,
 						   SQLCHAR *msgBuffer, SQLSMALLINT msgBufferLength,
 						   SQLSMALLINT *msgLength )
 {
+	if (!hEnv && !hDbc && !hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLError");
 
 	if ( hStmt )
@@ -474,6 +462,7 @@ SQLRETURN SQL_API SQLSetParam( SQLHSTMT hStmt,
 SQLRETURN SQL_API SQLTransact( SQLHENV hEnv, SQLHDBC hDbc,
 							SQLUSMALLINT completionType )
 {
+	if (!hEnv && !hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLTransact");
 
 	if ( hEnv == SQL_NULL_HENV )
@@ -518,17 +507,6 @@ SQLRETURN SQL_API SQLDriverConnect( SQLHDBC hDbc, SQLHWND hWnd, SQLCHAR *szConnS
 	SQLRETURN ret = ((OdbcConnection*) hDbc)->sqlDriverConnect( hWnd, szConnStrIn, cbConnStrIn,
 													szConnStrOut, cbConnStrOutMax, pcbConnStrOut,
 													fDriverCompletion );
-	LOG_PRINT(( logFile, 
-				"SQLDriverConnect   : Line %d\n"
-				"   +status         : %d\n"
-				"   +hDbc           : %p\n"
-				"   +szConnStrIn    : %s\n"
-				"   +szConnStrOut   : %s\n\n",
-					__LINE__,
-					ret,
-					hDbc,
-					szConnStrIn ? szConnStrIn : (SQLCHAR*)"",
-					szConnStrOut ? szConnStrOut : (SQLCHAR*)"" ));
 
 	return ret;
 }
@@ -819,8 +797,8 @@ SQLRETURN SQL_API SQLNativeSql( SQLHDBC hDbc,
 								SQLCHAR *szSqlStr, SQLINTEGER cbSqlStrMax,
 								SQLINTEGER *pcbSqlStr )
 {
-	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLNativeSql");
+	if (!hDbc) return SQL_INVALID_HANDLE;
 	GUARD_HDBC( hDbc );
 
 	return ((OdbcConnection*) hDbc)->sqlNativeSql( szSqlStrIn, cbSqlStrIn,
@@ -1090,6 +1068,7 @@ SQLRETURN SQL_API SQLCopyDesc( SQLHDESC sourceDescHandle, SQLHDESC targetDescHan
 	TRACE ("SQLCopyDesc");
 	GUARD_HDESC( sourceDescHandle );
 
+
 	return *(OdbcDesc*)targetDescHandle = *(OdbcDesc*)sourceDescHandle;
 }
 
@@ -1229,7 +1208,7 @@ SQLRETURN SQL_API SQLGetDiagField( SQLSMALLINT handleType, SQLHANDLE handle,
 								SQLPOINTER diagInfo, SQLSMALLINT bufferLength,
 								SQLSMALLINT *stringLength )
 {
-	if (!handle) return SQL_INVALID_HANDLE;
+	if (!handle || !((OdbcObject*)handle)->matchesHandleType(handleType)) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDiagField");
 	GUARD_HTYPE( handle, handleType );
 
@@ -1244,7 +1223,7 @@ SQLRETURN SQL_API SQLGetDiagRec( SQLSMALLINT handleType, SQLHANDLE handle,
 								SQLINTEGER *nativeError, SQLCHAR *messageText,
 								SQLSMALLINT bufferLength, SQLSMALLINT *textLength )
 {
-	if (!handle) return SQL_INVALID_HANDLE;
+	if (!handle || !((OdbcObject*)handle)->matchesHandleType(handleType)) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDiagRec");
 	GUARD_HTYPE( handle, handleType );
 

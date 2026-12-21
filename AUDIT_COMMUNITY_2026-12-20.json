@@ -1,0 +1,1141 @@
+{
+  "date": "2026-12-20",
+  "repository": "FirebirdSQL/firebird-odbc-driver",
+  "local_commit": "35fae3e58443396cb0093f725f4df2faf58776f6",
+  "review_scope": "Metadata, source patches and regression test additions reviewed for 15 scoped PRs; architectural PR 283 screened by description and metadata only. PR branches not applied or built locally.",
+  "pull_requests": [
+    {
+      "number": 303,
+      "title": "Fix SQLPrepare discarding SQL_ATTR_ROWS_FETCHED_PTR and SQL_ATTR_ROW_STATUS_PTR (#301)",
+      "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/pull/303",
+      "head_sha": "86af5224a11cc28da5916661e60133b0918d9638",
+      "base_sha": "35fae3e58443396cb0093f725f4df2faf58776f6",
+      "draft": false,
+      "mergeable": true,
+      "changed_files": 3,
+      "additions": 127,
+      "deletions": 2,
+      "checks_head": "86af5224a11cc28da5916661e60133b0918d9638",
+      "checks": [
+        {
+          "name": "build-and-test (ubuntu-22.04, Valgrind, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34054873331/job/101544879926"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, linux-arm64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34054873331/job/101544879873"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, linux-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34054873331/job/101544879844"
+        },
+        {
+          "name": "build-and-test (windows-2022, Win32, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34054873331/job/101544879834"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34054873331/job/101544879817"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34054873331/job/101544879801"
+        },
+        {
+          "name": "build-and-test (windows-2022, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34054873331/job/101544879798"
+        },
+        {
+          "name": "build-and-test (windows-11-arm, windows-arm64-binaries, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34054873331/job/101544879776"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x86-binaries, Win32, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34054873331/job/101544879764"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34054873331/job/101544879677"
+        }
+      ]
+    },
+    {
+      "number": 304,
+      "title": "Return the settable pointer attributes and SQL_ATTR_CURSOR_SCROLLABLE from SQLGetStmtAttr",
+      "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/pull/304",
+      "head_sha": "3db9e2a652922f39919552f6512d21027eccac6a",
+      "base_sha": "35fae3e58443396cb0093f725f4df2faf58776f6",
+      "draft": false,
+      "mergeable": true,
+      "changed_files": 3,
+      "additions": 141,
+      "deletions": 0,
+      "checks_head": "3db9e2a652922f39919552f6512d21027eccac6a",
+      "checks": [
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, linux-arm64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060289869/job/101559481500"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x86-binaries, Win32, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060289869/job/101559481397"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060289869/job/101559481382"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060289869/job/101559481381"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060289869/job/101559481377"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, linux-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060289869/job/101559481367"
+        },
+        {
+          "name": "build-and-test (windows-2022, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060289869/job/101559481362"
+        },
+        {
+          "name": "build-and-test (windows-2022, Win32, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060289869/job/101559481342"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, Valgrind, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060289869/job/101559481302"
+        },
+        {
+          "name": "build-and-test (windows-11-arm, windows-arm64-binaries, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060289869/job/101559481198"
+        }
+      ]
+    },
+    {
+      "number": 314,
+      "title": "Keep SQL_ATTR_KEYSET_SIZE apart from the rowset size; HY007 for an unprepared IRD (#307)",
+      "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/pull/314",
+      "head_sha": "dc6f9e62bd897107cd07fb53d9846f88471dc36e",
+      "base_sha": "35fae3e58443396cb0093f725f4df2faf58776f6",
+      "draft": false,
+      "mergeable": true,
+      "changed_files": 5,
+      "additions": 108,
+      "deletions": 1,
+      "checks_head": "dc6f9e62bd897107cd07fb53d9846f88471dc36e",
+      "checks": [
+        {
+          "name": "build-and-test (windows-2022, windows-x86-binaries, Win32, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089718985/job/101640569002"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, linux-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089718985/job/101640568998"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089718985/job/101640568993"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, linux-arm64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089718985/job/101640568935"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, Valgrind, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089718985/job/101640568934"
+        },
+        {
+          "name": "build-and-test (windows-2022, Win32, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089718985/job/101640568907"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089718985/job/101640568888"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089718985/job/101640568857"
+        },
+        {
+          "name": "build-and-test (windows-2022, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089718985/job/101640568854"
+        },
+        {
+          "name": "build-and-test (windows-11-arm, windows-arm64-binaries, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089718985/job/101640568789"
+        }
+      ]
+    },
+    {
+      "number": 308,
+      "title": "Fix column-wise parameter arrays reading element 0 for fixed-length C types (#299)",
+      "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/pull/308",
+      "head_sha": "f0ccd92bc487584cd74e5f242c11093c0000dfd7",
+      "base_sha": "35fae3e58443396cb0093f725f4df2faf58776f6",
+      "draft": false,
+      "mergeable": true,
+      "changed_files": 3,
+      "additions": 198,
+      "deletions": 13,
+      "checks_head": "f0ccd92bc487584cd74e5f242c11093c0000dfd7",
+      "checks": [
+        {
+          "name": "build-and-test (ubuntu-22.04, linux-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34085329881/job/101628157022"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34085329881/job/101628157006"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, Valgrind, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34085329881/job/101628156997"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34085329881/job/101628156972"
+        },
+        {
+          "name": "build-and-test (windows-2022, Win32, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34085329881/job/101628156969"
+        },
+        {
+          "name": "build-and-test (windows-2022, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34085329881/job/101628156959"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, linux-arm64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34085329881/job/101628156943"
+        },
+        {
+          "name": "build-and-test (windows-11-arm, windows-arm64-binaries, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34085329881/job/101628156934"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x86-binaries, Win32, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34085329881/job/101628156933"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34085329881/job/101628156751"
+        }
+      ]
+    },
+    {
+      "number": 313,
+      "title": "Restore the bind-offset pointer when a parameter-array execute throws (#309)",
+      "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/pull/313",
+      "head_sha": "49ef47f7cfec61e1c03381e726b1fcdb477c698b",
+      "base_sha": "35fae3e58443396cb0093f725f4df2faf58776f6",
+      "draft": false,
+      "mergeable": true,
+      "changed_files": 5,
+      "additions": 398,
+      "deletions": 31,
+      "checks_head": "49ef47f7cfec61e1c03381e726b1fcdb477c698b",
+      "checks": [
+        {
+          "name": "build-and-test (ubuntu-22.04, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089182079/job/101639032727"
+        },
+        {
+          "name": "build-and-test (windows-2022, Win32, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089182079/job/101639032716"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x86-binaries, Win32, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089182079/job/101639032699"
+        },
+        {
+          "name": "build-and-test (windows-11-arm, windows-arm64-binaries, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089182079/job/101639032696"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, linux-arm64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089182079/job/101639032690"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089182079/job/101639032667"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, Valgrind, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089182079/job/101639032659"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089182079/job/101639032657"
+        },
+        {
+          "name": "build-and-test (windows-2022, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089182079/job/101639032638"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, linux-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089182079/job/101639032494"
+        }
+      ]
+    },
+    {
+      "number": 302,
+      "title": "Fix numeric parameters silently sent as NULL after a character-typed bind (#300)",
+      "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/pull/302",
+      "head_sha": "4629e109fe76d2ab8fce2880735dbd4f3d6779ef",
+      "base_sha": "35fae3e58443396cb0093f725f4df2faf58776f6",
+      "draft": false,
+      "mergeable": true,
+      "changed_files": 3,
+      "additions": 193,
+      "deletions": 10,
+      "checks_head": "4629e109fe76d2ab8fce2880735dbd4f3d6779ef",
+      "checks": [
+        {
+          "name": "build-and-test (ubuntu-22.04, Valgrind, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34048760719/job/101528458269"
+        },
+        {
+          "name": "build-and-test (windows-2022, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34048760719/job/101528458207"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34048760719/job/101528458204"
+        },
+        {
+          "name": "build-and-test (windows-2022, Win32, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34048760719/job/101528458199"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34048760719/job/101528458167"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, linux-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34048760719/job/101528458142"
+        },
+        {
+          "name": "build-and-test (windows-11-arm, windows-arm64-binaries, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34048760719/job/101528458141"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, linux-arm64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34048760719/job/101528458128"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34048760719/job/101528458092"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x86-binaries, Win32, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34048760719/job/101528457999"
+        }
+      ]
+    },
+    {
+      "number": 315,
+      "title": "Apply the bind offset to column-wise rowsets instead of taking the row-wise path (#306)",
+      "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/pull/315",
+      "head_sha": "5056261895f514c3c72d59e0f9102554530c39eb",
+      "base_sha": "35fae3e58443396cb0093f725f4df2faf58776f6",
+      "draft": false,
+      "mergeable": true,
+      "changed_files": 5,
+      "additions": 453,
+      "deletions": 15,
+      "checks_head": "5056261895f514c3c72d59e0f9102554530c39eb",
+      "checks": [
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, linux-arm64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089721343/job/101640575042"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089721343/job/101640574991"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, Valgrind, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089721343/job/101640574908"
+        },
+        {
+          "name": "build-and-test (windows-11-arm, windows-arm64-binaries, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089721343/job/101640574891"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089721343/job/101640574880"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, linux-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089721343/job/101640574879"
+        },
+        {
+          "name": "build-and-test (windows-2022, Win32, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089721343/job/101640574865"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x86-binaries, Win32, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089721343/job/101640574836"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089721343/job/101640574829"
+        },
+        {
+          "name": "build-and-test (windows-2022, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34089721343/job/101640574665"
+        }
+      ]
+    },
+    {
+      "number": 317,
+      "title": "Implementation descriptors and SQLColAttribute report the columns and parameters they describe (#316)",
+      "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/pull/317",
+      "head_sha": "e1e1371467e120cfaf3d4a4666338712974b8c19",
+      "base_sha": "35fae3e58443396cb0093f725f4df2faf58776f6",
+      "draft": false,
+      "mergeable": true,
+      "changed_files": 8,
+      "additions": 493,
+      "deletions": 22,
+      "checks_head": "e1e1371467e120cfaf3d4a4666338712974b8c19",
+      "checks": [
+        {
+          "name": "build-and-test (ubuntu-22.04, linux-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34095157961/job/101657084760"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34095157961/job/101657084610"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34095157961/job/101657084551"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, Valgrind, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34095157961/job/101657084522"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34095157961/job/101657084518"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, linux-arm64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34095157961/job/101657084502"
+        },
+        {
+          "name": "build-and-test (windows-11-arm, windows-arm64-binaries, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34095157961/job/101657084492"
+        },
+        {
+          "name": "build-and-test (windows-2022, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34095157961/job/101657084448"
+        },
+        {
+          "name": "build-and-test (windows-2022, Win32, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34095157961/job/101657084438"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x86-binaries, Win32, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34095157961/job/101657084329"
+        }
+      ]
+    },
+    {
+      "number": 310,
+      "title": "Honour SQL_ATTR_PARAM_OPERATION_PTR in parameter-array execution",
+      "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/pull/310",
+      "head_sha": "d862a80664d87f7566e9a9c4b9681eda61cd6a37",
+      "base_sha": "35fae3e58443396cb0093f725f4df2faf58776f6",
+      "draft": false,
+      "mergeable": true,
+      "changed_files": 3,
+      "additions": 215,
+      "deletions": 17,
+      "checks_head": "d862a80664d87f7566e9a9c4b9681eda61cd6a37",
+      "checks": [
+        {
+          "name": "build-and-test (windows-2022, windows-x86-binaries, Win32, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087189969/job/101633370500"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, Valgrind, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087189969/job/101633370487"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, linux-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087189969/job/101633370481"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087189969/job/101633370434"
+        },
+        {
+          "name": "build-and-test (windows-2022, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087189969/job/101633370403"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087189969/job/101633370388"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087189969/job/101633370382"
+        },
+        {
+          "name": "build-and-test (windows-2022, Win32, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087189969/job/101633370355"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, linux-arm64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087189969/job/101633370350"
+        },
+        {
+          "name": "build-and-test (windows-11-arm, windows-arm64-binaries, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087189969/job/101633370189"
+        }
+      ]
+    },
+    {
+      "number": 311,
+      "title": "Return the cumulative row count after a parameter-array execute",
+      "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/pull/311",
+      "head_sha": "cc72fe6b149dd6f2f1eb39c3c8421c54f7cffb34",
+      "base_sha": "35fae3e58443396cb0093f725f4df2faf58776f6",
+      "draft": false,
+      "mergeable": true,
+      "changed_files": 5,
+      "additions": 314,
+      "deletions": 24,
+      "checks_head": "cc72fe6b149dd6f2f1eb39c3c8421c54f7cffb34",
+      "checks": [
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087412520/job/101633997533"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, Valgrind, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087412520/job/101633997499"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087412520/job/101633997461"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x86-binaries, Win32, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087412520/job/101633997459"
+        },
+        {
+          "name": "build-and-test (windows-2022, Win32, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087412520/job/101633997449"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087412520/job/101633997427"
+        },
+        {
+          "name": "build-and-test (windows-11-arm, windows-arm64-binaries, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087412520/job/101633997402"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, linux-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087412520/job/101633997379"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, linux-arm64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087412520/job/101633997345"
+        },
+        {
+          "name": "build-and-test (windows-2022, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34087412520/job/101633997292"
+        }
+      ]
+    },
+    {
+      "number": 305,
+      "title": "tests: rowset fetches on every fetch path and binding layout",
+      "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/pull/305",
+      "head_sha": "1b700da3cffc488f9f560d0f154e30166946275d",
+      "base_sha": "35fae3e58443396cb0093f725f4df2faf58776f6",
+      "draft": false,
+      "mergeable": true,
+      "changed_files": 3,
+      "additions": 427,
+      "deletions": 2,
+      "checks_head": "1b700da3cffc488f9f560d0f154e30166946275d",
+      "checks": [
+        {
+          "name": "build-and-test (ubuntu-22.04, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060691075/job/101560563897"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060691075/job/101560563880"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x86-binaries, Win32, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060691075/job/101560563814"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, linux-arm64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060691075/job/101560563813"
+        },
+        {
+          "name": "build-and-test (windows-2022, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060691075/job/101560563781"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, Valgrind, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060691075/job/101560563778"
+        },
+        {
+          "name": "build-and-test (windows-2022, Win32, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060691075/job/101560563773"
+        },
+        {
+          "name": "build-and-test (windows-11-arm, windows-arm64-binaries, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060691075/job/101560563770"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060691075/job/101560563745"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, linux-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34060691075/job/101560563658"
+        }
+      ]
+    },
+    {
+      "number": 296,
+      "title": "Fix SQL_C_GUID parameter binding sending corrupted data on the wire (#295)",
+      "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/pull/296",
+      "head_sha": "b303c08def191029a4aa3443b72dd08c07c15d59",
+      "base_sha": "35fae3e58443396cb0093f725f4df2faf58776f6",
+      "draft": false,
+      "mergeable": true,
+      "changed_files": 5,
+      "additions": 508,
+      "deletions": 12,
+      "checks_head": "b303c08def191029a4aa3443b72dd08c07c15d59",
+      "checks": [
+        {
+          "name": "build-and-test (ubuntu-22.04, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34053301878/job/101540644207"
+        },
+        {
+          "name": "build-and-test (windows-2022, Win32, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34053301878/job/101540644125"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, linux-arm64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34053301878/job/101540644115"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, Valgrind, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34053301878/job/101540644110"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34053301878/job/101540644108"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34053301878/job/101540644105"
+        },
+        {
+          "name": "build-and-test (windows-11-arm, windows-arm64-binaries, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34053301878/job/101540644089"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, linux-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34053301878/job/101540644084"
+        },
+        {
+          "name": "build-and-test (windows-2022, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34053301878/job/101540644068"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x86-binaries, Win32, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34053301878/job/101540643972"
+        }
+      ]
+    },
+    {
+      "number": 292,
+      "title": "Fix silent data loss binding numeric to VARCHAR via stored procedure",
+      "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/pull/292",
+      "head_sha": "b63ba8b82869197ac72b3927e71fe18d5233bdf8",
+      "base_sha": "35fae3e58443396cb0093f725f4df2faf58776f6",
+      "draft": false,
+      "mergeable": true,
+      "changed_files": 5,
+      "additions": 941,
+      "deletions": 11,
+      "checks_head": "b63ba8b82869197ac72b3927e71fe18d5233bdf8",
+      "checks": [
+        {
+          "name": "build-and-test (ubuntu-22.04, Valgrind, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34057307908/job/101551439995"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, linux-arm64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34057307908/job/101551439961"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34057307908/job/101551439949"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, linux-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34057307908/job/101551439913"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34057307908/job/101551439904"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x86-binaries, Win32, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34057307908/job/101551439891"
+        },
+        {
+          "name": "build-and-test (windows-2022, Win32, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34057307908/job/101551439887"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34057307908/job/101551439862"
+        },
+        {
+          "name": "build-and-test (windows-11-arm, windows-arm64-binaries, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34057307908/job/101551439835"
+        },
+        {
+          "name": "build-and-test (windows-2022, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34057307908/job/101551439739"
+        }
+      ]
+    },
+    {
+      "number": 291,
+      "title": "Fix SQLWCHAR conversion paths on Linux (draft)",
+      "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/pull/291",
+      "head_sha": "0d9bce9008fd1905e1aafc12ca32829286ab6f9a",
+      "base_sha": "eb7072bba37a6834be6db0bb0f249458b322235e",
+      "draft": true,
+      "mergeable": true,
+      "changed_files": 4,
+      "additions": 340,
+      "deletions": 8,
+      "checks_head": "0d9bce9008fd1905e1aafc12ca32829286ab6f9a",
+      "checks": [
+        {
+          "name": "build-and-test (ubuntu-22.04, linux-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "failure",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/24681802041/job/72180723858"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x86-binaries, Win32, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/24681802041/job/72180723843"
+        },
+        {
+          "name": "build-and-test (windows-11-arm, windows-arm64-binaries, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/24681802041/job/72180723807"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, linux-arm64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "failure",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/24681802041/job/72180723787"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, master)",
+          "status": "completed",
+          "conclusion": "failure",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/24681802041/job/72180723783"
+        },
+        {
+          "name": "build-and-test (windows-2022, Win32, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/24681802041/job/72180723781"
+        },
+        {
+          "name": "build-and-test (windows-2022, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/24681802041/job/72180723779"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, master)",
+          "status": "completed",
+          "conclusion": "failure",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/24681802041/job/72180723770"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/24681802041/job/72180723762"
+        }
+      ]
+    },
+    {
+      "number": 319,
+      "title": "Wait timeout for FB3+",
+      "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/pull/319",
+      "head_sha": "4ed3790bd774af36552e48fb703ab82d6800563e",
+      "base_sha": "35fae3e58443396cb0093f725f4df2faf58776f6",
+      "draft": false,
+      "mergeable": true,
+      "changed_files": 2,
+      "additions": 1,
+      "deletions": 3,
+      "checks_head": "4ed3790bd774af36552e48fb703ab82d6800563e",
+      "checks": [
+        {
+          "name": "build-and-test (windows-2022, windows-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34697079864/job/103562293005"
+        },
+        {
+          "name": "build-and-test (windows-11-arm, windows-arm64-binaries, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34697079864/job/103562292977"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, Valgrind, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34697079864/job/103562292959"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, linux-arm64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34697079864/job/103562292931"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, linux-x64-binaries, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34697079864/job/103562292921"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04-arm, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34697079864/job/103562292913"
+        },
+        {
+          "name": "build-and-test (windows-2022, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34697079864/job/103562292903"
+        },
+        {
+          "name": "build-and-test (ubuntu-22.04, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34697079864/job/103562292900"
+        },
+        {
+          "name": "build-and-test (windows-2022, windows-x86-binaries, Win32, 5.0.3)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34697079864/job/103562292890"
+        },
+        {
+          "name": "build-and-test (windows-2022, Win32, master)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/actions/runs/34697079864/job/103562292829"
+        }
+      ]
+    },
+    {
+      "number": 283,
+      "title": "v5 - Firebird ODBC Driver Modernization (`fb-cpp` edition)",
+      "url": "https://github.com/FirebirdSQL/firebird-odbc-driver/pull/283",
+      "head_sha": "036836574a30b78d8c83d46d6a9afb7f59b3c77b",
+      "base_sha": "8e64f5e424e9cfcd7f71f6f3f1e520a77fd1ec0a",
+      "draft": true,
+      "mergeable": false,
+      "changed_files": 604,
+      "additions": 25674,
+      "deletions": 103052,
+      "checks_head": "036836574a30b78d8c83d46d6a9afb7f59b3c77b",
+      "checks": []
+    }
+  ]
+}

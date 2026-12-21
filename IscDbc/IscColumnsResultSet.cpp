@@ -78,12 +78,10 @@ void IscColumnsResultSet::initResultSet(IscStatement *stmt)
 
 void IscColumnsResultSet::getColumns(const char * catalog, const char * schemaPattern, const char * tableNamePattern, const char * fieldNamePattern)
 {
-	char sql[4096] = "";
-	char * pt = sql;
-	addString(pt, "select cast( '");
-	if (catalog && *catalog)
-		addString(pt, catalog);
-	addString(pt, "' as varchar(255)) as table_cat,\n"								// 1 - VARCHAR
+	std::string sql = "";
+	sql.append("select cast( ");
+	sql += literal(catalog);
+	sql.append(" as varchar(255)) as table_cat,\n"								// 1 - VARCHAR
 				"\tcast (tbl.rdb$owner_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_schem,\n"		// 2 - VARCHAR
 				"\tcast (rfr.rdb$relation_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_name,\n"		// 3 - VARCHAR NOT NULL
 				"\tcast (rfr.rdb$field_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as column_name,\n"		// 4 - VARCHAR NOT NULL
@@ -113,23 +111,22 @@ void IscColumnsResultSet::getColumns(const char * catalog, const char * schemaPa
 		"where rfr.rdb$field_source = fld.rdb$field_name\n"
 		"	and rfr.rdb$relation_name = tbl.rdb$relation_name\n");
 
-	char * ptFirst = sql + strlen(sql);
 
 	if (schemaPattern && *schemaPattern)
-		expandPattern (ptFirst, " and ","tbl.rdb$owner_name", schemaPattern);
+		expandPattern (sql, " and ","tbl.rdb$owner_name", schemaPattern);
 
 	if (tableNamePattern && *tableNamePattern)
-		expandPattern (ptFirst, " and ","rfr.rdb$relation_name", tableNamePattern);
+		expandPattern (sql, " and ","rfr.rdb$relation_name", tableNamePattern);
 
 	if (fieldNamePattern && *fieldNamePattern)
-		expandPattern (ptFirst, " and ","rfr.rdb$field_name", fieldNamePattern);
+		expandPattern (sql, " and ","rfr.rdb$field_name", fieldNamePattern);
 
-	addString(ptFirst, " order by rfr.rdb$relation_name, rfr.rdb$field_position\n");
+	sql.append(" order by rfr.rdb$relation_name, rfr.rdb$field_position\n");
 	
 #ifdef DEBUG
 	OutputDebugString (sql);
 #endif
-	prepareStatement (sql);
+	prepareStatement (sql.c_str());
 
 // SELECT returns 26 columns,
 // But all interests only 18 

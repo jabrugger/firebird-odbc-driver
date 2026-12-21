@@ -27,6 +27,9 @@
 #include "OdbcEnv.h"
 #include "OdbcConnection.h"
 #include "OdbcError.h"
+#include <climits>
+#include <vector>
+#include <cstdlib>
 
 #define LABEL_ODBC				"[ODBC Firebird Driver]";
 
@@ -502,8 +505,8 @@ OdbcError::OdbcError(int code, const char *state, JString errorMsg)
 
 	msg += errorMsg;
 	next = NULL;
-	rowNumber = 0;
-	columnNumber = 0;
+	rowNumber = SQL_NO_ROW_NUMBER;
+	columnNumber = SQL_NO_COLUMN_NUMBER;
 	connection = NULL;
 }
 
@@ -540,8 +543,8 @@ OdbcError::OdbcError(int code, int fbcode, const char *state, JString errorMsg)
 
 	msg += errorMsg;
 	next = NULL;
-	rowNumber = 0;
-	columnNumber = 0;
+	rowNumber = SQL_NO_ROW_NUMBER;
+	columnNumber = SQL_NO_COLUMN_NUMBER;
 	connection = NULL;
 }
 
@@ -550,42 +553,75 @@ OdbcError::~OdbcError()
 
 }
 
-SQLRETURN OdbcError::sqlGetDiagRec(UCHAR * stateBuffer, SQLINTEGER * nativeCodePtr, UCHAR * msgBuffer, int msgBufferLength, SWORD * msgLength)
+// SQLGetDiagRecW counts SQLWCHARs. SQLGetDiagFieldW counts bytes.
+// Keep conversion and termination independent of the application's buffer.
+static SQLRETURN diagnosticText(OdbcConnection* dbc, const char* src, SQLPOINTER dest,
+								int capacity, SQLSMALLINT* length, bool wide, bool field) try
 {
-	if (stateBuffer)
-		strcpy ((char*) stateBuffer, sqlState);
-	
-	if (nativeCodePtr)
-		*nativeCodePtr = nativeCode;
-
-	--msgBufferLength;
-	int length = (int)strlen (msg);
-
-	if (msgLength)
-		*msgLength = length;
-
-	if (msgBufferLength <= 0 || !msgBuffer)
-		return SQL_SUCCESS_WITH_INFO;
-
-	if (length <= msgBufferLength)
+	if (capacity < 0) return SQL_ERROR;
+	size_t count = strlen(src);
+	std::vector<SQLWCHAR> units;
+	const size_t width = wide ? sizeof(SQLWCHAR) : 1;
+	const size_t scale = field ? width : 1;
+	if (wide)
+	{
+		std::vector<wchar_t> tmp(count + 1);
+		const size_t n = dbc ? dbc->MbsToWcs(tmp.data(), src, count + 1)
+							 : std::mbstowcs(tmp.data(), src, count + 1);
+		if (n == (size_t)-1) return SQL_ERROR;
+		for (wchar_t ch : tmp)
 		{
-		strcpy ((char*) msgBuffer, msg);
-		msgBuffer [length] = 0;
+			if (!ch) break;
+			unsigned int cp = (unsigned int)ch;
+			if (sizeof(SQLWCHAR) == 2 && cp > 0xffff)
+			{
+				if (cp > 0x10ffff) return SQL_ERROR;
+				cp -= 0x10000;
+				units.push_back((SQLWCHAR)(0xd800 + (cp >> 10)));
+				cp = 0xdc00 + (cp & 1023);
+			}
+			units.push_back((SQLWCHAR)cp);
 		}
-	else
-		{
-		memcpy (msgBuffer, msg, msgBufferLength);
-		msgBuffer [msgBufferLength] = 0;
-		return SQL_SUCCESS_WITH_INFO;
-		}
-
-	return SQL_SUCCESS;
+		count = units.size();
+	}
+	if (length) *length = count > SHRT_MAX / scale ? SQL_NO_TOTAL : (SQLSMALLINT)(count * scale);
+	if (!dest) return SQL_SUCCESS;
+	const size_t slots = (size_t)capacity / scale;
+	if (!slots) return SQL_SUCCESS_WITH_INFO;
+	size_t copied = count < slots ? count : slots - 1;
+	if (wide && copied && copied < count &&
+		units[copied - 1] >= 0xd800 && units[copied - 1] <= 0xdbff)
+		--copied;
+	if (copied) memcpy(dest, wide ? (const void*)units.data() : (const void*)src, copied * width);
+	memset((char*)dest + copied * width, 0, width);
+	return copied == count ? SQL_SUCCESS : SQL_SUCCESS_WITH_INFO;
+}
+catch (...)
+{
+	return SQL_ERROR;
 }
 
-SQLRETURN OdbcError::sqlGetDiagField(int diagId, SQLPOINTER ptr, int msgBufferLength, SQLSMALLINT *msgLength)
+SQLRETURN OdbcError::wideRecord(SQLWCHAR* state, SQLINTEGER* code, SQLWCHAR* text,
+								int capacity, SQLSMALLINT* length)
+{
+	if (state) for (int i = 0; i < 6; ++i) state[i] = sqlState[i];
+	if (code) *code = nativeCode;
+	return diagnosticText(connection, msg, text, capacity, length, true, false);
+}
+
+SQLRETURN OdbcError::sqlGetDiagRec(UCHAR* state, SQLINTEGER* code, UCHAR* text,
+								  int capacity, SWORD* length)
+{
+	if (state) memcpy(state, sqlState, 6);
+	if (code) *code = nativeCode;
+	return diagnosticText(connection, msg, text, capacity, length, false, false);
+}
+
+SQLRETURN OdbcError::sqlGetDiagField(int diagId, SQLPOINTER ptr, int msgBufferLength,
+									SQLSMALLINT* msgLength, bool wide)
 {
 	const char *string = NULL;
-	int value;
+
 
 	switch (diagId)
 		{
@@ -626,52 +662,26 @@ SQLRETURN OdbcError::sqlGetDiagField(int diagId, SQLPOINTER ptr, int msgBufferLe
 			break;
 		
 		case SQL_DIAG_NATIVE:
-			value = nativeCode;
-			break;
+			if (ptr) *(SQLINTEGER*)ptr = nativeCode;
+			return SQL_SUCCESS;
 		
 		case SQL_DIAG_SQLSTATE:
 			string = sqlState;
 			break;			
 
 		case SQL_DIAG_ROW_NUMBER:
-			value = rowNumber;
-			break;
+			if (ptr) *(SQLLEN*)ptr = rowNumber;
+			return SQL_SUCCESS;
 
 		case SQL_DIAG_COLUMN_NUMBER:
-			value = columnNumber;
-			break;
+			if (ptr) *(SQLINTEGER*)ptr = columnNumber;
+			return SQL_SUCCESS;
 
 		default:
 			return SQL_ERROR;
 		}
 
-	if (!string)
-		{
-		*(SQLINTEGER*) ptr = value;
-		return SQL_SUCCESS;
-		}
-
-	--msgBufferLength;
-	char *msgBuffer = (char*) ptr;
-	int length = (int)strlen (string);
-
-	if (msgLength)
-		*msgLength = length;
-
-	if (msgBufferLength <= 0 || !ptr)
-		return SQL_SUCCESS_WITH_INFO;
-
-	if (length <= msgBufferLength)
-		{
-		strcpy ((char*) msgBuffer, string);
-		msgBuffer [length] = 0;
-		return SQL_SUCCESS;
-		}
-
-	memcpy (msgBuffer, string, msgBufferLength);
-	msgBuffer [msgBufferLength] = 0;
-
-	return SQL_SUCCESS_WITH_INFO;
+	return diagnosticText(connection, string ? string : "", ptr, msgBufferLength, msgLength, wide, true);
 }
 
 void OdbcError::setRowNumber(int number)

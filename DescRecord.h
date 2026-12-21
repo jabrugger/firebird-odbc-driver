@@ -26,6 +26,7 @@
 #if !defined(_DESCRECORD_H_)
 #define _DESCRECORD_H_
 
+#include <vector>
 #include "OdbcConvert.h"
 
 namespace OdbcJdbcLibrary {
@@ -64,6 +65,8 @@ public:
 	int				isBlobOrArray;
 	bool			data_at_exec;
 	bool			startedTransfer;
+	// Converters may retain fixed-size input until the statement executes.
+	std::vector<SQLCHAR> putBuffer;
 	int				sizeColumnExtendedFetch;
 	SQLINTEGER		dataOffset;
 	int				currentFetched;
