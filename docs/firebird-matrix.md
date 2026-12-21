@@ -1,12 +1,20 @@
 # Firebird ODBC compatibility matrix
 
-On 2026-12-20 the fork tested the latest stable patch of **each maintained Firebird major version** listed by the [Firebird project](https://www.firebirdsql.org/en/downloads/). The results apply to [source 9019e1f](https://github.com/jabrugger/firebird-odbc-driver/commit/9019e1f2c7436889e62f07603a5f161e358b1c15) on the remediation branch. They do not certify a released driver or the default branch.
+These Windows x64 results cover [integration commit 100dcfc](https://github.com/jabrugger/firebird-odbc-driver/commit/100dcfc135df2818788dbe4478394345065c7feb) of the fork. The same Release DLL ran against isolated UTF8 databases on all three Firebird major versions in the test matrix. This records a source build, not a release.
 
 | Engine | Windows x64 build | Discovered | Passed | Skipped | Failed |
 | --- | --- | ---: | ---: | ---: | ---: |
-| [3.0.14](https://github.com/FirebirdSQL/firebird/releases/tag/v3.0.14) | 33856 | 527 | 520 | 7 | 0 |
-| [4.0.7](https://github.com/FirebirdSQL/firebird/releases/tag/v4.0.7) | 3271 | 527 | 527 | 0 | 0 |
-| [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 1812 | 527 | 527 | 0 | 0 |
+| [3.0.14](https://github.com/FirebirdSQL/firebird/releases/tag/v3.0.14) | 33856 | 545 | 538 | 7 | 0 |
+| [4.0.7](https://github.com/FirebirdSQL/firebird/releases/tag/v4.0.7) | 3271 | 545 | 545 | 0 | 0 |
+| [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 1812 | 545 | 545 | 0 | 0 |
+
+## Fork integration
+
+The [545-case results](../audit/2026-12-20/firebird-matrix-integration.json) combine the changes through #70 with fork master at ada6f81. All previous passes were retained. The 18 additional cases include connection reset, descriptor widths, numeric buffer validation, scalar escapes, memory handling and repeated savepoint rollback. The empty ConnSettings compatibility check is active again. Executing SQL on login remains unsupported.
+
+The [upstream savepoint PR](https://github.com/FirebirdSQL/firebird-odbc-driver/pull/322) has its own validation. With the three new tests applied to upstream 35fae3e, both savepoint cases failed and the full rollback control passed on each engine. All three passed on each engine with the isolated patch. This is separate from the fork suite.
+
+**Scope.** Track issues that apply to the current driver for Firebird 3 and later. Exclude reports confined to the legacy 2.x driver. Reproduce older reports on current source before proposing a patch. Linux and sanitizers remain unverified.
 
 ## Unicode statements and fixed CHAR data
 

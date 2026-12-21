@@ -144,8 +144,8 @@ lengths and independence after rebinding the source, rather than just the record
 
 ## Reading output
 
-See the [matrix](../docs/firebird-matrix.md) and [individual results](../audit/2026-12-20/firebird-matrix-statement-text.json).
-The Windows run includes 527 cases. Eight new regressions cover Unicode input, encoding and fixed CHAR retrieval. Six direct diagnostic regressions cover records, fields, legacy reads and UTF8 engine messages. The runner supplies a unique path for
+See the [matrix](../docs/firebird-matrix.md) and [individual results](../audit/2026-12-20/firebird-matrix-integration.json).
+The Windows run includes 545 cases, including 18 integration cases added since PR #70. Eight regressions cover Unicode input, encoding and fixed CHAR retrieval. Six direct diagnostic regressions cover records, fields, legacy reads and UTF8 engine messages. The runner supplies a unique path for
 DirectDriverTest.CreateDatabaseWithQuotedPath via FIREBIRD_ODBC_CREATE_TEST.
 It leaves the additional UTF8 database alongside the main database under the
 run UUID. Outside this harness the creation case skips if that variable is absent.
