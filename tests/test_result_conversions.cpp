@@ -445,3 +445,108 @@ TEST_F(ResultConversionsTest, SmallintToSShort) {
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
     EXPECT_EQ(val, -32000);
 }
+
+TEST_F(ResultConversionsTest, ExactIntegerWideBytes) {
+    ExecDirect("SELECT -12345, CAST(0 AS SMALLINT), CAST('-9223372036854775808' AS BIGINT) FROM RDB$DATABASE");
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    SQLWCHAR out[22] = {};
+    SQLLEN length = -1;
+    int column = 0;
+    for (const char* expected : {"-12345", "0", "-9223372036854775808"}) {
+        const size_t n = strlen(expected);
+        out[n + 1] = 77;
+        ASSERT_EQ(SQLGetData(hStmt, ++column, SQL_C_WCHAR, out, (n + 1) * sizeof(SQLWCHAR), &length),
+                  SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+        EXPECT_EQ(length, (SQLLEN)(n * sizeof(SQLWCHAR)));
+        for (size_t i = 0; i < n; ++i) EXPECT_EQ(out[i], expected[i]);
+        EXPECT_EQ(out[n], 0);
+        EXPECT_EQ(out[n + 1], 77);
+    }
+}
+
+TEST_F(ResultConversionsTest, IntegerPartMustFit) {
+    ExecDirect("SELECT 12345, 12345, 0, 0 FROM RDB$DATABASE");
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    SQLLEN length = 0;
+    SQLWCHAR wide[8] = {};
+    wide[5] = 77;
+    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_WCHAR, wide, 5 * sizeof(SQLWCHAR), &length), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "22003");
+    EXPECT_EQ(wide[5], 77);
+    SQLCHAR narrow[8] = {};
+    narrow[5] = 77;
+    ASSERT_EQ(SQLGetData(hStmt, 2, SQL_C_CHAR, narrow, 5, &length), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "22003");
+    EXPECT_EQ(narrow[5], 77);
+    wide[0] = 88;
+    ASSERT_EQ(SQLGetData(hStmt, 3, SQL_C_WCHAR, wide, 1, &length), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "22003");
+    EXPECT_EQ(wide[0], 88);
+    narrow[0] = 99;
+    ASSERT_EQ(SQLGetData(hStmt, 4, SQL_C_CHAR, narrow, 0, &length), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "22003");
+    EXPECT_EQ(narrow[0], 99);
+}
+
+TEST_F(ResultConversionsTest, FractionOnlyTruncation) {
+    ExecDirect("SELECT CAST(-12.34 AS NUMERIC(9,2)), CAST(0.07 AS NUMERIC(9,2)) FROM RDB$DATABASE");
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    SQLLEN length = -1;
+    SQLWCHAR out[7] = {};
+    out[6] = 55;
+    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_WCHAR, out, 6 * sizeof(SQLWCHAR), &length), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "01004");
+    EXPECT_EQ(length, (SQLLEN)(6 * sizeof(SQLWCHAR)));
+    for (int i = 0; i < 6; ++i) EXPECT_EQ(out[i], "-12.3"[i]);
+    EXPECT_EQ(out[6], 55);
+    SQLCHAR text[5] = {};
+    ASSERT_EQ(SQLGetData(hStmt, 2, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+    EXPECT_STREQ((char*)text, "0.07");
+    EXPECT_EQ(length, 4);
+}
+
+TEST_F(ResultConversionsTest, BoundNumericRowStatus) {
+    SQLUSMALLINT status[2] = {99, 99};
+    SQLWCHAR values[2][3] = {};
+    SQLLEN lengths[2] = {};
+    SQLULEN count = 0;
+    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_ROW_ARRAY_SIZE, (SQLPOINTER)2, 0), SQL_SUCCESS);
+    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_ROW_STATUS_PTR, status, 0), SQL_SUCCESS);
+    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_ROWS_FETCHED_PTR, &count, 0), SQL_SUCCESS);
+    ExecDirect("SELECT 12 FROM RDB$DATABASE UNION ALL SELECT 12345 FROM RDB$DATABASE ORDER BY 1");
+    ASSERT_EQ(SQLBindCol(hStmt, 1, SQL_C_WCHAR, values, sizeof(values[0]), lengths), SQL_SUCCESS);
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "22003");
+    EXPECT_EQ(count, 2u);
+    EXPECT_EQ(status[0], SQL_ROW_SUCCESS);
+    EXPECT_EQ(status[1], SQL_ROW_ERROR);
+    EXPECT_EQ(values[0][0], '1');
+    EXPECT_EQ(values[0][1], '2');
+    EXPECT_EQ(values[0][2], 0);
+}
+
+TEST_F(ResultConversionsTest, StaticNumericOverflow) {
+    SQLUSMALLINT status = 99;
+    SQLCHAR text[5] = {};
+    SQLLEN length = 0;
+    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_CURSOR_TYPE, (SQLPOINTER)SQL_CURSOR_STATIC, 0), SQL_SUCCESS);
+    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_ROW_STATUS_PTR, &status, 0), SQL_SUCCESS);
+    ExecDirect("SELECT 12345 FROM RDB$DATABASE");
+    ASSERT_EQ(SQLBindCol(hStmt, 1, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+    ASSERT_EQ(SQLFetchScroll(hStmt, SQL_FETCH_FIRST, 0), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "22003");
+    EXPECT_EQ(status, SQL_ROW_ERROR);
+}
+
+TEST_F(ResultConversionsTest, PackedNumericMinimumBigint) {
+    ExecDirect("SELECT CAST('-9223372036854775808' AS BIGINT) FROM RDB$DATABASE");
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    SQL_NUMERIC_STRUCT number = {};
+    SQLLEN length = 0;
+    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_NUMERIC, &number, sizeof(number), &length), SQL_SUCCESS);
+    EXPECT_EQ(length, (SQLLEN)sizeof(number));
+    EXPECT_EQ(number.sign, 0);
+    EXPECT_EQ(number.scale, 0);
+    for (size_t i = 0; i < sizeof(number.val); ++i)
+        EXPECT_EQ(number.val[i], i == 7 ? 128 : 0);
+}

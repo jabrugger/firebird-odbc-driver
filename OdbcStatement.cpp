@@ -644,6 +644,8 @@ void OdbcStatement::delBindColumn(int column)
 SQLRETURN OdbcStatement::sqlBindCol(int column, int targetType, SQLPOINTER targetValuePtr, SQLLEN bufferLength, SQLLEN * indPtr)
 {
 	clearErrors();
+	if (bufferLength < 0)
+		return sqlReturn(SQL_ERROR, "HY090", "Invalid buffer length");
 
 	if (column < 0)
 		return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
@@ -764,6 +766,26 @@ void OdbcStatement::setZeroColumn(int column)
 }
 
 inline
+namespace {
+struct FetchResults
+{
+	int errors = 0;
+	bool warning = false;
+
+	void record(SQLUSMALLINT* statuses, int row, SQLRETURN rc)
+	{
+		if (rc == SQL_ERROR) ++errors;
+		if (rc == SQL_SUCCESS_WITH_INFO) warning = true;
+		if (statuses)
+			statuses[row] = rc == SQL_ERROR ? SQL_ROW_ERROR :
+				(rc == SQL_SUCCESS_WITH_INFO ? SQL_ROW_SUCCESS_WITH_INFO : SQL_ROW_SUCCESS);
+	}
+
+	bool hasDiagnostics() const { return errors || warning; }
+	SQLRETURN code(int rows) const { return errors == rows ? SQL_ERROR : SQL_SUCCESS_WITH_INFO; }
+};
+}
+
 SQLRETURN OdbcStatement::fetchData()
 {
 	ActiveOperation operation(*this);
@@ -787,6 +809,7 @@ SQLRETURN OdbcStatement::fetchData()
 	try
 	{
 		int nRow = 0;
+		FetchResults results;
 
 		if ( !eof )
 		{
@@ -802,8 +825,7 @@ SQLRETURN OdbcStatement::fetchData()
 					++countFetched;
 					++rowNumber; // Should stand only here!!!
 
-					if ( fetchRetData == SQL_RD_ON )
-						returnData();
+					results.record(statusPtr, nRow, fetchRetData == SQL_RD_ON ? returnData() : SQL_SUCCESS);
 					
 					bindOffsetPtrTmp += rowBindType;
 					++nRow;
@@ -811,8 +833,6 @@ SQLRETURN OdbcStatement::fetchData()
 					if (maxRows && nRow == maxRows)
 						break;
 				}
-				if ( statusPtr && nRow )
-					memset(statusPtr, SQL_ROW_SUCCESS, sizeof(*statusPtr) * nRow);
 			}
 			else // if ( schemaExtendedFetchData )
 			{
@@ -824,8 +844,7 @@ SQLRETURN OdbcStatement::fetchData()
 					++countFetched;
 					++rowNumber; // Should stand only here!!!
 
-					if ( fetchRetData == SQL_RD_ON )
-						returnDataFromExtendedFetch();
+					results.record(statusPtr, nRow, fetchRetData == SQL_RD_ON ? returnDataFromExtendedFetch() : SQL_SUCCESS);
 					
 					bindOffsetPtrInd += sizeof(SQLLEN);
 					++bindOffsetPtrTmp;
@@ -834,8 +853,6 @@ SQLRETURN OdbcStatement::fetchData()
 					if ( maxRows && nRow == maxRows )
 						break;
 				}
-				if ( statusPtr && nRow )
-					memset(statusPtr, SQL_ROW_SUCCESS, sizeof(*statusPtr) * nRow);
 			}
 
 			*rowCountPt = nRow;
@@ -855,6 +872,7 @@ SQLRETURN OdbcStatement::fetchData()
 				else if ( !nRow )
 					return SQL_NO_DATA;
 			}
+			if (results.hasDiagnostics()) return results.code(nRow);
 		}
 		else
 		{
@@ -1102,6 +1120,7 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 	if( rowNumber >= 0 && rowNumber < sqlDiagCursorRowCount )
 	{
 		int nRow = 0;
+		FetchResults results;
 		resultSet->setPosRowInSet(rowNumber);
 		resultSet->currRowsetStart();
 		eof = false;
@@ -1132,7 +1151,7 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 					++countFetched;
 					++rowNumber; // Should stand only here!!!
 
-					returnData();
+					results.record(statusPtr, nRow, returnData());
 
 					bindOffsetPtrTmp += rowBindType;
 					++nRow;
@@ -1140,8 +1159,6 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 					if (maxRows && nRow == maxRows)
 						break;
 				}
-				if ( statusPtr )
-					memset(statusPtr, SQL_ROW_SUCCESS, sizeof(*statusPtr) * nRow);
 			}
 			else
 			{
@@ -1154,7 +1171,7 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 					++countFetched;
 					++rowNumber; // Should stand only here!!!
 
-					returnDataFromExtendedFetch();
+					results.record(statusPtr, nRow, returnDataFromExtendedFetch());
 
 					bindOffsetPtrInd += sizeof(SQLLEN);
 					++bindOffsetPtrTmp;
@@ -1163,8 +1180,6 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 					if ( maxRows && nRow == maxRows )
 						break;
 				}
-				if ( statusPtr )
-					memset(statusPtr, SQL_ROW_SUCCESS, sizeof(*statusPtr) * nRow);
 			}
 			
 			*rowCountPt = nRow;
@@ -1189,6 +1204,7 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 			}
 		}
 
+		if (results.hasDiagnostics()) return results.code(nRow);
 		return sqlSuccess();
 	}
 	else if ( rowNumber < 0 )
@@ -1266,6 +1282,20 @@ SQLRETURN OdbcStatement::sqlExtendedFetch(int orientation, int offset, SQLULEN *
 		isFetchStaticCursor = isStaticCursor();
 	}
 
+	// SQLExtendedFetch supplies per-call pointers. Do not retain them on
+	// the statement after the caller's storage may have gone out of scope.
+	struct RestoreFetchPointers
+	{
+		OdbcDesc* descriptor;
+		SQLULEN* count;
+		SQLUSMALLINT* status;
+		~RestoreFetchPointers()
+		{
+			descriptor->headRowsProcessedPtr = count;
+			descriptor->headArrayStatusPtr = status;
+		}
+	} restore{implementationRowDescriptor, implementationRowDescriptor->headRowsProcessedPtr,
+			  implementationRowDescriptor->headArrayStatusPtr};
 	implementationRowDescriptor->headRowsProcessedPtr = rowCountPointer;
 	implementationRowDescriptor->headArrayStatusPtr = rowStatusArray;
 
@@ -1893,6 +1923,8 @@ SQLRETURN OdbcStatement::prepareGetData(int column, DescRecord *recordARD)
 SQLRETURN OdbcStatement::sqlGetData(int column, int cType, PTR pointer, SQLLEN bufferLength, SQLLEN * indicatorPointer)
 {
 	clearErrors();
+	if (bufferLength < 0)
+		return sqlReturn(SQL_ERROR, "HY090", "Invalid buffer length");
 
 	if( !implementationGetDataDescriptor )
 	{
@@ -2610,6 +2642,10 @@ SQLRETURN OdbcStatement::sqlGetStmtAttr(int attribute, SQLPOINTER ptr, int buffe
 		case SQL_ATTR_ROW_BIND_TYPE:
 			value = applicationRowDescriptor->headBindType;
 			TRACE02(SQL_ATTR_ROW_BIND_TYPE,value);
+			break;
+
+		case SQL_ATTR_ROWS_FETCHED_PTR:
+			value = (intptr_t)implementationRowDescriptor->headRowsProcessedPtr;
 			break;
 
 		case SQL_ATTR_ROW_STATUS_PTR:
