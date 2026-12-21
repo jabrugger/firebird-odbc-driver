@@ -242,6 +242,7 @@ SQLRETURN SQL_API SQLColAttributesW( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 								    SQLSMALLINT bufferLength, SQLSMALLINT *stringLength,
 								    SQLLEN *numericAttribute )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLColAttributesW");
 	GUARD_HSTMT( hStmt );
 
@@ -281,6 +282,7 @@ SQLRETURN SQL_API SQLConnectW( SQLHDBC hDbc,
 						      SQLWCHAR *userName, SQLSMALLINT nameLength2,
 						      SQLWCHAR *authentication, SQLSMALLINT nameLength3 )
 {
+	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLConnectW");
 	GUARD_HDBC( hDbc );
 
@@ -315,6 +317,7 @@ SQLRETURN SQL_API SQLDescribeColW( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 								  SQLULEN *columnSize, SQLSMALLINT *decimalDigits,
 								  SQLSMALLINT *nullable )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLDescribeColW");
 	GUARD_HSTMT( hStmt );
 
@@ -365,6 +368,7 @@ SQLRETURN SQL_API SQLErrorW( SQLHENV hEnv,
 
 SQLRETURN SQL_API SQLExecDirectW( SQLHSTMT hStmt, SQLWCHAR *statementText, SQLINTEGER textLength )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLExecDirectW");
 	GUARD_HSTMT( hStmt );
 
@@ -378,6 +382,7 @@ SQLRETURN SQL_API SQLExecDirectW( SQLHSTMT hStmt, SQLWCHAR *statementText, SQLIN
 SQLRETURN SQL_API SQLGetCursorNameW( SQLHSTMT hStmt, SQLWCHAR *cursorName,
 									SQLSMALLINT bufferLength,  SQLSMALLINT *nameLength )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetCursorNameW");
 	GUARD_HSTMT( hStmt );
 
@@ -393,6 +398,7 @@ SQLRETURN SQL_API SQLGetCursorNameW( SQLHSTMT hStmt, SQLWCHAR *cursorName,
 SQLRETURN SQL_API SQLPrepareW( SQLHSTMT hStmt,
 							 SQLWCHAR *statementText, SQLINTEGER textLength )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLPrepareW");
 	GUARD_HSTMT( hStmt );
 
@@ -406,6 +412,7 @@ SQLRETURN SQL_API SQLPrepareW( SQLHSTMT hStmt,
 SQLRETURN SQL_API SQLSetCursorNameW( SQLHSTMT hStmt, SQLWCHAR *cursorName,
 									SQLSMALLINT nameLength )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetCursorNameW");
 	GUARD_HSTMT( hStmt );
 
@@ -422,6 +429,7 @@ SQLRETURN SQL_API SQLColumnsW( SQLHSTMT hStmt,
 							  SQLWCHAR *tableName, SQLSMALLINT nameLength3,
 							  SQLWCHAR *columnName, SQLSMALLINT nameLength4 )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLColumnsW");
 	GUARD_HSTMT( hStmt );
 
@@ -443,6 +451,7 @@ SQLRETURN SQL_API SQLDriverConnectW( SQLHDBC hDbc, SQLHWND hWnd, SQLWCHAR *szCon
 									SQLSMALLINT cbConnStrOutMax, SQLSMALLINT *pcbConnStrOut,
 									SQLUSMALLINT fDriverCompletion )
 {
+	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLDriverConnectW");
 	GUARD_HDBC( hDbc );
 
@@ -472,6 +481,7 @@ SQLRETURN SQL_API SQLDriverConnectW( SQLHDBC hDbc, SQLHWND hWnd, SQLWCHAR *szCon
 
 SQLRETURN SQL_API SQLGetConnectOptionW( SQLHDBC hDbc, SQLUSMALLINT option, SQLPOINTER value )
 {
+	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetConnectOptionW");
 	GUARD_HDBC( hDbc );
 
@@ -503,6 +513,7 @@ SQLRETURN SQL_API SQLGetConnectOptionW( SQLHDBC hDbc, SQLUSMALLINT option, SQLPO
 SQLRETURN SQL_API SQLGetInfoW( SQLHDBC hDbc, SQLUSMALLINT infoType, SQLPOINTER infoValue,
 							  SQLSMALLINT bufferLength, SQLSMALLINT *stringLength )
 {
+	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetInfoW");
 	GUARD_HDBC( hDbc );
 
@@ -573,6 +584,7 @@ SQLRETURN SQL_API SQLGetInfoW( SQLHDBC hDbc, SQLUSMALLINT infoType, SQLPOINTER i
 
 SQLRETURN SQL_API SQLGetTypeInfoW( SQLHSTMT hStmt, SQLSMALLINT dataType )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetTypeInfoW");
 	GUARD_HSTMT( hStmt );
 
@@ -583,6 +595,7 @@ SQLRETURN SQL_API SQLGetTypeInfoW( SQLHSTMT hStmt, SQLSMALLINT dataType )
 
 SQLRETURN SQL_API SQLSetConnectOptionW( SQLHDBC hDbc, SQLUSMALLINT option, SQLULEN value )
 {
+	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetConnectOptionW");
 	GUARD_HDBC( hDbc );
 
@@ -613,6 +626,7 @@ SQLRETURN SQL_API SQLSpecialColumnsW( SQLHSTMT hStmt, SQLUSMALLINT identifierTyp
 									 SQLWCHAR *tableName, SQLSMALLINT nameLength3,
 									 SQLUSMALLINT scope, SQLUSMALLINT nullable )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSpecialColumnsW");
 	GUARD_HSTMT( hStmt );
 
@@ -635,6 +649,7 @@ SQLRETURN SQL_API SQLStatisticsW( SQLHSTMT hStmt,
 								 SQLWCHAR *tableName, SQLSMALLINT nameLength3,
 								 SQLUSMALLINT unique, SQLUSMALLINT reserved )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLStatisticsW");
 	GUARD_HSTMT( hStmt );
 
@@ -656,6 +671,7 @@ SQLRETURN SQL_API SQLTablesW( SQLHSTMT hStmt,
 							 SQLWCHAR *tableName, SQLSMALLINT nameLength3,
 							 SQLWCHAR *tableType, SQLSMALLINT nameLength4 )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLTablesW");
 	GUARD_HSTMT( hStmt );
 
@@ -677,6 +693,7 @@ SQLRETURN SQL_API SQLBrowseConnectW( SQLHDBC hDbc,
 									SQLWCHAR *szConnStrOut, SQLSMALLINT cbConnStrOutMax,
 									SQLSMALLINT *pcbConnStrOut )
 {
+	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLBrowseConnectW");
 	GUARD_HDBC( hDbc );
 
@@ -699,6 +716,7 @@ SQLRETURN SQL_API SQLDataSourcesW( SQLHENV hEnv,
 								  SQLWCHAR *description, SQLSMALLINT bufferLength2,
 								  SQLSMALLINT *nameLength2 )
 {
+	if (!hEnv) return SQL_INVALID_HANDLE;
 	TRACE ("SQLDataSourcesW");
 	GUARD_ENV( hEnv );
 
@@ -720,6 +738,7 @@ SQLRETURN SQL_API SQLForeignKeysW( SQLHSTMT hStmt,
 								  SQLWCHAR *szFkSchemaName, SQLSMALLINT cbFkSchemaName,
 								  SQLWCHAR *szFkTableName, SQLSMALLINT cbFkTableName )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLForeignKeysW");
 	GUARD_HSTMT( hStmt );
 
@@ -745,6 +764,7 @@ SQLRETURN SQL_API SQLNativeSqlW( SQLHDBC hDbc,
 								SQLWCHAR *szSqlStr, SQLINTEGER cbSqlStrMax,
 								SQLINTEGER *pcbSqlStr )
 {
+	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLNativeSqlW");
 	GUARD_HDBC( hDbc );
 
@@ -769,6 +789,7 @@ SQLRETURN SQL_API SQLPrimaryKeysW( SQLHSTMT hStmt,
 								  SQLWCHAR *szSchemaName, SQLSMALLINT cbSchemaName,
 								  SQLWCHAR *szTableName, SQLSMALLINT cbTableName )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLPrimaryKeysW");
 	GUARD_HSTMT( hStmt );
 
@@ -789,6 +810,7 @@ SQLRETURN SQL_API SQLProcedureColumnsW( SQLHSTMT hStmt,
 									   SQLWCHAR *szProcName, SQLSMALLINT cbProcName,
 									   SQLWCHAR *szColumnName, SQLSMALLINT cbColumnName )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLProcedureColumnsW");
 	GUARD_HSTMT( hStmt );
 
@@ -810,6 +832,7 @@ SQLRETURN SQL_API SQLProceduresW( SQLHSTMT hStmt,
 								 SQLWCHAR *szSchemaName, SQLSMALLINT cbSchemaName,
 								 SQLWCHAR *szProcName, SQLSMALLINT cbProcName )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLProceduresW");
 	GUARD_HSTMT( hStmt );
 
@@ -829,6 +852,7 @@ SQLRETURN SQL_API SQLTablePrivilegesW( SQLHSTMT hStmt,
 									  SQLWCHAR *szSchemaName, SQLSMALLINT cbSchemaName,
 									  SQLWCHAR *szTableName, SQLSMALLINT cbTableName )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLTablePrivilegesW");
 	GUARD_HSTMT( hStmt );
 
@@ -849,6 +873,7 @@ SQLRETURN SQL_API SQLColumnPrivilegesW( SQLHSTMT hStmt,
 									   SQLWCHAR *szTableName, SQLSMALLINT cbTableName,
 									   SQLWCHAR *szColumnName, SQLSMALLINT cbColumnName )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLColumnPrivilegesW");
 	GUARD_HSTMT( hStmt );
 
@@ -871,6 +896,7 @@ SQLRETURN SQL_API SQLDriversW( SQLHENV hEnv, SQLUSMALLINT fDirection,
 							  SQLWCHAR *szDriverAttributes, SQLSMALLINT cbDrvrAttrMax,
 							  SQLSMALLINT *pcbDrvrAttr )
 {
+	if (!hEnv) return SQL_INVALID_HANDLE;
 	TRACE ("SQLDriversW");
 	GUARD_ENV( hEnv );
 
@@ -931,6 +957,7 @@ SQLRETURN SQL_API SQLGetConnectAttrW( SQLHDBC hDbc,
 								     SQLINTEGER attribute, SQLPOINTER value,
 								     SQLINTEGER bufferLength, SQLINTEGER *stringLength )
 {
+	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetConnectAttrW");
 	GUARD_HDBC( hDbc );
 
@@ -959,6 +986,7 @@ SQLRETURN SQL_API SQLGetDescFieldW( SQLHDESC hDesc, SQLSMALLINT recNumber,
 								   SQLSMALLINT fieldIdentifier, SQLPOINTER value, 
 								   SQLINTEGER bufferLength, SQLINTEGER *stringLength )
 {
+	if (!hDesc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDescFieldW");
 	GUARD_HDESC( hDesc );
 
@@ -1001,6 +1029,7 @@ SQLRETURN SQL_API SQLGetDescRecW( SQLHDESC hDesc,
 								 SQLLEN     *length, SQLSMALLINT *precision, 
 								 SQLSMALLINT *scale, SQLSMALLINT *nullable )
 {
+	if (!hDesc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDescRecW");
 	GUARD_HDESC( hDesc );
 
@@ -1019,6 +1048,7 @@ SQLRETURN SQL_API SQLGetDiagFieldW( SQLSMALLINT handleType, SQLHANDLE handle,
 								   SQLPOINTER diagInfo, SQLSMALLINT bufferLength,
 								   SQLSMALLINT *stringLength )
 {
+	if (!handle) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDiagFieldW");
 	GUARD_HTYPE( handle, handleType );
 
@@ -1053,6 +1083,7 @@ SQLRETURN SQL_API SQLGetDiagRecW( SQLSMALLINT handleType, SQLHANDLE handle,
 								 SQLINTEGER *nativeError, SQLWCHAR *messageText,
 								 SQLSMALLINT bufferLength, SQLSMALLINT *textLength )
 {
+	if (!handle) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDiagRecW");
 	GUARD_HTYPE( handle, handleType );
 
@@ -1079,6 +1110,7 @@ SQLRETURN SQL_API SQLGetStmtAttrW( SQLHSTMT hStmt,
 								  SQLINTEGER attribute, SQLPOINTER value,
 								  SQLINTEGER bufferLength, SQLINTEGER *stringLength )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetStmtAttrW");
 	GUARD_HSTMT( hStmt );
 
@@ -1109,6 +1141,7 @@ SQLRETURN SQL_API SQLGetStmtAttrW( SQLHSTMT hStmt,
 SQLRETURN SQL_API SQLSetConnectAttrW( SQLHDBC hDbc, SQLINTEGER attribute,
 									 SQLPOINTER value, SQLINTEGER stringLength )
 {
+	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetConnectAttrW");
 	GUARD_HDBC( hDbc );
 
@@ -1139,6 +1172,7 @@ SQLRETURN SQL_API SQLSetDescFieldW( SQLHDESC hDesc,
 								   SQLSMALLINT recNumber, SQLSMALLINT fieldIdentifier,
 								   SQLPOINTER value, SQLINTEGER bufferLength )
 {
+	if (!hDesc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetDescFieldW");
 	GUARD_HDESC( hDesc );
 
@@ -1181,6 +1215,7 @@ SQLRETURN SQL_API SQLSetDescFieldW( SQLHDESC hDesc,
 SQLRETURN SQL_API SQLSetStmtAttrW( SQLHSTMT hStmt, SQLINTEGER attribute,
 								  SQLPOINTER value, SQLINTEGER stringLength )
 {
+	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetStmtAttrW");
 	GUARD_HSTMT( hStmt );
 
