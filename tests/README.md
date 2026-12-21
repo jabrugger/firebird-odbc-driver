@@ -137,8 +137,13 @@ lengths and independence after rebinding the source, rather than just the record
 
 ## Reading output
 
-See the [matrix](../docs/firebird-matrix.md) and [individual results](../audit/2026-12-20/firebird-matrix-connection-safety.json).
-The Windows run includes 500 cases. DirectDriverTest creates a temporary file DSN,
+See the [matrix](../docs/firebird-matrix.md) and [individual results](../audit/2026-12-20/firebird-matrix-catalog-putdata.json).
+The Windows run includes 513 cases. The runner supplies a unique path for
+DirectDriverTest.CreateDatabaseWithQuotedPath via FIREBIRD_ODBC_CREATE_TEST.
+It leaves the additional UTF8 database alongside the main database under the
+run UUID. Outside this harness the creation case skips if that variable is absent.
+The test uses the direct DLL and does not need a registered driver.
+DirectDriverTest creates a temporary file DSN,
 checks removal of dummy credentials, then deletes the file. Completed strings omit
 passwords. Reconnect with a separately supplied literal credential.
 Only the seven Fb4PlusTest cases on Firebird 3 should skip in the full Windows matrix.
