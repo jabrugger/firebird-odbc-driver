@@ -254,22 +254,6 @@ OdbcError* OdbcObject::postError(const char * sqlState, const std::exception &ex
 	return postError( new OdbcError( 0, 0, sqlState, ex.what() ) );
 }
 
-const char * OdbcObject::getString(char * * temp, const UCHAR * string, int length, const char *defaultValue)
-{
-	if (!string)
-		return defaultValue;
-
-	if (length == SQL_NTS)
-		return (char*) string;
-
-	char *ret = *temp;
-	memcpy (ret, string, length);
-	ret [length] = 0;
-	*temp += length + 1;
-
-	return ret;	
-}
-
 OdbcError* OdbcObject::postError(const char * state, JString msg)
 {
 	return postError (new OdbcError (0, state, msg));

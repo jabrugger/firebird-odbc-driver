@@ -51,14 +51,11 @@ IscTablesResultSet::IscTablesResultSet(IscDatabaseMetaData *metaData)
 void IscTablesResultSet::getTables(const char * catalog, const char * schemaPattern, const char * tableNamePattern, int typeCount, const char * * types)
 {
 	const char *sqlAll =  "%";
-	char sql[2048] = "";
-	char * ptSql = sql;
-	char * pt = ptSql;
+	std::string sql = "";
 
-	addString(pt, "select cast( '");
-	if (catalog && *catalog)
-		addString(pt, catalog);
-	addString(pt, "' as varchar(255)) as table_cat,\n"									// 1
+	sql.append("select cast( ");
+	sql += literal(catalog);
+	sql.append(" as varchar(255)) as table_cat,\n"									// 1
 					  "cast (tbl.rdb$owner_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_schem,\n"	// 2
 					  "cast (tbl.rdb$relation_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_name,\n"	// 3
 					  "cast ('TABLE' as varchar(13)) as table_type,\n"					// 4
@@ -68,7 +65,6 @@ void IscTablesResultSet::getTables(const char * catalog, const char * schemaPatt
 					  "tbl.rdb$description as remarks_blob\n"							// 8
 					  "from rdb$relations tbl\n");
 
-	char * ptFirst = sql + strlen(sql);
 	const char *sep = " where (";
 	bool firstWhere = true;
 
@@ -76,32 +72,30 @@ void IscTablesResultSet::getTables(const char * catalog, const char * schemaPatt
 	{
 		if ( !(catalog && *catalog) )
 			++sqlAllParam;
-		else if ( *(short*)catalog == *(short*)sqlAll // SQL_ALL_CATALOGS
+		else if ( !strcmp(catalog, sqlAll) // SQL_ALL_CATALOGS
 			&& !(schemaPattern && *schemaPattern)
 			&& !(tableNamePattern && *tableNamePattern) )
 		{
-			*ptSql = '\0';
-			pt = ptSql;
-			addString(pt, "select cast( '");
-			addString(pt, metaData->getDSN());
-			addString(pt, "' as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_cat,\n"			// 1
+			sql.clear();
+			sql.append("select cast( ");
+			sql += literal(metaData->getDSN());
+			sql.append(" as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_cat,\n"			// 1
 				    "cast (NULL as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_schem,\n"	// 2
 					"cast (NULL as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_name,\n"		// 3
 					"cast (NULL as varchar(13)) as table_type,\n"		// 4
 					"cast (NULL as varchar(255)) as remarks\n"			// 5
 					"from rdb$database tbl\n");
-			*pt = '\0';
 			sqlAllParam = 2; 
 			break;
 		}
 
 		if ( !(schemaPattern && *schemaPattern) )
 			++sqlAllParam;
-		else if ( *(short*)schemaPattern == *(short*)sqlAll // SQL_ALL_SCHEMAS
+		else if ( !strcmp(schemaPattern, sqlAll) // SQL_ALL_SCHEMAS
 			&& sqlAllParam
 			&& !(tableNamePattern && *tableNamePattern) )
 		{
-			ptSql = "select distinct cast (NULL as varchar(7)) as table_cat,\n"	 // 1
+			sql = "select distinct cast (NULL as varchar(7)) as table_cat,\n"	 // 1
 			        "cast (tbl.rdb$owner_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_schem,\n"	// 2
 					"cast (NULL as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_name,\n"					// 3
 					"cast (NULL as varchar(13)) as table_type,\n"				 // 4
@@ -112,11 +106,11 @@ void IscTablesResultSet::getTables(const char * catalog, const char * schemaPatt
 		}
 
 		if ( typeCount == 1
-			&& *(short*)types[0] == *(short*)sqlAll // SQL_ALL_TABLE_TYPES
+			&& !strcmp(types[0], sqlAll) // SQL_ALL_TABLE_TYPES
 			&& sqlAllParam == 2
 			&& !(tableNamePattern && *tableNamePattern) )
 		{
-			ptSql = "select cast (NULL as varchar(7)) as table_cat,\n"		// 1
+			sql = "select cast (NULL as varchar(7)) as table_cat,\n"		// 1
 				    "cast (NULL as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_schem,\n"	// 2
 					"cast (NULL as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_name,\n"		// 3
 					"cast ('SYSTEM TABLE' as varchar(13)) as table_type,\n"	// 4
@@ -129,50 +123,49 @@ void IscTablesResultSet::getTables(const char * catalog, const char * schemaPatt
 		sqlAllParam = 0;
 		if (schemaPattern && *schemaPattern)
 		{
-			expandPattern (ptFirst, " where ","tbl.rdb$owner_name", schemaPattern);
+			expandPattern (sql, " where ","tbl.rdb$owner_name", schemaPattern);
 			sep = " and (";
 			firstWhere = false;
 		}
 
 		if (tableNamePattern && *tableNamePattern)
 		{
-			expandPattern (ptFirst, firstWhere ? " where " : " and ", "tbl.rdb$relation_name", tableNamePattern);
+			expandPattern (sql, firstWhere ? " where " : " and ", "tbl.rdb$relation_name", tableNamePattern);
 			sep = " and (";
 		}
 
-		pt = ptFirst;
+		const size_t beforeTypes = sql.size();
 			
 		for (int n = 0; n < typeCount; ++n)
 			if (!strcmp (types [n], "TABLE"))
 				{
-				addString(pt, sep);
-				addString(pt, "(tbl.rdb$view_blr is null and tbl.rdb$system_flag = 0)");
+				sql.append(sep);
+				sql.append("(tbl.rdb$view_blr is null and tbl.rdb$system_flag = 0)");
 				sep = " or ";
 				}
 			else if (!strcmp (types [n], "VIEW"))
 				{
-				addString(pt, sep);
-				addString(pt, "tbl.rdb$view_blr is not null");
+				sql.append(sep);
+				sql.append("tbl.rdb$view_blr is not null");
 				sep = " or ";
 				}
 			else if (!strcmp (types [n], "SYSTEM TABLE"))
 				{
-				addString(pt, sep);
-				addString(pt, "(tbl.rdb$view_blr is null and tbl.rdb$system_flag = 1)");
+				sql.append(sep);
+				sql.append("(tbl.rdb$view_blr is null and tbl.rdb$system_flag = 1)");
 				sep = " or ";
 				}
 
-		if ( pt > ptFirst )
+		if (sql.size() > beforeTypes)
 			{
-			ptFirst = pt;
-			addString(ptFirst, ")\n");
+			sql.append(")\n");
 			}
 
-		addString(ptFirst, " order by tbl.rdb$system_flag desc, tbl.rdb$owner_name, tbl.rdb$relation_name");
+		sql.append(" order by tbl.rdb$system_flag desc, tbl.rdb$owner_name, tbl.rdb$relation_name");
 
 	} while ( false );
 
-	prepareStatement (ptSql);
+	prepareStatement (sql.c_str());
 	numberColumns = 5;
 }
 

@@ -80,12 +80,10 @@ void IscProcedureColumnsResultSet::getProcedureColumns(const char * catalog,
 													   const char * procedureNamePattern, 
 													   const char * columnNamePattern)
 {
-	char sql[4096] = "";
-	char * pt = sql;
-	addString(pt, "select cast( '");
-	if (catalog && *catalog)
-		addString(pt, catalog);
-	addString(pt, "' as varchar(255)) as procedure_cat,\n"									// 1
+	std::string sql = "";
+	sql.append("select cast( ");
+	sql += literal(catalog);
+	sql.append(" as varchar(255)) as procedure_cat,\n"									// 1
 				"\tcast (p.rdb$owner_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as procedure_schem,\n"		// 2
 				"\tcast (pp.rdb$procedure_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as procedure_name,\n"	// 3
 				"\tcast (pp.rdb$parameter_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as column_name,\n"		// 4
@@ -109,22 +107,21 @@ void IscProcedureColumnsResultSet::getProcedureColumns(const char * catalog,
 		"from rdb$procedure_parameters pp, rdb$fields f, rdb$procedures p\n"
 		"where pp.rdb$field_source = f.rdb$field_name and p.rdb$procedure_name = pp.rdb$procedure_name\n");
 
-	char * ptFirst = sql + strlen(sql);
 
 	if ( sqlType.appOdbcVersion == 2 ) // SQL_OV_ODBC2
-		addString(ptFirst, " and pp.rdb$parameter_type = 0\n" );
+		sql.append(" and pp.rdb$parameter_type = 0\n" );
 
 	if (schemaPattern && *schemaPattern)
-		expandPattern (ptFirst, " and ","p.rdb$owner_name", schemaPattern);
+		expandPattern (sql, " and ","p.rdb$owner_name", schemaPattern);
 
 	if (procedureNamePattern && *procedureNamePattern)
-		expandPattern (ptFirst, " and ","pp.rdb$procedure_name", procedureNamePattern);
+		expandPattern (sql, " and ","pp.rdb$procedure_name", procedureNamePattern);
 
 	if (columnNamePattern && *columnNamePattern)
-		expandPattern (ptFirst, " and ","pp.rdb$parameter_name", columnNamePattern);
+		expandPattern (sql, " and ","pp.rdb$parameter_name", columnNamePattern);
 
-	addString(ptFirst, " order by pp.rdb$procedure_name, pp.rdb$parameter_type, pp.rdb$parameter_number");
-	prepareStatement (sql);
+	sql.append(" order by pp.rdb$procedure_name, pp.rdb$parameter_type, pp.rdb$parameter_number");
+	prepareStatement (sql.c_str());
 
 	if ( sqlType.appOdbcVersion == 2 ) // SQL_OV_ODBC2
 		numberColumns = 13;

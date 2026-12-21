@@ -58,7 +58,7 @@ IscSpecialColumnsResultSet::IscSpecialColumnsResultSet(IscDatabaseMetaData *meta
 
 void IscSpecialColumnsResultSet::specialColumns (const char * catalog, const char * schema, const char * table, int scope, int nullable)
 {
-	char sql[2048] =
+	std::string sql =
 		"select distinct f.rdb$field_type as scope,\n"				// 1 
 				"\tcast (rfr.rdb$field_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as column_name, \n"	// 2
 				"\tf.rdb$field_type as data_type,\n"				// 3
@@ -88,18 +88,17 @@ void IscSpecialColumnsResultSet::specialColumns (const char * catalog, const cha
 				"\t\tand rel.rdb$index_name = i.rdb$index_name\n"
 		"where i.rdb$unique_flag = 1\n";
 
-	char * ptFirst = sql + strlen(sql);
 
 	if(schema && *schema)
-		expandPattern (ptFirst, "\t\tand ","tbl.rdb$owner_name", schema);
+		expandPattern (sql, "\t\tand ","tbl.rdb$owner_name", schema, false);
 
 	if(table && *table)
-		expandPattern (ptFirst, "\t\tand ","rfr.rdb$relation_name", table);
+		expandPattern (sql, "\t\tand ","rfr.rdb$relation_name", table, false);
 
-	addString(ptFirst, " order by rel.rdb$constraint_type, i.rdb$index_name, rfr.rdb$field_position\n");
+	sql.append(" order by rel.rdb$constraint_type, i.rdb$index_name, rfr.rdb$field_position\n");
 
 	index_id = -1;
-	prepareStatement (sql);
+	prepareStatement (sql.c_str());
 	numberColumns = 8;
 }
 

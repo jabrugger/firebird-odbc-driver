@@ -609,3 +609,85 @@ TEST_F(TypeInfoTest, AllTypesReturnValidData) {
     }
     EXPECT_GT(rowCount, 10) << "Expected at least 10 type info rows";
 }
+
+TEST_F(CatalogFunctionsTest, ApostrophesInMetadataValues) {
+    TempTable table(this, "\"ODBC'CAT\"", "\"ID'KEY\" INTEGER NOT NULL PRIMARY KEY");
+    SQLCHAR catalog[] = "O'Brien";
+    SQLCHAR name[] = "ODBC'CAT";
+    SQLCHAR field[] = "ID'KEY";
+    SQLCHAR text[128] = {};
+    SQLLEN length = 0;
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLTables(hStmt, catalog, SQL_NTS, nullptr, 0,
+        name, SQL_NTS, (SQLCHAR*)"TABLE", SQL_NTS))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+    EXPECT_STREQ((char*)text, "O'Brien");
+    ASSERT_EQ(SQLGetData(hStmt, 3, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+    EXPECT_STREQ((char*)text, "ODBC'CAT");
+    EXPECT_EQ(SQLFetch(hStmt), SQL_NO_DATA);
+    ReallocStmt();
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLColumns(hStmt, catalog, SQL_NTS, nullptr, 0,
+        name, SQL_NTS, field, SQL_NTS))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    ASSERT_EQ(SQLGetData(hStmt, 4, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+    EXPECT_STREQ((char*)text, "ID'KEY");
+    EXPECT_EQ(SQLFetch(hStmt), SQL_NO_DATA);
+    ReallocStmt();
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLPrimaryKeys(hStmt, nullptr, 0, nullptr, 0, name, SQL_NTS)));
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    ASSERT_EQ(SQLGetData(hStmt, 4, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+    EXPECT_STREQ((char*)text, "ID'KEY");
+    EXPECT_EQ(SQLFetch(hStmt), SQL_NO_DATA);
+    ReallocStmt();
+}
+
+TEST_F(CatalogFunctionsTest, SearchPatternsVersusExactKeys) {
+    TempTable peer(this, "ODBCXCATYPK", "ID INTEGER NOT NULL PRIMARY KEY");
+    for (const char* pattern : {"ODBC_CAT_PK", "ODBC\\_CAT\\_PK"}) {
+        ASSERT_TRUE(SQL_SUCCEEDED(SQLTables(hStmt, nullptr, 0, nullptr, 0,
+            (SQLCHAR*)pattern, SQL_NTS, (SQLCHAR*)"TABLE", SQL_NTS)));
+        std::set<std::string> names;
+        SQLRETURN rc;
+        while ((rc = SQLFetch(hStmt)) == SQL_SUCCESS) {
+            SQLCHAR text[128] = {};
+            SQLLEN length = 0;
+            ASSERT_EQ(SQLGetData(hStmt, 3, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+            names.emplace((char*)text);
+        }
+        EXPECT_EQ(rc, SQL_NO_DATA);
+        EXPECT_EQ(names.count("ODBC_CAT_PK"), 1u);
+        EXPECT_EQ(names.count("ODBCXCATYPK"), strchr(pattern, '\\') ? 0u : 1u);
+        ReallocStmt();
+    }
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLPrimaryKeys(hStmt, nullptr, 0, nullptr, 0,
+        (SQLCHAR*)"ODBC_CAT_PK", SQL_NTS)));
+    EXPECT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    EXPECT_EQ(SQLFetch(hStmt), SQL_NO_DATA);
+    ReallocStmt();
+}
+
+TEST_F(CatalogFunctionsTest, ExplicitLongPatternAndTypeList) {
+    std::vector<SQLCHAR> name(1400, 'Z');
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLColumns(hStmt, nullptr, 0, nullptr, 0,
+        name.data(), (SQLSMALLINT)name.size(), nullptr, 0))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_EQ(SQLFetch(hStmt), SQL_NO_DATA);
+    ReallocStmt();
+    std::string types = "TABLE," + std::string(1400, 'X');
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLTables(hStmt, nullptr, 0, nullptr, 0,
+        (SQLCHAR*)"ODBC_CAT_PK", SQL_NTS, (SQLCHAR*)types.data(), (SQLSMALLINT)types.size())));
+    EXPECT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    EXPECT_EQ(SQLFetch(hStmt), SQL_NO_DATA);
+}
+
+TEST_F(CatalogFunctionsTest, WideColumnsExplicitSpan) {
+    SQLWCHAR table[] = {'O','D','B','C','_','C','A','T','_','P','K','X'};
+    SQLWCHAR field[] = {'N','A','M','E'};
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLColumnsW(hStmt, nullptr, 0, nullptr, 0, table, 11, field, 4)));
+    EXPECT_EQ(table[11], 'X');
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    SQLCHAR text[128] = {};
+    SQLLEN length = 0;
+    ASSERT_EQ(SQLGetData(hStmt, 4, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+    EXPECT_STREQ((char*)text, "NAME");
+    EXPECT_EQ(SQLFetch(hStmt), SQL_NO_DATA);
+}

@@ -45,12 +45,10 @@ IscProceduresResultSet::IscProceduresResultSet(IscDatabaseMetaData *metaData)
 
 void IscProceduresResultSet::getProcedures(const char * catalog, const char * schemaPattern, const char * procedureNamePattern)
 {
-	char sql[2048] = "";
-	char * pt = sql;
-	addString(pt, "select cast( '");
-	if (catalog && *catalog)
-		addString(pt, catalog);
-	addString(pt, "' as varchar(255)) as procedure_cat,\n"									// 1
+	std::string sql = "";
+	sql.append("select cast( ");
+	sql += literal(catalog);
+	sql.append(" as varchar(255)) as procedure_cat,\n"									// 1
 				"\tcast (proc.rdb$owner_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as procedure_schem,\n"		// 2
 				"\tcast (proc.rdb$procedure_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as procedure_name,\n"	// 3
 				"\tproc.rdb$procedure_inputs as num_input_params,\n"		// 4
@@ -60,28 +58,27 @@ void IscProceduresResultSet::getProcedures(const char * catalog, const char * sc
 				"\t1 as procedure_type,\n"									// 8 SQL_PT_PROCEDURE
 				"\tproc.rdb$description as remarks_blob\n");				// 9
 
-	char * ptFirst = sql + strlen(sql);
 	const char *sep = " where ";
 
 	if ( addBlr )
-		addString(ptFirst, ", proc.rdb$procedure_blr\n"); // 10 BLR_PROCEDURE
+		sql.append(", proc.rdb$procedure_blr\n"); // 10 BLR_PROCEDURE
 
-	addString(ptFirst, "from rdb$procedures proc\n");
+	sql.append("from rdb$procedures proc\n");
 
 	if (schemaPattern && *schemaPattern)
 	{
-		expandPattern (ptFirst, " where ","proc.rdb$owner_name", schemaPattern);
+		expandPattern (sql, " where ","proc.rdb$owner_name", schemaPattern);
 		sep = " and ";
 	}
 
 	if (procedureNamePattern && *procedureNamePattern)
 	{
-		expandPattern (ptFirst, sep,"proc.rdb$procedure_name", procedureNamePattern);
+		expandPattern (sql, sep,"proc.rdb$procedure_name", procedureNamePattern);
 		sep = " and ";
 	}
 
-	addString(ptFirst, " order by proc.rdb$procedure_name");
-	prepareStatement (sql);
+	sql.append(" order by proc.rdb$procedure_name");
+	prepareStatement (sql.c_str());
 	numberColumns = 8;
 }
 

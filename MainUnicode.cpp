@@ -278,13 +278,14 @@ SQLRETURN SQL_API SQLColAttributesW( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 													stringLength, numericAttribute );
 }
 
-// Connection calls may receive read-only, unterminated SQLWCHAR spans.
+// Connection and metadata calls may receive read-only, unterminated SQLWCHAR spans.
 // The underlying converter expects a terminated native wchar_t string.
 static SQLRETURN connectionInput(OdbcConnection* dbc, const SQLWCHAR* src, SQLSMALLINT length,
-								 std::vector<SQLCHAR>& bytes)
+								 std::vector<SQLCHAR>& bytes, OdbcObject* owner = nullptr) try
 {
+	if (!owner) owner = dbc;
 	if (length < 0 && length != SQL_NTS)
-		return dbc->sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
+		return owner->sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
 	if (!src) return SQL_SUCCESS;
 	size_t count = 0;
 	while ((length == SQL_NTS || count < (size_t)length) && src[count]) ++count;
@@ -292,13 +293,17 @@ static SQLRETURN connectionInput(OdbcConnection* dbc, const SQLWCHAR* src, SQLSM
 	input.push_back(0);
 	const size_t required = dbc->WcsToMbs(nullptr, input.data(), count);
 	if (required > SHRT_MAX)
-		return dbc->sqlReturn(SQL_ERROR, required == (size_t)-1 ? "22018" : "HY090", "Invalid connection text");
+		return owner->sqlReturn(SQL_ERROR, required == (size_t)-1 ? "22018" : "HY090", "Invalid input text");
 	bytes.resize(required + 1);
 	const size_t written = dbc->WcsToMbs((char*)bytes.data(), input.data(), bytes.size());
 	if (written > required)
-		return dbc->sqlReturn(SQL_ERROR, "22018", "Invalid character conversion");
+		return owner->sqlReturn(SQL_ERROR, "22018", "Invalid character conversion");
 	bytes[written] = 0;
 	return SQL_SUCCESS;
+}
+catch (const std::exception&)
+{
+	return (owner ? owner : dbc)->sqlReturn(SQL_ERROR, "HY001", "Memory allocation error");
 }
 
 // A connect call has side effects. Execute once, then measure and copy in
@@ -517,9 +522,12 @@ SQLRETURN SQL_API SQLSetCursorNameW( SQLHSTMT hStmt, SQLWCHAR *cursorName,
 	TRACE ("SQLSetCursorNameW");
 	GUARD_HSTMT( hStmt );
 
-	ConvertingString<> CursorName( GETCONNECT_STMT( hStmt ), cursorName, nameLength );
+	auto* stmt = (OdbcStatement*)hStmt;
+	stmt->clearErrors();
+	std::vector<SQLCHAR> CursorName;
+	if (connectionInput(stmt->connection, cursorName, nameLength, CursorName, stmt) != SQL_SUCCESS) return SQL_ERROR;
 
-	return ((OdbcStatement*) hStmt)->sqlSetCursorName( CursorName, CursorName.getLength() );
+	return ((OdbcStatement*) hStmt)->sqlSetCursorName( CursorName.data(), SQL_NTS );
 }
 
 ///// SQLColumnsW /////
@@ -534,15 +542,18 @@ SQLRETURN SQL_API SQLColumnsW( SQLHSTMT hStmt,
 	TRACE ("SQLColumnsW");
 	GUARD_HSTMT( hStmt );
 
-	ConvertingString<> CatalogName( GETCONNECT_STMT( hStmt ), catalogName, nameLength1 );
-	ConvertingString<> SchemaName( GETCONNECT_STMT( hStmt ), schemaName, nameLength2 );
-	ConvertingString<> TableName( GETCONNECT_STMT( hStmt ), tableName, nameLength3 );
-	ConvertingString<> ColumnName( GETCONNECT_STMT( hStmt ), columnName, nameLength4 );
+	auto* stmt = (OdbcStatement*)hStmt;
+	stmt->clearErrors();
+	std::vector<SQLCHAR> CatalogName, SchemaName, TableName, ColumnName;
+	if (connectionInput(stmt->connection, catalogName, nameLength1, CatalogName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, schemaName, nameLength2, SchemaName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, tableName, nameLength3, TableName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, columnName, nameLength4, ColumnName, stmt) != SQL_SUCCESS) return SQL_ERROR;
 
-	return ((OdbcStatement*) hStmt)->sqlColumns( CatalogName, CatalogName.getLength(),
-												SchemaName, SchemaName.getLength(),
-												TableName, TableName.getLength(),
-												ColumnName, ColumnName.getLength() );
+	return ((OdbcStatement*) hStmt)->sqlColumns( CatalogName.data(), SQL_NTS,
+												SchemaName.data(), SQL_NTS,
+												TableName.data(), SQL_NTS,
+												ColumnName.data(), SQL_NTS );
 }
 
 ///// SQLDriverConnectW /////
@@ -708,14 +719,17 @@ SQLRETURN SQL_API SQLSpecialColumnsW( SQLHSTMT hStmt, SQLUSMALLINT identifierTyp
 	TRACE ("SQLSpecialColumnsW");
 	GUARD_HSTMT( hStmt );
 
-	ConvertingString<> CatalogName( GETCONNECT_STMT( hStmt ), catalogName, nameLength1 );
-	ConvertingString<> SchemaName( GETCONNECT_STMT( hStmt ), schemaName, nameLength2 );
-	ConvertingString<> TableName( GETCONNECT_STMT( hStmt ), tableName, nameLength3 );
+	auto* stmt = (OdbcStatement*)hStmt;
+	stmt->clearErrors();
+	std::vector<SQLCHAR> CatalogName, SchemaName, TableName;
+	if (connectionInput(stmt->connection, catalogName, nameLength1, CatalogName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, schemaName, nameLength2, SchemaName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, tableName, nameLength3, TableName, stmt) != SQL_SUCCESS) return SQL_ERROR;
 
 	return ((OdbcStatement*) hStmt)->sqlSpecialColumns( identifierType,
-														CatalogName, CatalogName.getLength(),
-														SchemaName, SchemaName.getLength(),
-														TableName, TableName.getLength(),
+														CatalogName.data(), SQL_NTS,
+														SchemaName.data(), SQL_NTS,
+														TableName.data(), SQL_NTS,
 														scope, nullable);
 }
 
@@ -731,13 +745,16 @@ SQLRETURN SQL_API SQLStatisticsW( SQLHSTMT hStmt,
 	TRACE ("SQLStatisticsW");
 	GUARD_HSTMT( hStmt );
 
-	ConvertingString<> CatalogName( GETCONNECT_STMT( hStmt ), catalogName, nameLength1 );
-	ConvertingString<> SchemaName( GETCONNECT_STMT( hStmt ), schemaName, nameLength2 );
-	ConvertingString<> TableName( GETCONNECT_STMT( hStmt ), tableName, nameLength3 );
+	auto* stmt = (OdbcStatement*)hStmt;
+	stmt->clearErrors();
+	std::vector<SQLCHAR> CatalogName, SchemaName, TableName;
+	if (connectionInput(stmt->connection, catalogName, nameLength1, CatalogName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, schemaName, nameLength2, SchemaName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, tableName, nameLength3, TableName, stmt) != SQL_SUCCESS) return SQL_ERROR;
 
-	return ((OdbcStatement*) hStmt)->sqlStatistics( CatalogName, CatalogName.getLength(),
-													SchemaName, SchemaName.getLength(),
-													TableName, TableName.getLength(),
+	return ((OdbcStatement*) hStmt)->sqlStatistics( CatalogName.data(), SQL_NTS,
+													SchemaName.data(), SQL_NTS,
+													TableName.data(), SQL_NTS,
 													unique, reserved );
 }
 
@@ -753,15 +770,18 @@ SQLRETURN SQL_API SQLTablesW( SQLHSTMT hStmt,
 	TRACE ("SQLTablesW");
 	GUARD_HSTMT( hStmt );
 
-	ConvertingString<> CatalogName( GETCONNECT_STMT( hStmt ), catalogName, nameLength1 );
-	ConvertingString<> SchemaName( GETCONNECT_STMT( hStmt ), schemaName, nameLength2 );
-	ConvertingString<> TableName( GETCONNECT_STMT( hStmt ), tableName, nameLength3 );
-	ConvertingString<> TableType( GETCONNECT_STMT( hStmt ), tableType, nameLength4 );
+	auto* stmt = (OdbcStatement*)hStmt;
+	stmt->clearErrors();
+	std::vector<SQLCHAR> CatalogName, SchemaName, TableName, TableType;
+	if (connectionInput(stmt->connection, catalogName, nameLength1, CatalogName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, schemaName, nameLength2, SchemaName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, tableName, nameLength3, TableName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, tableType, nameLength4, TableType, stmt) != SQL_SUCCESS) return SQL_ERROR;
 
-	return ((OdbcStatement*) hStmt)->sqlTables( CatalogName, CatalogName.getLength(),
-												SchemaName, SchemaName.getLength(),
-												TableName, TableName.getLength(),
-												TableType, TableType.getLength() );
+	return ((OdbcStatement*) hStmt)->sqlTables( CatalogName.data(), SQL_NTS,
+												SchemaName.data(), SQL_NTS,
+												TableName.data(), SQL_NTS,
+												TableType.data(), SQL_NTS );
 }
 
 ///// SQLBrowseConnectW /////
@@ -816,19 +836,22 @@ SQLRETURN SQL_API SQLForeignKeysW( SQLHSTMT hStmt,
 	TRACE ("SQLForeignKeysW");
 	GUARD_HSTMT( hStmt );
 
-	ConvertingString<> PkCatalogName( GETCONNECT_STMT( hStmt ), szPkCatalogName, cbPkCatalogName );
-	ConvertingString<> PkSchemaName( GETCONNECT_STMT( hStmt ), szPkSchemaName, cbPkSchemaName );
-	ConvertingString<> PkTableName( GETCONNECT_STMT( hStmt ), szPkTableName, cbPkTableName );
-	ConvertingString<> FkCatalogName( GETCONNECT_STMT( hStmt ), szFkCatalogName, cbFkCatalogName );
-	ConvertingString<> FkSchemaName( GETCONNECT_STMT( hStmt ), szFkSchemaName, cbFkSchemaName );
-	ConvertingString<> FkTableName( GETCONNECT_STMT( hStmt ), szFkTableName, cbFkTableName );
+	auto* stmt = (OdbcStatement*)hStmt;
+	stmt->clearErrors();
+	std::vector<SQLCHAR> PkCatalogName, PkSchemaName, PkTableName, FkCatalogName, FkSchemaName, FkTableName;
+	if (connectionInput(stmt->connection, szPkCatalogName, cbPkCatalogName, PkCatalogName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, szPkSchemaName, cbPkSchemaName, PkSchemaName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, szPkTableName, cbPkTableName, PkTableName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, szFkCatalogName, cbFkCatalogName, FkCatalogName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, szFkSchemaName, cbFkSchemaName, FkSchemaName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, szFkTableName, cbFkTableName, FkTableName, stmt) != SQL_SUCCESS) return SQL_ERROR;
 
-	return ((OdbcStatement*) hStmt)->sqlForeignKeys( PkCatalogName, PkCatalogName.getLength(),
-													PkSchemaName, PkSchemaName.getLength(),
-													PkTableName, PkTableName.getLength(),
-													FkCatalogName, FkCatalogName.getLength(),
-													FkSchemaName, FkSchemaName.getLength(),
-													FkTableName, FkTableName.getLength() );
+	return ((OdbcStatement*) hStmt)->sqlForeignKeys( PkCatalogName.data(), SQL_NTS,
+													PkSchemaName.data(), SQL_NTS,
+													PkTableName.data(), SQL_NTS,
+													FkCatalogName.data(), SQL_NTS,
+													FkSchemaName.data(), SQL_NTS,
+													FkTableName.data(), SQL_NTS );
 }
 
 ///// SQLNativeSqlW /////
@@ -910,13 +933,16 @@ SQLRETURN SQL_API SQLPrimaryKeysW( SQLHSTMT hStmt,
 	TRACE ("SQLPrimaryKeysW");
 	GUARD_HSTMT( hStmt );
 
-	ConvertingString<> CatalogName( GETCONNECT_STMT( hStmt ), szCatalogName, cbCatalogName );
-	ConvertingString<> SchemaName( GETCONNECT_STMT( hStmt ), szSchemaName, cbSchemaName );
-	ConvertingString<> TableName( GETCONNECT_STMT( hStmt ), szTableName, cbTableName );
+	auto* stmt = (OdbcStatement*)hStmt;
+	stmt->clearErrors();
+	std::vector<SQLCHAR> CatalogName, SchemaName, TableName;
+	if (connectionInput(stmt->connection, szCatalogName, cbCatalogName, CatalogName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, szSchemaName, cbSchemaName, SchemaName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, szTableName, cbTableName, TableName, stmt) != SQL_SUCCESS) return SQL_ERROR;
 
-	return ((OdbcStatement*) hStmt)->sqlPrimaryKeys( CatalogName, CatalogName.getLength(),
-													SchemaName, SchemaName.getLength(),
-													TableName, TableName.getLength() );
+	return ((OdbcStatement*) hStmt)->sqlPrimaryKeys( CatalogName.data(), SQL_NTS,
+													SchemaName.data(), SQL_NTS,
+													TableName.data(), SQL_NTS );
 }
 
 ///// SQLProcedureColumnsW /////
@@ -931,15 +957,18 @@ SQLRETURN SQL_API SQLProcedureColumnsW( SQLHSTMT hStmt,
 	TRACE ("SQLProcedureColumnsW");
 	GUARD_HSTMT( hStmt );
 
-	ConvertingString<> CatalogName( GETCONNECT_STMT( hStmt ), szCatalogName, cbCatalogName );
-	ConvertingString<> SchemaName( GETCONNECT_STMT( hStmt ), szSchemaName, cbSchemaName );
-	ConvertingString<> ProcName( GETCONNECT_STMT( hStmt ), szProcName, cbProcName );
-	ConvertingString<> ColumnName( GETCONNECT_STMT( hStmt ), szColumnName, cbColumnName );
+	auto* stmt = (OdbcStatement*)hStmt;
+	stmt->clearErrors();
+	std::vector<SQLCHAR> CatalogName, SchemaName, ProcName, ColumnName;
+	if (connectionInput(stmt->connection, szCatalogName, cbCatalogName, CatalogName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, szSchemaName, cbSchemaName, SchemaName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, szProcName, cbProcName, ProcName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, szColumnName, cbColumnName, ColumnName, stmt) != SQL_SUCCESS) return SQL_ERROR;
 
-	return ((OdbcStatement*) hStmt)->sqlProcedureColumns( CatalogName, CatalogName.getLength(),
-														 SchemaName, SchemaName.getLength(),
-														 ProcName, ProcName.getLength(),
-														 ColumnName, ColumnName.getLength() );
+	return ((OdbcStatement*) hStmt)->sqlProcedureColumns( CatalogName.data(), SQL_NTS,
+														 SchemaName.data(), SQL_NTS,
+														 ProcName.data(), SQL_NTS,
+														 ColumnName.data(), SQL_NTS );
 }
 
 ///// SQLProceduresW /////
@@ -953,13 +982,16 @@ SQLRETURN SQL_API SQLProceduresW( SQLHSTMT hStmt,
 	TRACE ("SQLProceduresW");
 	GUARD_HSTMT( hStmt );
 
-	ConvertingString<> CatalogName( GETCONNECT_STMT( hStmt ), szCatalogName, cbCatalogName );
-	ConvertingString<> SchemaName( GETCONNECT_STMT( hStmt ), szSchemaName, cbSchemaName );
-	ConvertingString<> ProcName( GETCONNECT_STMT( hStmt ), szProcName, cbProcName );
+	auto* stmt = (OdbcStatement*)hStmt;
+	stmt->clearErrors();
+	std::vector<SQLCHAR> CatalogName, SchemaName, ProcName;
+	if (connectionInput(stmt->connection, szCatalogName, cbCatalogName, CatalogName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, szSchemaName, cbSchemaName, SchemaName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, szProcName, cbProcName, ProcName, stmt) != SQL_SUCCESS) return SQL_ERROR;
 
-	return ((OdbcStatement*) hStmt)->sqlProcedures( CatalogName, CatalogName.getLength(),
-												   SchemaName, SchemaName.getLength(),
-												   ProcName, ProcName.getLength() );
+	return ((OdbcStatement*) hStmt)->sqlProcedures( CatalogName.data(), SQL_NTS,
+												   SchemaName.data(), SQL_NTS,
+												   ProcName.data(), SQL_NTS );
 }
 
 ///// SQLTablePrivilegesW /////
@@ -973,13 +1005,16 @@ SQLRETURN SQL_API SQLTablePrivilegesW( SQLHSTMT hStmt,
 	TRACE ("SQLTablePrivilegesW");
 	GUARD_HSTMT( hStmt );
 
-	ConvertingString<> CatalogName( GETCONNECT_STMT( hStmt ), szCatalogName, cbCatalogName );
-	ConvertingString<> SchemaName( GETCONNECT_STMT( hStmt ), szSchemaName, cbSchemaName );
-	ConvertingString<> TableName( GETCONNECT_STMT( hStmt ), szTableName, cbTableName );
+	auto* stmt = (OdbcStatement*)hStmt;
+	stmt->clearErrors();
+	std::vector<SQLCHAR> CatalogName, SchemaName, TableName;
+	if (connectionInput(stmt->connection, szCatalogName, cbCatalogName, CatalogName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, szSchemaName, cbSchemaName, SchemaName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, szTableName, cbTableName, TableName, stmt) != SQL_SUCCESS) return SQL_ERROR;
 
-	return ((OdbcStatement*) hStmt)->sqlTablePrivileges( CatalogName, CatalogName.getLength(),
-														SchemaName, SchemaName.getLength(),
-														TableName, TableName.getLength() );
+	return ((OdbcStatement*) hStmt)->sqlTablePrivileges( CatalogName.data(), SQL_NTS,
+														SchemaName.data(), SQL_NTS,
+														TableName.data(), SQL_NTS );
 }
 
 ///// SQLColumnPrivilegesW /////
@@ -994,15 +1029,18 @@ SQLRETURN SQL_API SQLColumnPrivilegesW( SQLHSTMT hStmt,
 	TRACE ("SQLColumnPrivilegesW");
 	GUARD_HSTMT( hStmt );
 
-	ConvertingString<> CatalogName( GETCONNECT_STMT( hStmt ), szCatalogName, cbCatalogName );
-	ConvertingString<> SchemaName( GETCONNECT_STMT( hStmt ), szSchemaName, cbSchemaName );
-	ConvertingString<> TableName( GETCONNECT_STMT( hStmt ), szTableName, cbTableName );
-	ConvertingString<> ColumnName( GETCONNECT_STMT( hStmt ), szColumnName, cbColumnName );
+	auto* stmt = (OdbcStatement*)hStmt;
+	stmt->clearErrors();
+	std::vector<SQLCHAR> CatalogName, SchemaName, TableName, ColumnName;
+	if (connectionInput(stmt->connection, szCatalogName, cbCatalogName, CatalogName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, szSchemaName, cbSchemaName, SchemaName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, szTableName, cbTableName, TableName, stmt) != SQL_SUCCESS ||
+		connectionInput(stmt->connection, szColumnName, cbColumnName, ColumnName, stmt) != SQL_SUCCESS) return SQL_ERROR;
 
-	return ((OdbcStatement*) hStmt)->sqlColumnPrivileges( CatalogName, CatalogName.getLength(),
-														 SchemaName, SchemaName.getLength(),
-														 TableName, TableName.getLength(),
-														 ColumnName, ColumnName.getLength() );
+	return ((OdbcStatement*) hStmt)->sqlColumnPrivileges( CatalogName.data(), SQL_NTS,
+														 SchemaName.data(), SQL_NTS,
+														 TableName.data(), SQL_NTS,
+														 ColumnName.data(), SQL_NTS );
 }
 
 ///// SQLDriversW /////

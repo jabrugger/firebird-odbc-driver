@@ -128,6 +128,10 @@
 #include <wchar.h>
 #endif
 #include <memory.h>
+#include <vector>
+#include <string>
+#include <vector>
+#include <string>
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -279,6 +283,13 @@ inline void OdbcStatement::clearErrors()
 		OdbcObject::clearErrors();
 }
 
+static std::string inputText(const SQLCHAR* data, int length)
+{
+	if (!data) return {};
+	const char* text = (const char*)data;
+	return length == SQL_NTS ? std::string(text) : std::string(text, length);
+}
+
 SQLRETURN OdbcStatement::sqlTables(SQLCHAR * catalog, int catLength, 
 								 SQLCHAR * schema, int schemaLength, 
 								 SQLCHAR * table, int tableLength, 
@@ -286,37 +297,45 @@ SQLRETURN OdbcStatement::sqlTables(SQLCHAR * catalog, int catLength,
 {
 	clearErrors();
 	releaseStatement();
-	char temp [1024], *p = temp;
-
-	const char *cat = getString (&p, catalog, catLength, NULL);
-	const char *scheme = getString (&p, schema, schemaLength, NULL);
-	const char *tbl = getString (&p, table, tableLength, NULL);
-	const char *typeString = getString (&p, type, typeLength, "");
-
-	const char *typeVector [16];
-	int numberTypes = 0;
-
-	for (const char *q = typeString; *q && numberTypes < 16;)
-		if (*q == ' ')
-			++q;
-		else
-		{
-			typeVector [numberTypes++] = p;
-			if (*q == '\'')
-			{
-				for (++q; *q && *q++ != '\'';)
-					*p++ = q [-1];
-				while (*q && *q++ != ',')
-					;
-			}
-			else
-				for (char c; *q && (c = *q++) != ',';)
-					*p++ = c;
-			*p++ = 0;
-		}
-
 	try
 	{
+		if ((catLength < 0 && catLength != SQL_NTS) ||
+			(schemaLength < 0 && schemaLength != SQL_NTS) ||
+			(tableLength < 0 && tableLength != SQL_NTS) ||
+			(typeLength < 0 && typeLength != SQL_NTS))
+			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
+		const std::string catText = inputText(catalog, catLength);
+		const char* cat = catalog ? catText.c_str() : nullptr;
+		const std::string schemeText = inputText(schema, schemaLength);
+		const char* scheme = schema ? schemeText.c_str() : nullptr;
+		const std::string tblText = inputText(table, tableLength);
+		const char* tbl = table ? tblText.c_str() : nullptr;
+		const std::string typeStringText = inputText(type, typeLength);
+		const char* typeString = type ? typeStringText.c_str() : "";
+		std::vector<char> typeStorage(typeStringText.size() + 1);
+		char* p = typeStorage.data();
+
+		const char *typeVector [16];
+		int numberTypes = 0;
+
+		for (const char *q = typeString; *q && numberTypes < 16;)
+			if (*q == ' ')
+				++q;
+			else
+			{
+				typeVector [numberTypes++] = p;
+				if (*q == '\'')
+				{
+					for (++q; *q && *q++ != '\'';)
+						*p++ = q [-1];
+					while (*q && *q++ != ',')
+						;
+				}
+				else
+					for (char c; *q && (c = *q++) != ',';)
+						*p++ = c;
+				*p++ = 0;
+			}
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->getTables (cat, scheme, tbl, numberTypes, typeVector));
 	}
@@ -340,14 +359,18 @@ SQLRETURN OdbcStatement::sqlTablePrivileges(SQLCHAR * catalog, int catLength,
 {
 	clearErrors();
 	releaseStatement();
-	char temp [1024], *p = temp;
-
-	const char *cat			= getString (&p, catalog, catLength, NULL);
-	const char *scheme		= getString (&p, schema, schemaLength, NULL);
-	const char *tbl			= getString (&p, table, tableLength, NULL);
-
 	try
 	{
+		if ((catLength < 0 && catLength != SQL_NTS) ||
+			(schemaLength < 0 && schemaLength != SQL_NTS) ||
+			(tableLength < 0 && tableLength != SQL_NTS))
+			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
+		const std::string catText = inputText(catalog, catLength);
+		const char* cat = catalog ? catText.c_str() : nullptr;
+		const std::string schemeText = inputText(schema, schemaLength);
+		const char* scheme = schema ? schemeText.c_str() : nullptr;
+		const std::string tblText = inputText(table, tableLength);
+		const char* tbl = table ? tblText.c_str() : nullptr;
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->getTablePrivileges (cat, scheme, tbl));
 	}
@@ -372,15 +395,21 @@ SQLRETURN OdbcStatement::sqlColumnPrivileges(SQLCHAR * catalog, int catLength,
 {
 	clearErrors();
 	releaseStatement();
-	char temp [1024], *p = temp;
-
-	const char *cat		= getString (&p, catalog, catLength, NULL);
-	const char *scheme	= getString (&p, schema, schemaLength, NULL);
-	const char *tbl		= getString (&p, table, tableLength, NULL);
-	const char *col		= getString (&p, column, columnLength, NULL);
-
 	try
 	{
+		if ((catLength < 0 && catLength != SQL_NTS) ||
+			(schemaLength < 0 && schemaLength != SQL_NTS) ||
+			(tableLength < 0 && tableLength != SQL_NTS) ||
+			(columnLength < 0 && columnLength != SQL_NTS))
+			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
+		const std::string catText = inputText(catalog, catLength);
+		const char* cat = catalog ? catText.c_str() : nullptr;
+		const std::string schemeText = inputText(schema, schemaLength);
+		const char* scheme = schema ? schemeText.c_str() : nullptr;
+		const std::string tblText = inputText(table, tableLength);
+		const char* tbl = table ? tblText.c_str() : nullptr;
+		const std::string colText = inputText(column, columnLength);
+		const char* col = column ? colText.c_str() : nullptr;
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->getColumnPrivileges (cat, scheme, tbl, col));
 	}
@@ -1574,15 +1603,21 @@ SQLRETURN OdbcStatement::sqlColumns(SQLCHAR * catalog, int catLength, SQLCHAR * 
 {
 	clearErrors();
 	releaseStatement();
-	char temp [1024], *p = temp;
-
-	const char *cat = getString (&p, catalog, catLength, NULL);
-	const char *scheme = getString (&p, schema, schemaLength, NULL);
-	const char *tbl = getString (&p, table, tableLength, NULL);
-	const char *col = getString (&p, column, columnLength, NULL);
-
 	try
 	{
+		if ((catLength < 0 && catLength != SQL_NTS) ||
+			(schemaLength < 0 && schemaLength != SQL_NTS) ||
+			(tableLength < 0 && tableLength != SQL_NTS) ||
+			(columnLength < 0 && columnLength != SQL_NTS))
+			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
+		const std::string catText = inputText(catalog, catLength);
+		const char* cat = catalog ? catText.c_str() : nullptr;
+		const std::string schemeText = inputText(schema, schemaLength);
+		const char* scheme = schema ? schemeText.c_str() : nullptr;
+		const std::string tblText = inputText(table, tableLength);
+		const char* tbl = table ? tblText.c_str() : nullptr;
+		const std::string colText = inputText(column, columnLength);
+		const char* col = column ? colText.c_str() : nullptr;
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->getColumns (cat, scheme, tbl, col));
 	}
@@ -1686,14 +1721,18 @@ SQLRETURN OdbcStatement::sqlStatistics(SQLCHAR * catalog, int catLength,
 {
 	clearErrors();
 	releaseStatement();
-	char temp [1024], *p = temp;
-
-	const char *cat = getString (&p, catalog, catLength, NULL);
-	const char *scheme = getString (&p, schema, schemaLength, NULL);
-	const char *tbl = getString (&p, table, tableLength, NULL);
-
 	try
 	{
+		if ((catLength < 0 && catLength != SQL_NTS) ||
+			(schemaLength < 0 && schemaLength != SQL_NTS) ||
+			(tableLength < 0 && tableLength != SQL_NTS))
+			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
+		const std::string catText = inputText(catalog, catLength);
+		const char* cat = catalog ? catText.c_str() : nullptr;
+		const std::string schemeText = inputText(schema, schemaLength);
+		const char* scheme = schema ? schemeText.c_str() : nullptr;
+		const std::string tblText = inputText(table, tableLength);
+		const char* tbl = table ? tblText.c_str() : nullptr;
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->getIndexInfo (cat, scheme, tbl, 
 										unique == SQL_INDEX_UNIQUE, 
@@ -1717,14 +1756,18 @@ SQLRETURN OdbcStatement::sqlPrimaryKeys(SQLCHAR * catalog, int catLength, SQLCHA
 {
 	clearErrors();
 	releaseStatement();
-	char temp [1024], *p = temp;
-
-	const char *cat = getString (&p, catalog, catLength, NULL);
-	const char *scheme = getString (&p, schema, schemaLength, NULL);
-	const char *tbl = getString (&p, table, tableLength, NULL);
-
 	try
 	{
+		if ((catLength < 0 && catLength != SQL_NTS) ||
+			(schemaLength < 0 && schemaLength != SQL_NTS) ||
+			(tableLength < 0 && tableLength != SQL_NTS))
+			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
+		const std::string catText = inputText(catalog, catLength);
+		const char* cat = catalog ? catText.c_str() : nullptr;
+		const std::string schemeText = inputText(schema, schemaLength);
+		const char* scheme = schema ? schemeText.c_str() : nullptr;
+		const std::string tblText = inputText(table, tableLength);
+		const char* tbl = table ? tblText.c_str() : nullptr;
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->getPrimaryKeys (cat, scheme, tbl));
 	}
@@ -1751,17 +1794,27 @@ SQLRETURN OdbcStatement::sqlForeignKeys (SQLCHAR * pkCatalog, int pkCatLength,
 {
 	clearErrors();
 	releaseStatement();
-	char temp [1024], *p = temp;
-
-	const char *pkCat = getString (&p, pkCatalog, pkCatLength, NULL);
-	const char *pkScheme = getString (&p, pkSchema, pkSchemaLength, NULL);
-	const char *pkTbl = getString (&p, pkTable, pkTableLength, NULL);
-	const char *fkCat = getString (&p, fkCatalog, fkCatalogLength, NULL);
-	const char *fkScheme = getString (&p, fkSchema, fkSchemaLength, NULL);
-	const char *fkTbl = getString (&p, fkTable, fkTableLength, NULL);
-
 	try
 	{
+		if ((pkCatLength < 0 && pkCatLength != SQL_NTS) ||
+			(pkSchemaLength < 0 && pkSchemaLength != SQL_NTS) ||
+			(pkTableLength < 0 && pkTableLength != SQL_NTS) ||
+			(fkCatalogLength < 0 && fkCatalogLength != SQL_NTS) ||
+			(fkSchemaLength < 0 && fkSchemaLength != SQL_NTS) ||
+			(fkTableLength < 0 && fkTableLength != SQL_NTS))
+			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
+		const std::string pkCatText = inputText(pkCatalog, pkCatLength);
+		const char* pkCat = pkCatalog ? pkCatText.c_str() : nullptr;
+		const std::string pkSchemeText = inputText(pkSchema, pkSchemaLength);
+		const char* pkScheme = pkSchema ? pkSchemeText.c_str() : nullptr;
+		const std::string pkTblText = inputText(pkTable, pkTableLength);
+		const char* pkTbl = pkTable ? pkTblText.c_str() : nullptr;
+		const std::string fkCatText = inputText(fkCatalog, fkCatalogLength);
+		const char* fkCat = fkCatalog ? fkCatText.c_str() : nullptr;
+		const std::string fkSchemeText = inputText(fkSchema, fkSchemaLength);
+		const char* fkScheme = fkSchema ? fkSchemeText.c_str() : nullptr;
+		const std::string fkTblText = inputText(fkTable, fkTableLength);
+		const char* fkTbl = fkTable ? fkTblText.c_str() : nullptr;
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->getCrossReference (pkCat, pkScheme,pkTbl,fkCat,fkScheme,fkTbl));
 	}
@@ -2438,11 +2491,16 @@ SQLRETURN OdbcStatement::sqlProcedures(SQLCHAR * catalog, int catLength, SQLCHAR
 	{
 		clearErrors();
 		releaseStatement();
-		char temp [1024], *p = temp;
-
-		const char *cat = getString (&p, catalog, catLength, NULL);
-		const char *scheme = getString (&p, schema, schemaLength, NULL);
-		const char *procedures = getString (&p, proc, procLength, NULL);
+		if ((catLength < 0 && catLength != SQL_NTS) ||
+			(schemaLength < 0 && schemaLength != SQL_NTS) ||
+			(procLength < 0 && procLength != SQL_NTS))
+			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
+		const std::string catText = inputText(catalog, catLength);
+		const char* cat = catalog ? catText.c_str() : nullptr;
+		const std::string schemeText = inputText(schema, schemaLength);
+		const char* scheme = schema ? schemeText.c_str() : nullptr;
+		const std::string proceduresText = inputText(proc, procLength);
+		const char* procedures = proc ? proceduresText.c_str() : nullptr;
 
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->getProcedures (cat, scheme, procedures));
@@ -2465,15 +2523,21 @@ SQLRETURN OdbcStatement::sqlProcedureColumns(SQLCHAR * catalog, int catLength, S
 {
 	clearErrors();
 	releaseStatement();
-	char temp [1024], *p = temp;
-
-	const char *cat = getString (&p, catalog, catLength, NULL);
-	const char *scheme = getString (&p, schema, schemaLength, NULL);
-	const char *procedures = getString (&p, proc, procLength, NULL);
-	const char *columns = getString (&p, col, colLength, NULL);
-
 	try
 	{
+		if ((catLength < 0 && catLength != SQL_NTS) ||
+			(schemaLength < 0 && schemaLength != SQL_NTS) ||
+			(procLength < 0 && procLength != SQL_NTS) ||
+			(colLength < 0 && colLength != SQL_NTS))
+			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
+		const std::string catText = inputText(catalog, catLength);
+		const char* cat = catalog ? catText.c_str() : nullptr;
+		const std::string schemeText = inputText(schema, schemaLength);
+		const char* scheme = schema ? schemeText.c_str() : nullptr;
+		const std::string proceduresText = inputText(proc, procLength);
+		const char* procedures = proc ? proceduresText.c_str() : nullptr;
+		const std::string columnsText = inputText(col, colLength);
+		const char* columns = col ? columnsText.c_str() : nullptr;
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->getProcedureColumns (cat, scheme, procedures, columns));
 	}
@@ -2494,12 +2558,12 @@ SQLRETURN OdbcStatement::sqlProcedureColumns(SQLCHAR * catalog, int catLength, S
 SQLRETURN OdbcStatement::sqlSetCursorName(SQLCHAR * name, int nameLength)
 {
 	clearErrors();
-	char temp [1024], *p = temp;
-
-	cursorName = getString (&p, name, nameLength, NULL);
-
 	try
 	{
+		if ((nameLength < 0 && nameLength != SQL_NTS))
+			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
+		if (!name) return sqlReturn(SQL_ERROR, "HY009", "Null cursor name");
+		cursorName = inputText(name, nameLength).c_str();
 		if( statement->isActiveNone() )
 			setPreCursorName = true;
 		else
@@ -3885,14 +3949,18 @@ SQLRETURN OdbcStatement::sqlSpecialColumns(unsigned short rowId, SQLCHAR * catal
 {
 	clearErrors();
 	releaseStatement();
-	char temp [1024], *p = temp;
-
-	const char *cat = getString (&p, catalog, catLength, NULL);
-	const char *scheme = getString (&p, schema, schemaLength, NULL);
-	const char *tbl = getString (&p, table, tableLength, NULL);
-
 	try
 	{
+		if ((catLength < 0 && catLength != SQL_NTS) ||
+			(schemaLength < 0 && schemaLength != SQL_NTS) ||
+			(tableLength < 0 && tableLength != SQL_NTS))
+			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
+		const std::string catText = inputText(catalog, catLength);
+		const char* cat = catalog ? catText.c_str() : nullptr;
+		const std::string schemeText = inputText(schema, schemaLength);
+		const char* scheme = schema ? schemeText.c_str() : nullptr;
+		const std::string tblText = inputText(table, tableLength);
+		const char* tbl = table ? tblText.c_str() : nullptr;
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->specialColumns (cat, scheme, tbl, scope, nullable));
 		if ( rowId == SQL_ROWVER )
