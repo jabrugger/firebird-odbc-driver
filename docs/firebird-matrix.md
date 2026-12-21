@@ -1,14 +1,34 @@
 # Firebird ODBC compatibility matrix
 
-On 2026-12-20 the fork tested the latest stable patch of **each maintained Firebird major version** listed by the [Firebird project](https://www.firebirdsql.org/en/downloads/). The results apply to [source 2162f96](https://github.com/jabrugger/firebird-odbc-driver/commit/2162f96cb5d2d65e04925e800a0b2716e149a54a) on the remediation branch. They do not certify a released driver or the default branch.
+On 2026-12-20 the fork tested the latest stable patch of **each maintained Firebird major version** listed by the [Firebird project](https://www.firebirdsql.org/en/downloads/). The results apply to [source 124239d](https://github.com/jabrugger/firebird-odbc-driver/commit/124239db9a6ad04d502854d04675357685aa8588) on the remediation branch. They do not certify a released driver or the default branch.
 
-| Embedded engine | Windows x64 build | Discovered | Passed | Skipped | Failed |
+| Engine | Windows x64 build | Discovered | Passed | Skipped | Failed |
 | --- | --- | ---: | ---: | ---: | ---: |
-| [3.0.14](https://github.com/FirebirdSQL/firebird/releases/tag/v3.0.14) | 33856 | 497 | 347 | 150 | 0 |
-| [4.0.7](https://github.com/FirebirdSQL/firebird/releases/tag/v4.0.7) | 3271 | 497 | 354 | 143 | 0 |
-| [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 1812 | 497 | 354 | 143 | 0 |
+| [3.0.14](https://github.com/FirebirdSQL/firebird/releases/tag/v3.0.14) | 33856 | 487 | 480 | 7 | 0 |
+| [4.0.7](https://github.com/FirebirdSQL/firebird/releases/tag/v4.0.7) | 3271 | 487 | 487 | 0 | 0 |
+| [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 1812 | 487 | 487 | 0 | 0 |
 
-## What changed
+## Review of all 143 common skips
+
+[Draft PR #66](https://github.com/jabrugger/firebird-odbc-driver/pull/66) follows [PR #65](https://github.com/jabrugger/firebird-odbc-driver/pull/65). Compare the [497-case checkpoint](../audit/2026-12-20/firebird-matrix-expanded.json) with the [new results and disposition of each prior skip](../audit/2026-12-20/firebird-matrix-restored.json).
+
+- **118** passed under the same test names, including a real login failure after a successful control login. Several assertions and fixtures changed.
+- **22** were replaced or consolidated. Examples include two descriptor calls that previously used two null handles, eight invalid application reset scenarios and assumptions about optional metadata and timers. Replacements test the actual API contract. They do not establish support for the originally assumed features.
+- **3** relied on an undocumented ConnSettings extension for executing SQL during login. The driver has no such option. Two duplicate source files were also removed. They were never in the build and do not affect counts.
+- The suite retained **347** prior common passes and all **23** original regressions. It includes 15 new test names. Only seven Firebird 4+ cases skip on 3.0.14. No common skips remain.
+
+## Defects and limits
+
+| Area | Observed and verified in this build |
+| --- | --- |
+| Handles and descriptors (#6, #9, #12) | Direct exports reject null handles before locking. Descriptor tests cover count changes, independent copies and a valid peer when either copy handle is null. Arbitrary invalid pointers remain outside scope. |
+| Arrays and transactions (#24, #61) | Fixed-width stride, byte offset, changed batch sizes, ignored rows, failure in the middle and reuse are exercised. ROLLBACK TO preserves earlier work in the transaction. |
+| Cancellation (#43) | A second thread cancels a bounded running block. The statement returns HY008 and can be reused. Idle cancellation between fetches leaves the cursor usable. This does not cover all attachment concurrency or network races. |
+| Authentication (#51) | Embedded access bypasses password checks. Each run uses a separate disposable server on 127.0.0.1 for this case. Before the fix the wrong password returned 08004 on 5.0.4. All three now report 28000 with a complete diagnostic. |
+| Capabilities (#26, #42, #48) | Driver version 03.51, sorted per-result type information, async mode NONE. Nonzero query and connection timeouts return HYC00. The [reset attribute belongs to the Driver Manager](https://learn.microsoft.com/en-us/sql/odbc/reference/develop-driver/upgrading-a-3-5-driver-to-a-3-8-driver). Application rejection and unchanged state do not establish pooled connection reset support. |
+| Strings and diagnostics (#7, #10, #11, #36, #38) | Full lengths on truncation at the ANSI and wide driver boundary, wide calls through the Windows manager and SQLLEN row counts. During investigation the manager returned wide byte counts on truncated ANSI requests for SQL_DBMS_NAME and SQL_ATTR_CURRENT_CATALOG. That translated path remains open. |
+
+## Earlier fixes
 
 The [audit baseline](../AUDIT_2026-12-20.md) on Firebird 3.0.10 had 309 passes, 158 skips and 23 failures with the corrected tests. **All 23 named failures ran and passed on all three engines.** Seven new cases passed. One previously skipped null-handle test and seven UUID and metadata tests now run on every engine. Seven more cases run on Firebird 4 and 5. The baseline did not include Firebird 4 or 5.
 
@@ -23,7 +43,7 @@ Use the [ODBC reference](https://learn.microsoft.com/en-us/sql/odbc/reference/) 
 
 The same Release x64 DLL was built with MSVC 19.52 and Firebird 5.0.2 headers. Each official ZIP was verified against its release digest. Each run used its matching isql and fbclient, a new UTF8 database with 8192-byte pages, and a temporary user DSN. The test queried ENGINE_VERSION via ODBC and compared it with isql. The installed 3.0.10 service was left intact.
 
-Follow the [Windows runner instructions](../tests/README.md#running-the-tests). The table uses one GoogleTest process per engine. The [machine-readable results](../audit/2026-12-20/firebird-matrix-expanded.json) record package and DLL hashes, every case, the 23 prior failures and skip reasons. CTest per case also passed on an earlier build with 492 tests per engine (334 passed and 158 skipped).
+Follow the [Windows runner instructions](../tests/README.md#running-the-tests). The table uses one GoogleTest process per engine. Use --auth-zip with the verified matching distribution to include the login check. The JSON includes the package and DLL hashes, names, original failures and replacements. CTest per case also passed on an earlier build with 492 tests per engine (334 passed and 158 skipped).
 
 ## UUID and newer Firebird types
 
@@ -32,12 +52,4 @@ Follow the [Windows runner instructions](../tests/README.md#running-the-tests). 
 - The tests now check UUID generation, text round trips, binary retrieval and agreement between filtered and unfiltered type metadata. The driver does not advertise SQL_GUID. Requesting SQL_C_GUID for the tested OCTETS column produced SQL_SUCCESS_WITH_INFO with 07006 before the #39 fix. It now returns SQL_ERROR with 07006. This verifies error reporting. Native GUID conversion and the separate input binding problem (#60) remain open.
 - Firebird 4 and 5 additionally exercised INT128 beyond BIGINT through a server cast, exact DECFLOAT arithmetic, DECFLOAT retrieval as double, positive and negative time zone offsets, BINARY(16) and VARBINARY with zero bytes. Server expressions verify SQL execution and result transport. They do not exercise native bindings for INT128 or zoned types.
 - The inventory from SQLGetTypeInfo still omits INT128, DECFLOAT, TIME WITH TIME ZONE, TIMESTAMP WITH TIME ZONE, BINARY and VARBINARY by those names. The evidence includes the returned names. This metadata gap remains tracked separately.
-- The remaining 143 common skips include 64 other null-handle cases. Firebird 3 also skips seven cases that require Firebird 4+. Remote authentication, network behavior, Linux, 32-bit builds and sanitizers were outside this run.
-
-## Next priorities
-
-1. Address connection parsing, catalog SQL construction and remaining handle, Unicode and buffer safety issues (#2, #4, #6, #7, #36).
-2. Cover transaction preservation and array error handling (#61, #35, #24) and extend descriptor validation (#9, #38).
-3. Restore skipped coverage (#32), including native type mappings and GUID binding (#60). Validate community changes in dependency order with before-and-after evidence.
-
-See the [remediation tracker](https://github.com/jabrugger/firebird-odbc-driver/issues/63) and [community PR review](../AUDIT_COMMUNITY_2026-12-20.md).
+- Remote hosts, Linux, 32-bit builds, sanitizers and a SQL Server comparison were outside this run.

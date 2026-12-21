@@ -8,11 +8,11 @@ Google Test-based test suite for the Firebird ODBC driver. Tests the driver thro
 2. **Firebird ODBC Driver** — pre-built and registered as an ODBC data source (or referenced via a `Driver=` connection string)  
 3. **CMake** ≥ 3.14  
 4. **C++17 compiler** (MSVC 2022, GCC 9+, Clang 10+)
-5. **Google Test** — installed and discoverable via `find_package(GTest CONFIG REQUIRED)`
+5. **Google Test** — installed or available via the CMake FetchContent fallback
 
 ### Windows-specific
 
-- The driver DLL (built via `Invoke-Build install`) must be registered as an ODBC driver. Use `Invoke-Build install` to register, or manually via `odbcconf`.
+- For manual runs without the isolated runner, register the driver DLL. Use `Invoke-Build install` to register, or manually via `odbcconf`.
 - Google Test can be installed via [vcpkg](https://vcpkg.io/): `vcpkg install gtest:x64-windows`, then pass `-DCMAKE_TOOLCHAIN_FILE=.../vcpkg/scripts/buildsystems/vcpkg.cmake` to CMake. Or build from source and pass `-DCMAKE_PREFIX_PATH=<gtest-install-dir>`.
 
 ### Linux-specific
@@ -23,7 +23,7 @@ Google Test-based test suite for the Firebird ODBC driver. Tests the driver thro
 
 ## Building the tests
 
-The test suite is a standalone CMake project. Google Test and ODBC are found via `find_package()`.
+For the isolated runner, build the root project with BUILD_TESTING=ON. To build only the tests against an existing driver, use the standalone project.
 
 ```bash
 # From the repository root:
@@ -47,12 +47,16 @@ It propagates CTest's exit code, including 8 when contract tests fail.
 See [the retained audit evidence](../audit/2026-12-20/README.md).
 
 For the [supported Firebird test matrix](../docs/firebird-matrix.md), extract
-each official x64 ZIP into its own directory. Use each package's matching
+each official x64 ZIP into its own directory. Verify the release digest before use.
+Keep the matching archive in build-audit. The optional --auth-zip flag executes
+the server and isql from a temporary extraction, with a separate security database,
+a random credential and a loopback port. The runner stops that server on exit. Use each package's matching
 `isql.exe` and `fbclient.dll`. Run the same built DLL against each engine.
 
 ```powershell
 foreach ($version in '3.0.14', '4.0.7', '5.0.4') {
-    python tests/run_isolated_audit.py --build-dir build-audit --firebird-home "build-audit/v$version" --single-process
+    $archive = (Get-Item "build-audit/Firebird-$version.*x64.zip").FullName
+    python tests/run_isolated_audit.py --build-dir build-audit --firebird-home "build-audit/v$version" --auth-zip $archive --single-process
     if ($LASTEXITCODE) { throw "Firebird $version validation failed" }
 }
 ```
@@ -94,67 +98,6 @@ ctest --test-dir build-tests --output-on-failure
 ./build-tests/firebird_odbc_tests --gtest_output=xml:test-results.xml
 ```
 
-## Test categories
-
-Tests are organized into three categories based on their expected behavior against the **current upstream driver** (vanilla master):
-
-### Category A — Pass (~166 tests)
-
-Standard ODBC functionality that the current driver supports. These tests are expected to **pass** on vanilla master.
-
-| File | Tests | Description |
-|------|-------|-------------|
-| `test_data_types.cpp` | ~18 | SMALLINT, INTEGER, BIGINT, FLOAT, DOUBLE, NUMERIC, VARCHAR, DATE, TIME, TIMESTAMP |
-| `test_result_conversions.cpp` | ~35 | SQLGetData type conversions |
-| `test_param_conversions.cpp` | ~18 | SQLBindParameter type conversions |
-| `test_prepare.cpp` | ~10 | SQLPrepare / SQLExecute lifecycle |
-| `test_cursors.cpp` | ~7 | Cursor behavior, commit/rollback, close/re-execute |
-| `test_cursor_commit.cpp` | ~6 | Cursor behavior across transactions |
-| `test_cursor_name.cpp` | ~9 | SQLSetCursorName / SQLGetCursorName |
-| `test_data_at_execution.cpp` | ~6 | SQL_DATA_AT_EXEC / SQLPutData |
-| `test_array_binding.cpp` | ~17 | Column-wise + row-wise parameter arrays |
-| `test_bindcol.cpp` | ~5 | Dynamic unbind/rebind mid-fetch |
-| `test_descrec.cpp` | ~10 | SQLGetDescRec for all column types |
-| `test_blob.cpp` | ~3 | Small/large/null BLOB read/write |
-| `test_multi_statement.cpp` | ~4 | Multiple statement handles on one connection |
-| `test_stmthandles.cpp` | ~4 | 100+ simultaneous statement handles |
-| `test_wchar.cpp` | ~8 | SQL_C_WCHAR bind/fetch, truncation |
-| `test_escape_sequences.cpp` | 9 + 106 parameterized cases | Native SQL translation and ODBC scalar function contracts |
-
-### Category B — Mixed pass/skip (~109 tests)
-
-Files containing a mix of passing tests and tests that require driver improvements. Individual tests that depend on future fixes are marked with `GTEST_SKIP()`.
-
-| File | Total | Pass | Skip | Reason for skip |
-|------|-------|------|------|-----------------|
-| `test_descriptor.cpp` | ~13 | ~6 | ~7 | Phase 7 (OC-1): SQLCopyDesc crash, SetDescCount allocation |
-| `test_connect_options.cpp` | ~36 | ~6 | ~30 | Phase 7/11: CONNECTION_TIMEOUT, ASYNC_ENABLE, QUERY_TIMEOUT, RESET_CONNECTION |
-| `test_errors.cpp` | ~18 | ~11 | ~7 | Phase 7 (OC-2/OC-5): DiagRowCount, TruncationIndicator |
-| `test_catalogfunctions.cpp` | ~29 | ~26 | ~3 | Phase 11: TypeInfo ordering, GUID searchability, BINARY dedup |
-| `test_server_version.cpp` | ~6 | ~4 | ~2 | Phase 4: FB4+ type count in SQLGetTypeInfo |
-| `test_scrollable_cursor.cpp` | ~9 | ~5 | ~4 | Phase 4: Scrollable cursor edge cases |
-
-### Category C — All skipped (~167 tests)
-
-These files test features that don't exist on vanilla master. Every test is marked with `GTEST_SKIP()`.
-
-| File | Tests | Reason |
-|------|-------|--------|
-| `test_null_handles.cpp` | ~65 | Phase 0: NULL handle crash prevention |
-| `test_savepoint.cpp` | ~4 | Phase 4: Savepoint isolation |
-| `test_conn_settings.cpp` | ~3 | Phase 4: ConnSettings DSN attribute |
-| `test_odbc38_compliance.cpp` | ~12 | Phase 8: ODBC 3.8 features |
-| `test_guid_and_binary.cpp` | ~14 | Phase 8: SQL_GUID and FB4+ types |
-| `test_odbc_string.cpp` | ~26 | Phase 12: OdbcString class (guarded with `__has_include`) |
-| `test_phase7_crusher_fixes.cpp` | ~22 | Phase 7: ODBC Crusher bug fixes |
-| `test_phase11_typeinfo_timeout_pool.cpp` | ~21 | Phase 11: TypeInfo, timeout, connection pool |
-
-### Excluded
-
-| File | Reason |
-|------|--------|
-| `bench_fetch.cpp` | Benchmark, not a test — deferred to performance work |
-
 ## Contract and interpretation of results
 
 Tests use the documented ODBC contract as the primary reference for types,
@@ -171,13 +114,6 @@ Relevant references:
 - [Scalar string functions](https://learn.microsoft.com/en-us/sql/odbc/reference/appendixes/string-functions)
 - [Scalar date/time functions](https://learn.microsoft.com/en-us/sql/odbc/reference/appendixes/time-date-and-interval-functions)
 - [Scalar numeric functions](https://learn.microsoft.com/en-us/sql/odbc/reference/appendixes/numeric-functions)
-
-The category tables above describe the historical suite and use approximate
-counts. The audited Windows x64 build originally discovered 388 tests: 222 passed
-and 166 skipped against an isolated Firebird 3.0.10 UTF8 database. After correcting
-escape expectations and Windows platform skips, the same driver discovers 490:
-309 pass, 158 skip and 23 fail. The failures are active regressions exposing driver
-defects; they must not be hidden by changing expected values or adding skips.
 
 The scalar escape tests exercise SQLExecDirect and SQLPrepare/SQLExecute as
 independent cases, compare values with native reference expressions, check
@@ -201,20 +137,14 @@ lengths and independence after rebinding the source, rather than just the record
 
 ## Reading output
 
-When running against vanilla master, you should see output like:
-
-```
-[==========] N tests from M test suites ran.
-[  PASSED  ] ~<pass_count> tests.
-[  SKIPPED ] ~<skip_count> tests.
-[  FAILED  ] 0 tests.
-```
-
-Some historical cases still use GTEST_SKIP for pending driver fixes. Those are
-coverage gaps, not passing tests. New contract tests report real failures directly.
-For each skipped case, distinguish an unavailable connection or optional capability
-from a known defect that has been excluded from execution. Platform-specific skips
-must be limited to the affected platforms.
+See the [matrix](../docs/firebird-matrix.md) and [individual results](../audit/2026-12-20/firebird-matrix-restored.json).
+Only the seven Fb4PlusTest cases on Firebird 3 should skip in the full Windows matrix.
+Without --auth-zip the embedded runner also skips BadPasswordReturnsValidDiagRec.
+A valid login first proves that the database and the credentials work. The test then
+changes only the password and requires SQL_ERROR and SQLSTATE 28000.
+Outside the runner, use a password-authenticated test database with PWD, or explicitly
+set FIREBIRD_ODBC_EMBEDDED=1 for embedded connections. Set FIREBIRD_ODBC_TEST_DLL
+to the absolute path of the DLL for direct Windows tests.
 
 ## Connection string format
 
@@ -233,5 +163,5 @@ The `FIREBIRD_ODBC_CONNECTION` environment variable should contain a standard OD
 
 - Tests link against the **ODBC Driver Manager** (`odbc32`/`odbccp32` on Windows, `libodbc` on Linux) via `find_package(ODBC REQUIRED)`
 - They do **not** link against the driver DLL directly (except `test_null_handles.cpp` which uses `LoadLibrary`)
-- The driver must be registered as an ODBC driver for the connection string to work
-- Google Test is found via `find_package(GTest CONFIG REQUIRED)` — must be pre-installed
+- The isolated Windows runner creates its own temporary DSN pointing to the built DLL
+- Google Test is located with `find_package` or downloaded by FetchContent
