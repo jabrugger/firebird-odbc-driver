@@ -1255,19 +1255,17 @@ int OdbcConvert::conv##TYPE_FROM##ToTagNumeric(DescRecord * from, DescRecord * t
 																								\
 	ODBCCONVERT_CHECKNULL( pointer );															\
 																								\
-	QUAD * number = (QUAD*)( pointer + 3 );														\
-	*number = (QUAD)*(C_TYPE_FROM*)getAdressBindDataFrom( (char*)from->dataPtr );				\
-	*pointer++ = (char)from->precision;															\
-	*pointer++ = (char)from->scale;																\
-																								\
-	if ( *number < 0 )																			\
-		*number = -*number,																		\
-		*pointer++ = 0;																			\
-	else																						\
-		*pointer++ = 1;																			\
-																								\
-	*++number = 0;																				\
-																								\
+	C_TYPE_FROM input; \
+	memcpy(&input, getAdressBindDataFrom((char*)from->dataPtr), sizeof(input)); \
+	SQL_NUMERIC_STRUCT numeric = {}; \
+	numeric.precision = (SQLCHAR)from->precision; \
+	numeric.scale = (SQLSCHAR)from->scale; \
+	numeric.sign = input < 0 ? 0 : 1; \
+	UQUAD magnitude = (UQUAD)input; \
+	if (input < 0) magnitude = (UQUAD)0 - magnitude; \
+	for (size_t i = 0; i < sizeof(magnitude); ++i, magnitude >>= 8) \
+		numeric.val[i] = (SQLCHAR)(magnitude & 0xff); \
+	memcpy(pointer, &numeric, sizeof(numeric)); \
 	if ( indicatorTo )																			\
 		setIndicatorPtr( indicatorTo,  sizeof ( tagSQL_NUMERIC_STRUCT ), to );					\
 																								\
@@ -1294,174 +1292,77 @@ int OdbcConvert::conv##TYPE_FROM##To##TYPE_TO(DescRecord * from, DescRecord * to
 	return SQL_SUCCESS;																			\
 }																								\
 
-#define ODBCCONVERT_CONV_TO_STRING(TYPE_FROM,C_TYPE_FROM,DEF_SCALE)								\
-int OdbcConvert::conv##TYPE_FROM##ToString(DescRecord * from, DescRecord * to)					\
-{																								\
-	SQLPOINTER pointer = getAdressBindDataTo((char*)to->dataPtr);								\
-	SQLLEN *indicatorTo = getAdressBindIndTo((char*)to->indicatorPtr);						\
-	SQLLEN * indicatorFrom = getAdressBindIndFrom((char*)from->indicatorPtr);				\
-																								\
-	ODBCCONVERT_CHECKNULL( pointer );															\
-																								\
-	int len = to->length;																		\
-																								\
-	if ( !len && to->dataPtr)																	\
-		*(char*)to->dataPtr = 0;																\
-	else																						\
-	{	/* Original source from IscDbc/Value.cpp */												\
-		C_TYPE_FROM number = *(C_TYPE_FROM*)getAdressBindDataFrom((char*)from->dataPtr);		\
-		char *string = (char*)pointer;															\
-		int scale = -from->scale;																\
-																								\
-		if (number == 0)																		\
-		{																						\
-			len = 1;																			\
-			strcpy (string, "0");																\
-		}																						\
-		else if (scale < -DEF_SCALE)															\
-		{																						\
-			len = 3;																			\
-			strcpy (string, "***");																\
-		}																						\
-		else																					\
-		{																						\
-			bool negative = false;																\
-																								\
-			if (number < 0)																		\
-			{																					\
-				number = -number;																\
-				negative = true;																\
-			}																					\
-																								\
-			char temp [100], *p = temp;															\
-			int n;																				\
-			for (n = 0; number; number /= 10, --n)												\
-			{																					\
-				if (scale && scale == n)														\
-					*p++ = '.';																	\
-				*p++ = '0' + (char) (number % 10);												\
-			}																					\
-																								\
-			if (scale <= n)																		\
-			{																					\
-				for (; n > scale; --n)															\
-					*p++ = '0';																	\
-				*p++ = '.';																		\
-			}																					\
-																								\
-			char *q = string;																	\
-			int l=0;																			\
-																								\
-			if (negative)																		\
-				*q++ = '-',++l;																	\
-																								\
-			if ( p - temp > len - l )															\
-				p = temp + len - l;																\
-																								\
-			while (p > temp)																	\
-				*q++ = *--p;																	\
-																								\
-			*q = 0;																				\
-			len = q - string;																	\
-		}																						\
-	}																							\
-																								\
-	if ( to->isIndicatorSqlDa ) {																\
-		to->headSqlVarPtr->setSqlLen(len);														\
-	} else																						\
-	if ( indicatorTo )																			\
-		setIndicatorPtr( indicatorTo, len, to );												\
-																								\
-	return SQL_SUCCESS;																			\
-}																								\
+// Exact integer and scaled-integer conversion. Format independently of
+// BufferLength so truncation never changes which digits are most significant.
+template<typename Number, typename Character>
+int OdbcConvert::integerToText(DescRecord* from, DescRecord* to)
+{
+	auto* sourceIndicator = getAdressBindIndFrom((char*)from->indicatorPtr);
+	auto* indicator = getAdressBindIndTo((char*)to->indicatorPtr);
+	if (checkIndicatorPtr(sourceIndicator, SQL_NULL_DATA, from))
+	{
+		if (!indicator)
+			return parentStmt->sqlReturn(SQL_ERROR, "22002", "Indicator variable required");
+		setIndicatorPtr(indicator, SQL_NULL_DATA, to);
+		return SQL_SUCCESS;
+	}
+	if (to->length < 0)
+		return parentStmt->sqlReturn(SQL_ERROR, "HY090", "Invalid buffer length");
 
-#define ODBCCONVERT_CONV_TO_STRINGW(TYPE_FROM,C_TYPE_FROM,DEF_SCALE)							\
-int OdbcConvert::conv##TYPE_FROM##ToStringW(DescRecord * from, DescRecord * to)					\
-{																								\
-	SQLPOINTER pointer = getAdressBindDataTo((char*)to->dataPtr);								\
-	SQLLEN *indicatorTo = getAdressBindIndTo((char*)to->indicatorPtr);						\
-	SQLLEN * indicatorFrom = getAdressBindIndFrom((char*)from->indicatorPtr);				\
-																								\
-	ODBCCONVERT_CHECKNULLW( pointer );															\
-																								\
-	int len = to->length;																		\
-																								\
-	if ( !len && to->dataPtr)																	\
-		*(char*)to->dataPtr = 0;																\
-	else																						\
-	{	/* Original source from IscDbc/Value.cpp */												\
-		C_TYPE_FROM number = *(C_TYPE_FROM*)getAdressBindDataFrom((char*)from->dataPtr);		\
-		char *string = (char*)pointer;															\
-		int scale = -from->scale;																\
-																								\
-		if (number == 0)																		\
-		{																						\
-			len = 1;																			\
-			strcpy (string, "0");																\
-		}																						\
-		else if (scale < -DEF_SCALE)															\
-		{																						\
-			len = 3;																			\
-			strcpy (string, "***");																\
-		}																						\
-		else																					\
-		{																						\
-			bool negative = false;																\
-																								\
-			if (number < 0)																		\
-			{																					\
-				number = -number;																\
-				negative = true;																\
-			}																					\
-																								\
-			char temp [100], *p = temp;															\
-			int n;																				\
-			for (n = 0; number; number /= 10, --n)												\
-			{																					\
-				if (scale && scale == n)														\
-					*p++ = '.';																	\
-				*p++ = '0' + (char) (number % 10);												\
-			}																					\
-																								\
-			if (scale <= n)																		\
-			{																					\
-				for (; n > scale; --n)															\
-					*p++ = '0';																	\
-				*p++ = '.';																		\
-			}																					\
-																								\
-			char *q = string;																	\
-			int l=0;																			\
-																								\
-			if (negative)																		\
-				*q++ = '-',++l;																	\
-																								\
-			if ( p - temp > len - l )															\
-				p = temp + len - l;																\
-																								\
-			while (p > temp)																	\
-				*q++ = *--p;																	\
-																								\
-			*q = 0;																				\
-			len = q - string;																	\
-		}																						\
-		{																						\
-			char tempBuf [256];																	\
-			strcpy( tempBuf, string );															\
-			from->MbsToWcs( (wchar_t *)string, tempBuf, len );									\
-			((wchar_t *)string)[len] = L'\0';													\
-			len *=2;																			\
-		}																						\
-	}																							\
-																								\
-	if ( to->isIndicatorSqlDa ) {																\
-		to->headSqlVarPtr->setSqlLen(len);														\
-	} else																						\
-	if ( indicatorTo )																			\
-		setIndicatorPtr( indicatorTo, len, to );												\
-																								\
-	return SQL_SUCCESS;																			\
-}																								\
+	Number number;
+	memcpy(&number, getAdressBindDataFrom((char*)from->dataPtr), sizeof(number));
+	const bool negative = number < 0;
+	// Unsigned subtraction also handles the most negative signed integer.
+	UQUAD magnitude = (UQUAD)number;
+	if (negative) magnitude = (UQUAD)0 - magnitude;
+	const int scale = from->scale;
+	if (scale > 38 || scale < -38)
+		return parentStmt->sqlReturn(SQL_ERROR, "22003", "Numeric scale out of range");
+
+	// At most 20 decimal digits, 38 scale positions, sign and decimal point.
+	Character text[64];
+	Character* end = text + 64;
+	Character* start = end;
+	if (magnitude)
+		for (int i = scale; i < 0; ++i) *--start = '0';
+	for (int digit = 0; ; ++digit)
+	{
+		if (scale > 0 && digit == scale) *--start = '.';
+		*--start = (Character)('0' + magnitude % 10);
+		magnitude /= 10;
+		if (!magnitude && digit >= scale) break;
+	}
+	if (negative) *--start = '-';
+	const size_t count = end - start;
+	const size_t required = count * sizeof(Character);
+	const size_t slots = (size_t)to->length / sizeof(Character);
+	const size_t capacity = to->isIndicatorSqlDa ? slots : (slots ? slots - 1 : 0);
+	auto* output = (char*)getAdressBindDataTo((char*)to->dataPtr);
+	if (!to->isIndicatorSqlDa)
+		setIndicatorPtr(indicator, (SQLLEN)required, to);
+	if (!output) return SQL_SUCCESS;
+	const size_t whole = scale > 0 ? count - scale - 1 : count;
+	if (capacity < whole)
+		return parentStmt->sqlReturn(SQL_ERROR, "22003", "Numeric value out of range");
+
+	const size_t copied = count < capacity ? count : capacity;
+	memcpy(output, start, copied * sizeof(Character));
+	if (to->isIndicatorSqlDa)
+		to->headSqlVarPtr->setSqlLen((int)(copied * sizeof(Character)));
+	else
+		memset(output + copied * sizeof(Character), 0, sizeof(Character));
+	if (copied < count)
+		return parentStmt->sqlReturn(SQL_SUCCESS_WITH_INFO, "01004", "String data, right truncated");
+	return SQL_SUCCESS;
+}
+
+#define ODBCCONVERT_CONV_TO_STRING(TYPE_FROM,C_TYPE_FROM,DEF_SCALE) \
+int OdbcConvert::conv##TYPE_FROM##ToString(DescRecord* from, DescRecord* to) \
+{ return integerToText<C_TYPE_FROM, SQLCHAR>(from, to); }
+
+#define ODBCCONVERT_CONV_TO_STRINGW(TYPE_FROM,C_TYPE_FROM,DEF_SCALE) \
+int OdbcConvert::conv##TYPE_FROM##ToStringW(DescRecord* from, DescRecord* to) \
+{ return integerToText<C_TYPE_FROM, SQLWCHAR>(from, to); }
 
 #define ODBCCONVERT_CONV_TO_BINARY(TYPE_FROM,C_TYPE_FROM,DEF_SCALE)								\
 int OdbcConvert::conv##TYPE_FROM##ToBinary(DescRecord * from, DescRecord * to)					\

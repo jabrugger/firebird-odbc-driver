@@ -71,6 +71,8 @@ private:
 	void decode_sql_time(signed int ntime, SQLUSMALLINT &hour, SQLUSMALLINT &minute, SQLUSMALLINT &second);
 	void convertStringDateTimeToServerStringDateTime (char *& string, int &len);
 	void getFirstElementFromArrayString(char * string, char *& firstChar, int &len);
+	template<typename Number, typename Character>
+	int integerToText(DescRecord* from, DescRecord* to);
 	void setHeadSqlVar ( DescRecord * to );
 
 public:
