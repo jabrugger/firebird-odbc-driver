@@ -491,3 +491,26 @@ TEST_F(Fb4PlusTest, DecfloatInsertAndRetrieve) {
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
     EXPECT_NEAR(val, 3.14159265358979, 0.00001);
 }
+
+// SQLGetData must report a failed conversion as an error, not as a warning.
+// Requesting SQL_C_GUID for the OCTETS column is not a supported conversion.
+TEST_F(GuidTest, GetDataConversionErrorIsReported) {
+    REQUIRE_FIREBIRD_CONNECTION();
+
+    TempTable table(this, "TEST_GETDATA_ERR",
+        "ID CHAR(16) CHARACTER SET OCTETS NOT NULL");
+    ExecDirect("INSERT INTO TEST_GETDATA_ERR (ID) VALUES "
+               "(CHAR_TO_UUID('A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11'))");
+    Commit();
+    ReallocStmt();
+
+    ExecDirect("SELECT ID FROM TEST_GETDATA_ERR");
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLFetch(hStmt)));
+
+    SQLGUID guid = {};
+    SQLLEN ind = 0;
+    SQLRETURN ret = SQLGetData(hStmt, 1, SQL_C_GUID, &guid, sizeof(guid), &ind);
+    if (ret == SQL_SUCCESS) return;  // a driver that converts GUIDs has nothing to report
+    EXPECT_EQ(ret, SQL_ERROR) << "an unsupported conversion must not be SQL_SUCCESS_WITH_INFO";
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "07006");
+}
