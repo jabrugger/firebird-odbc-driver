@@ -50,7 +50,7 @@ For the [supported Firebird test matrix](../docs/firebird-matrix.md), extract
 each official x64 ZIP into its own directory. Verify the release digest before use.
 Keep the matching archive in build-audit. The optional --auth-zip flag executes
 the server and isql from a temporary extraction, with a separate security database,
-a random credential and a loopback port. The runner stops that server on exit. Use each package's matching
+a random 48-character password and a loopback port. The runner stops that server on exit. Use each package's matching
 `isql.exe` and `fbclient.dll`. Run the same built DLL against each engine.
 
 ```powershell
@@ -137,7 +137,10 @@ lengths and independence after rebinding the source, rather than just the record
 
 ## Reading output
 
-See the [matrix](../docs/firebird-matrix.md) and [individual results](../audit/2026-12-20/firebird-matrix-restored.json).
+See the [matrix](../docs/firebird-matrix.md) and [individual results](../audit/2026-12-20/firebird-matrix-connection-safety.json).
+The Windows run includes 500 cases. DirectDriverTest creates a temporary file DSN,
+checks removal of dummy credentials, then deletes the file. Completed strings omit
+passwords. Reconnect with a separately supplied literal credential.
 Only the seven Fb4PlusTest cases on Firebird 3 should skip in the full Windows matrix.
 Without --auth-zip the embedded runner also skips BadPasswordReturnsValidDiagRec.
 A valid login first proves that the database and the credentials work. The test then
