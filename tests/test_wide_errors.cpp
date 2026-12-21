@@ -1,30 +1,11 @@
-// tests/test_wide_errors.cpp — Widechar ODBC call tests
-//
-// Drives the fix for the Linux widechar conversion bugs in MainUnicode.cpp.
-// Covers both ConvertingString constructor scenarios:
-//
-//   (a) Output path used by SQLGetDiagRecW / SQLErrorW
-//       ConvertingString(length, sqlState) -> exercised by
-//       GetDiagRecW_* and ErrorW_* tests below.
-//
-//   (b) Input path used by SQLExecDirectW / SQLPrepareW
-//       ConvertingString(connection, wcString, length) +
-//       convUnicodeToString -> exercised by ExecDirectW_* /
-//       PrepareW_* tests below.
-//
-// On Linux the current driver mis-handles both paths — the widechar
-// read-back is truncated to one SQLWCHAR, and a small output buffer can
-// smash the caller's stack. These tests are therefore SKIP'd on Linux
-// with a pointer to the follow-up Unicode-fix PR. Remove the skips once
-// that PR lands.
-
+// Diagnostic output uses SQLWCHAR units. Legacy statement input still requires Linux work.
 #include "test_helpers.h"
 #include <cstring>
 #include <string>
 #include <vector>
 
 #ifndef _WIN32
-// Shared skip body — all tests in this file depend on the same Linux
+// Only the remaining wide input tests depend on the same Linux
 // widechar bug. Keep the message pointing at issue #287 Tier 1b so
 // grepping finds every affected test at once.
 #define SKIP_ON_LINUX_WIDECHAR()                                           \
@@ -43,11 +24,8 @@ class WideErrorsTest : public OdbcConnectedTest {};
 // (a) Output path — SQLGetDiagRecW on an error
 // ============================================================================
 
-// Force a parse error, then read the SQLSTATE back via the widechar variant
-// with a tight 12-byte (6-SQLWCHAR) output buffer. This is the exact shape of
-// the ConvertingString(12, sqlState) construction inside SQLGetDiagRecW.
+// SQLSTATE requires five units plus the terminator.
 TEST_F(WideErrorsTest, GetDiagRecW_SqlState) {
-    SKIP_ON_LINUX_WIDECHAR();
 
     // Trigger an error (column doesn't exist)
     SQLRETURN ret = SQLExecDirect(hStmt,
@@ -76,11 +54,8 @@ TEST_F(WideErrorsTest, GetDiagRecW_SqlState) {
         << "Unexpected SQLSTATE: '" << state << "'";
 }
 
-// Same as above but checks the message buffer, which uses the other
-// ConvertingString size (bufferLength can be large). This exercises the
-// widechar path with a reasonable output buffer.
+// Verify the diagnostic message independently of SQLSTATE.
 TEST_F(WideErrorsTest, GetDiagRecW_Message) {
-    SKIP_ON_LINUX_WIDECHAR();
 
     SQLRETURN ret = SQLExecDirect(hStmt,
         (SQLCHAR*)"SELECT doesnotexist FROM RDB$DATABASE", SQL_NTS);
@@ -109,7 +84,6 @@ TEST_F(WideErrorsTest, GetDiagRecW_Message) {
 // With sqlState sized at 6 SQLWCHARs (12 bytes) this is exactly the shape
 // that originally triggered the heap-buffer-overflow / stack-smash pair.
 TEST_F(WideErrorsTest, GetDiagRecW_SmallBuffer) {
-    SKIP_ON_LINUX_WIDECHAR();
 
     SQLRETURN ret = SQLExecDirect(hStmt,
         (SQLCHAR*)"SELECT doesnotexist FROM RDB$DATABASE", SQL_NTS);
@@ -144,10 +118,8 @@ TEST_F(WideErrorsTest, GetDiagRecW_SmallBuffer) {
         << "State decoded as: '" << FromSqlWchar(sqlState) << "'";
 }
 
-// Legacy ODBC 2.x SQLErrorW — same underlying ConvertingString(12, sqlState)
-// shape. Kept so the fix also covers that call site.
+// Legacy ODBC 2.x consumes the first diagnostic record.
 TEST_F(WideErrorsTest, ErrorW_SqlState) {
-    SKIP_ON_LINUX_WIDECHAR();
 
     SQLRETURN ret = SQLExecDirect(hStmt,
         (SQLCHAR*)"SELECT doesnotexist FROM RDB$DATABASE", SQL_NTS);

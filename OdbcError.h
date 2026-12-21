@@ -36,9 +36,10 @@ class OdbcConnection;
 class OdbcError  
 {
 public:
+	SQLRETURN wideRecord(SQLWCHAR*, SQLINTEGER*, SQLWCHAR*, int, SQLSMALLINT*);
 	void setColumnNumber (int column, int row);
 	void setRowNumber (int number);
-	SQLRETURN sqlGetDiagField (int diagId, SQLPOINTER ptr, int bufferLength, SQLSMALLINT *stringLength);
+	SQLRETURN sqlGetDiagField (int diagId, SQLPOINTER ptr, int bufferLength, SQLSMALLINT *stringLength, bool wide = false);
 	SQLRETURN sqlGetDiagRec (UCHAR *stateBuffer, SQLINTEGER *nativeCode, UCHAR *msgBuffer, int msgBufferLength, SWORD *msgLength);
 	OdbcError(int code, const char *state, JString errorMsg);
 	OdbcError(int code, int fbcode, const char *state, JString errorMsg);

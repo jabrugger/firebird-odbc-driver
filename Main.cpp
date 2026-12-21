@@ -1208,7 +1208,7 @@ SQLRETURN SQL_API SQLGetDiagField( SQLSMALLINT handleType, SQLHANDLE handle,
 								SQLPOINTER diagInfo, SQLSMALLINT bufferLength,
 								SQLSMALLINT *stringLength )
 {
-	if (!handle) return SQL_INVALID_HANDLE;
+	if (!handle || !((OdbcObject*)handle)->matchesHandleType(handleType)) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDiagField");
 	GUARD_HTYPE( handle, handleType );
 
@@ -1223,7 +1223,7 @@ SQLRETURN SQL_API SQLGetDiagRec( SQLSMALLINT handleType, SQLHANDLE handle,
 								SQLINTEGER *nativeError, SQLCHAR *messageText,
 								SQLSMALLINT bufferLength, SQLSMALLINT *textLength )
 {
-	if (!handle) return SQL_INVALID_HANDLE;
+	if (!handle || !((OdbcObject*)handle)->matchesHandleType(handleType)) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDiagRec");
 	GUARD_HTYPE( handle, handleType );
 

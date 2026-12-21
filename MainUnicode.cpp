@@ -33,6 +33,7 @@
 #include "OdbcStatement.h"
 #include "SafeEnvThread.h"
 #include "Main.h"
+#include "OdbcError.h"
 
 #define GETCONNECT_STMT( hStmt ) (((OdbcStatement*)hStmt)->connection)
 #define GETCONNECT_DESC( hDesc ) (((OdbcDesc*)hDesc)->connection)
@@ -402,28 +403,21 @@ SQLRETURN SQL_API SQLErrorW( SQLHENV hEnv,
 	if (!hEnv && !hDbc && !hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLErrorW");
 
-	ConvertingString<> State( 12, sqlState );
-	ConvertingString<> Buffer( msgBufferLength, msgBuffer, msgLength, false );
-
-	if ( hStmt )
+	SQLHANDLE handle = hStmt ? hStmt : (hDbc ? hDbc : hEnv);
+	SQLSMALLINT type = hStmt ? SQL_HANDLE_STMT : (hDbc ? SQL_HANDLE_DBC : SQL_HANDLE_ENV);
+	OdbcObject* owner = (OdbcObject*)handle;
+	if (!owner->matchesHandleType(type)) return SQL_INVALID_HANDLE;
+	GUARD_HTYPE(handle, type);
+	if (msgBufferLength < 0) return SQL_ERROR;
+	OdbcError* record = owner->errors;
+	if (!record) return SQL_NO_DATA;
+	SQLRETURN rc = record->wideRecord(sqlState, nativeErrorCode, msgBuffer, msgBufferLength, msgLength);
+	if (SQL_SUCCEEDED(rc))
 	{
-		GUARD_HSTMT( hStmt );
-		Buffer.setConnection( GETCONNECT_STMT( hStmt ) );
-		return ((OdbcStatement*)hStmt)->sqlError( State, nativeErrorCode, Buffer,
-												 Buffer.getLength(), msgLength );
+		owner->errors = record->next;
+		delete record;
 	}
-	if ( hDbc )
-	{
-		GUARD_HDBC( hDbc );
-		Buffer.setConnection( (OdbcConnection*)hDbc );
-		return ((OdbcConnection*)hDbc)->sqlError( State, nativeErrorCode, Buffer,
-												 Buffer.getLength(), msgLength );
-	}
-	if ( hEnv )
-		return ((OdbcEnv*)hEnv)->sqlError( State, nativeErrorCode, Buffer,
-										  Buffer.getLength(), msgLength );
-
-	return SQL_ERROR;
+	return rc;
 }
 
 ///// SQLExecDirectW /////	ODBC 1.0	///// ISO 92
@@ -1203,32 +1197,12 @@ SQLRETURN SQL_API SQLGetDiagFieldW( SQLSMALLINT handleType, SQLHANDLE handle,
 								   SQLPOINTER diagInfo, SQLSMALLINT bufferLength,
 								   SQLSMALLINT *stringLength )
 {
-	if (!handle) return SQL_INVALID_HANDLE;
+	if (!handle || !((OdbcObject*)handle)->matchesHandleType(handleType)) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDiagFieldW");
 	GUARD_HTYPE( handle, handleType );
 
-	switch ( diagIdentifier )
-	{
-	case SQL_DIAG_DYNAMIC_FUNCTION:
-	case SQL_DIAG_CLASS_ORIGIN:
-	case SQL_DIAG_CONNECTION_NAME:
-	case SQL_DIAG_MESSAGE_TEXT:
-	case SQL_DIAG_SERVER_NAME:
-	case SQL_DIAG_SQLSTATE:
-	case SQL_DIAG_SUBCLASS_ORIGIN:
-
-		if ( bufferLength > 0 || bufferLength == SQL_NTS )
-		{
-			ConvertingString<> DiagInfo( bufferLength, (SQLWCHAR *)diagInfo, stringLength );
-			DiagInfo.setConnection( GETCONNECT_HNDL( handle ) );
-
-			return ((OdbcObject*) handle)->sqlGetDiagField( recNumber, diagIdentifier,
-											(SQLPOINTER)(SQLCHAR*)DiagInfo, DiagInfo.getLength(), stringLength );
-		}
-	}
-
-	return ((OdbcObject*) handle)->sqlGetDiagField( recNumber, diagIdentifier,
-												diagInfo, bufferLength, stringLength );
+	return ((OdbcObject*)handle)->sqlGetDiagField(recNumber, diagIdentifier, diagInfo,
+												 bufferLength, stringLength, true);
 }
 
 ///// SQLGetDiagRecW /////
@@ -1238,25 +1212,14 @@ SQLRETURN SQL_API SQLGetDiagRecW( SQLSMALLINT handleType, SQLHANDLE handle,
 								 SQLINTEGER *nativeError, SQLWCHAR *messageText,
 								 SQLSMALLINT bufferLength, SQLSMALLINT *textLength )
 {
-	if (!handle) return SQL_INVALID_HANDLE;
+	if (!handle || !((OdbcObject*)handle)->matchesHandleType(handleType)) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDiagRecW");
 	GUARD_HTYPE( handle, handleType );
 
-	ConvertingString<> State( 12, sqlState );
-// MSDN
-// DOC: ODBC Spec Incorrectly says SQLGetDiagRecW Takes in Bufferlength as the Number of Bytes
-// PSS ID Number: 243526
-// Article Last Modified on 8/23/2001
-
-// should be Number of Bytes!!!
-// however ODBC.DLL wait Number of Character
-	bool isByte = false;
-	ConvertingString<> MessageText( bufferLength, messageText, textLength, isByte );
-	MessageText.setConnection( GETCONNECT_HNDL( handle ) );
-
-	return ((OdbcObject*) handle)->sqlGetDiagRec( handleType, recNumber, State,
-												 nativeError, MessageText,
-												 MessageText.getLength(), textLength );
+	if (recNumber <= 0 || bufferLength < 0) return SQL_ERROR;
+	OdbcError* record = ((OdbcObject*)handle)->diagnosticRecord(recNumber);
+	return record ? record->wideRecord(sqlState, nativeError, messageText, bufferLength, textLength)
+				  : SQL_NO_DATA;
 }
 
 ///// SQLGetStmtAttrW /////

@@ -755,6 +755,121 @@ TEST_F(DirectDriverTest, DriverVersionValidation) {
     release(SQL_HANDLE_ENV, other);
 }
 
+class DiagnosticRecordTest : public DirectDriverTest {
+protected:
+    SQLGetDiagRec_t rec = nullptr;
+    decltype(&SQLGetDiagRecW) wide = nullptr;
+    SQLGetDiagField_t field = nullptr;
+    void SetUp() override {
+        ASSERT_NO_FATAL_FAILURE(DirectDriverTest::SetUp());
+        auto browse = getDriverFunc<SQLBrowseConnect_t>("SQLBrowseConnect");
+        rec = getDriverFunc<SQLGetDiagRec_t>("SQLGetDiagRec");
+        wide = getDriverFunc<decltype(&SQLGetDiagRecW)>("SQLGetDiagRecW");
+        field = getDriverFunc<SQLGetDiagField_t>("SQLGetDiagFieldW");
+        ASSERT_TRUE(browse && rec && wide && field);
+        ASSERT_EQ(browse(dbc, nullptr, 0, nullptr, 0, nullptr), SQL_ERROR);
+        CheckState("HY009");
+    }
+};
+
+TEST_F(DiagnosticRecordTest, WideProbeTruncateAndReread) {
+    SQLSMALLINT n = 0, actual = 0;
+    SQLWCHAR state[7] = {};
+    state[6] = 99;
+    ASSERT_EQ(wide(SQL_HANDLE_DBC, dbc, 1, nullptr, nullptr, nullptr, 0, &n), SQL_SUCCESS);
+    ASSERT_GT(n, 1);
+    std::vector<SQLWCHAR> out(n + 2, 99);
+    EXPECT_EQ(wide(SQL_HANDLE_DBC, dbc, 1, state, nullptr, out.data(), n, &actual), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(actual, n);
+    EXPECT_EQ(out[n - 1], 0);
+    EXPECT_EQ(out[n], 99);
+    EXPECT_EQ(state[6], 99);
+    EXPECT_STREQ(state, L"HY009");
+    EXPECT_EQ(wide(SQL_HANDLE_DBC, dbc, 1, nullptr, nullptr, out.data(), n + 1, &actual), SQL_SUCCESS);
+    EXPECT_EQ(actual, n);
+    EXPECT_EQ(out[n], 0);
+    EXPECT_NE(out[n - 1], 0);
+    EXPECT_EQ(out[n + 1], 99);
+    CheckState("HY009");
+}
+
+TEST_F(DiagnosticRecordTest, MinimalBuffersAndMissingRecord) {
+    SQLCHAR out[] = {11, 12};
+    SQLWCHAR w[] = {11, 12};
+    EXPECT_EQ(rec(SQL_HANDLE_DBC, dbc, 1, nullptr, nullptr, out, 0, nullptr), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(out[0], 11);
+    EXPECT_EQ(rec(SQL_HANDLE_DBC, dbc, 1, nullptr, nullptr, out, 1, nullptr), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(out[0], 0);
+    EXPECT_EQ(out[1], 12);
+    EXPECT_EQ(wide(SQL_HANDLE_DBC, dbc, 1, nullptr, nullptr, w, 1, nullptr), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(w[0], 0);
+    EXPECT_EQ(w[1], 12);
+    EXPECT_EQ(rec(SQL_HANDLE_DBC, dbc, 2, nullptr, nullptr, nullptr, 0, nullptr), SQL_NO_DATA);
+    EXPECT_EQ(wide(SQL_HANDLE_DBC, dbc, 2, nullptr, nullptr, nullptr, 0, nullptr), SQL_NO_DATA);
+}
+
+TEST_F(DiagnosticRecordTest, InvalidRequestsPreserveOriginalRecord) {
+    EXPECT_EQ(rec(SQL_HANDLE_DBC, dbc, 0, nullptr, nullptr, nullptr, 0, nullptr), SQL_ERROR);
+    EXPECT_EQ(wide(SQL_HANDLE_DBC, dbc, 1, nullptr, nullptr, nullptr, -1, nullptr), SQL_ERROR);
+    EXPECT_EQ(wide(SQL_HANDLE_STMT, dbc, 1, nullptr, nullptr, nullptr, 0, nullptr), SQL_INVALID_HANDLE);
+    EXPECT_EQ(field(SQL_HANDLE_DBC, dbc, 0, SQL_DIAG_SQLSTATE, nullptr, 0, nullptr), SQL_ERROR);
+    EXPECT_EQ(field(SQL_HANDLE_DBC, dbc, 1, SQL_DIAG_MESSAGE_TEXT, nullptr, -1, nullptr), SQL_ERROR);
+    CheckState("HY009");
+}
+
+TEST_F(DiagnosticRecordTest, FieldBytesAndNumericHeaders) {
+    SQLINTEGER count = -1;
+    SQLSMALLINT bytes = 0, chars = 0;
+    EXPECT_EQ(field(SQL_HANDLE_DBC, dbc, 0, SQL_DIAG_NUMBER, nullptr, 0, nullptr), SQL_SUCCESS);
+    ASSERT_EQ(field(SQL_HANDLE_DBC, dbc, 0, SQL_DIAG_NUMBER, &count, 0, nullptr), SQL_SUCCESS);
+    EXPECT_EQ(count, 1);
+    ASSERT_EQ(field(SQL_HANDLE_DBC, dbc, 1, SQL_DIAG_MESSAGE_TEXT, nullptr, 0, &bytes), SQL_SUCCESS);
+    ASSERT_EQ(wide(SQL_HANDLE_DBC, dbc, 1, nullptr, nullptr, nullptr, 0, &chars), SQL_SUCCESS);
+    EXPECT_EQ(bytes, chars * sizeof(SQLWCHAR));
+    SQLWCHAR out[] = {99, 99, 99};
+    EXPECT_EQ(field(SQL_HANDLE_DBC, dbc, 1, SQL_DIAG_SQLSTATE, out, 4, &bytes), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(bytes, 10);
+    EXPECT_EQ(out[0], 'H');
+    EXPECT_EQ(out[1], 0);
+    EXPECT_EQ(out[2], 99);
+}
+
+TEST_F(DiagnosticRecordTest, LegacyWideErrorConsumesOneRecord) {
+    auto legacy = getDriverFunc<decltype(&SQLErrorW)>("SQLErrorW");
+    ASSERT_NE(legacy, nullptr);
+    SQLWCHAR out[] = {99, 99};
+    EXPECT_EQ(legacy(nullptr, dbc, nullptr, nullptr, nullptr, out, 1, nullptr), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(out[0], 0);
+    EXPECT_EQ(out[1], 99);
+    EXPECT_EQ(wide(SQL_HANDLE_DBC, dbc, 1, nullptr, nullptr, nullptr, 0, nullptr), SQL_NO_DATA);
+}
+
+TEST_F(DirectDriverTest, EngineDiagnosticUtf8AndRowWidth) {
+    ASSERT_NO_FATAL_FAILURE(Connect());
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    auto exec = getDriverFunc<SQLExecDirect_t>("SQLExecDirect");
+    auto wide = getDriverFunc<decltype(&SQLGetDiagRecW)>("SQLGetDiagRecW");
+    auto field = getDriverFunc<SQLGetDiagField_t>("SQLGetDiagFieldW");
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    ASSERT_TRUE(alloc && exec && wide && field && disconnect);
+    SQLHSTMT stmt = nullptr;
+    ASSERT_EQ(alloc(SQL_HANDLE_STMT, dbc, &stmt), SQL_SUCCESS);
+    SQLCHAR query[] = "SELECT \"caf\xc3\xa9\" FROM RDB$DATABASE";
+    EXPECT_EQ(exec(stmt, query, SQL_NTS), SQL_ERROR);
+    SQLLEN row = 0;
+    EXPECT_EQ(field(SQL_HANDLE_STMT, stmt, 1, SQL_DIAG_ROW_NUMBER, &row, 0, nullptr), SQL_SUCCESS);
+    EXPECT_EQ(row, SQL_NO_ROW_NUMBER);
+    SQLWCHAR text[1024] = {};
+    SQLSMALLINT chars = 0, bytes = 0;
+    EXPECT_EQ(wide(SQL_HANDLE_STMT, stmt, 1, nullptr, nullptr, text, 1024, &chars), SQL_SUCCESS);
+    EXPECT_NE(std::wstring(text).find(L"caf\u00e9"), std::wstring::npos);
+    EXPECT_EQ(chars, std::wstring(text).size());
+    EXPECT_EQ(field(SQL_HANDLE_STMT, stmt, 1, SQL_DIAG_MESSAGE_TEXT, nullptr, 0, &bytes), SQL_SUCCESS);
+    EXPECT_EQ(bytes, chars * sizeof(SQLWCHAR));
+    EXPECT_EQ(release(SQL_HANDLE_STMT, stmt), SQL_SUCCESS);
+    EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
+}
+
 TEST_F(DirectDriverTest, InvalidConnectionArguments) {
     auto connect = getDriverFunc<SQLConnect_t>("SQLConnect");
     auto driver = getDriverFunc<SQLDriverConnect_t>("SQLDriverConnect");
