@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 #include <cstdlib>
+#include <vector>
+#include <algorithm>
+#include <cctype>
+#include <cstring>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -701,6 +705,17 @@ protected:
         if (env) release(SQL_HANDLE_ENV, env);
     }
 
+    void CheckState(const char* expected) {
+        auto diag = getDriverFunc<SQLGetDiagRec_t>("SQLGetDiagRec");
+        ASSERT_NE(diag, nullptr);
+        SQLCHAR state[6] = {}, message[512] = {};
+        SQLINTEGER code = 0;
+        SQLSMALLINT length = 0;
+        ASSERT_TRUE(SQL_SUCCEEDED(diag(SQL_HANDLE_DBC, dbc, 1, state, &code, message,
+                                      sizeof(message), &length)));
+        EXPECT_STREQ((char*)state, expected);
+    }
+
     void Connect() {
         const char* connection = std::getenv("FIREBIRD_ODBC_CONNECTION");
         ASSERT_NE(connection, nullptr);
@@ -738,6 +753,130 @@ TEST_F(DirectDriverTest, DriverVersionValidation) {
     EXPECT_EQ(get(other, SQL_ATTR_ODBC_VERSION, &version, 0, nullptr), SQL_SUCCESS);
     EXPECT_EQ(version, SQL_OV_ODBC2);
     release(SQL_HANDLE_ENV, other);
+}
+
+TEST_F(DirectDriverTest, InvalidConnectionArguments) {
+    auto connect = getDriverFunc<SQLConnect_t>("SQLConnect");
+    auto driver = getDriverFunc<SQLDriverConnect_t>("SQLDriverConnect");
+    auto browse = getDriverFunc<SQLBrowseConnect_t>("SQLBrowseConnect");
+    ASSERT_TRUE(connect && driver && browse);
+    SQLCHAR text[] = "DSN=test";
+    ASSERT_EQ(connect(dbc, text, SQL_NTS, text, -2, nullptr, 0), SQL_ERROR);
+    CheckState("HY090");
+    ASSERT_EQ(driver(dbc, nullptr, text, SQL_NTS, nullptr, -1, nullptr, SQL_DRIVER_NOPROMPT), SQL_ERROR);
+    CheckState("HY090");
+    ASSERT_EQ(driver(dbc, nullptr, text, SQL_NTS, nullptr, 0, nullptr, 999), SQL_ERROR);
+    CheckState("HY110");
+    ASSERT_EQ(browse(dbc, nullptr, 0, nullptr, 0, nullptr), SQL_ERROR);
+    CheckState("HY009");
+    std::string longDsn = "DSN=" + std::string(SQL_MAX_DSN_LENGTH + 1, 'x');
+    ASSERT_EQ(browse(dbc, (SQLCHAR*)longDsn.data(), SQL_NTS, nullptr, 0, nullptr), SQL_ERROR);
+    CheckState("IM010");
+}
+
+TEST_F(DirectDriverTest, BrowseBoundedInputAndPrompts) {
+    auto browse = getDriverFunc<SQLBrowseConnect_t>("SQLBrowseConnect");
+    ASSERT_NE(browse, nullptr);
+    SQLCHAR bare[] = {'U', 'I', 'D'};
+    ASSERT_EQ(browse(dbc, bare, sizeof(bare), nullptr, 0, nullptr), SQL_ERROR);
+    CheckState("HY000");
+    SQLCHAR broken[] = "ROLE={unclosed";
+    ASSERT_EQ(browse(dbc, broken, SQL_NTS, nullptr, 0, nullptr), SQL_ERROR);
+    CheckState("HY000");
+    SQLCHAR prompt[] = "DRIVER={Example};   ";
+    SQLCHAR buffer[128] = {};
+    SQLSMALLINT needed = -1;
+    ASSERT_EQ(browse(dbc, prompt, SQL_NTS, buffer, sizeof(buffer), &needed), SQL_NEED_DATA);
+    EXPECT_STREQ((char*)buffer, "*ROLE=?;*CHARSET=?;UID=?;PWD=?");
+    EXPECT_EQ(needed, (SQLSMALLINT)strlen((char*)buffer));
+    SQLCHAR empty[] = {'U', 'I', 'D', '='};
+    ASSERT_EQ(browse(dbc, empty, sizeof(empty), buffer, 2, &needed), SQL_NEED_DATA);
+    EXPECT_EQ(needed, 8);
+    EXPECT_EQ(buffer[1], 0);
+    CheckState("01004");
+}
+
+TEST_F(DirectDriverTest, LongConnectionStringRoundTrip) {
+    auto connect = getDriverFunc<SQLDriverConnect_t>("SQLDriverConnect");
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    const char* env = std::getenv("FIREBIRD_ODBC_CONNECTION");
+    ASSERT_TRUE(connect && disconnect && env);
+    const std::string marker = "{" + std::string(1300, 'x') + ";end}}name}";
+    std::string input = "DRIVER=" + marker + ";" + env;
+    std::vector<SQLCHAR> span(input.begin(), input.end());
+    SQLCHAR output[4096] = {};
+    SQLSMALLINT full = 0;
+    ASSERT_TRUE(SQL_SUCCEEDED(connect(dbc, nullptr, span.data(), (SQLSMALLINT)span.size(),
+        output, sizeof(output), &full, SQL_DRIVER_NOPROMPT)));
+    EXPECT_TRUE(std::string((char*)output).find(marker) != std::string::npos);
+    EXPECT_EQ(full, (SQLSMALLINT)strlen((char*)output));
+    std::string folded((char*)output);
+    std::transform(folded.begin(), folded.end(), folded.begin(), [](unsigned char c) { return std::toupper(c); });
+    EXPECT_TRUE(folded.find("PWD=") == std::string::npos && folded.find("PASSWORD=") == std::string::npos);
+    ASSERT_EQ(disconnect(dbc), SQL_SUCCESS);
+    SQLSMALLINT reported = 0;
+    SQLCHAR shortOutput[4] = {0, 0, 0, 99};
+    ASSERT_EQ(connect(dbc, nullptr, span.data(), (SQLSMALLINT)span.size(),
+        shortOutput, 3, &reported, SQL_DRIVER_NOPROMPT), SQL_SUCCESS_WITH_INFO);
+    CheckState("01004");
+    EXPECT_EQ(reported, full);
+    EXPECT_EQ(shortOutput[2], 0);
+    EXPECT_EQ(shortOutput[3], 99);
+    EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
+}
+
+TEST_F(DirectDriverTest, WideBrowseCountsCharacters) {
+    using BrowseW = SQLRETURN (SQL_API*)(SQLHDBC, SQLWCHAR*, SQLSMALLINT, SQLWCHAR*, SQLSMALLINT, SQLSMALLINT*);
+    auto browse = getDriverFunc<BrowseW>("SQLBrowseConnectW");
+    ASSERT_NE(browse, nullptr);
+    SQLWCHAR input[] = {'U', 'I', 'D', '=', 'a'};
+    SQLWCHAR output[4] = {0, 0, 0, 77};
+    SQLSMALLINT needed = -1;
+    ASSERT_EQ(browse(dbc, input, -2, output, 3, &needed), SQL_ERROR);
+    CheckState("HY090");
+    ASSERT_EQ(browse(dbc, input, 5, output, 3, &needed), SQL_NEED_DATA);
+    CheckState("01004");
+    EXPECT_EQ(needed, 8);
+    EXPECT_EQ(output[0], 'D');
+    EXPECT_EQ(output[1], 'B');
+    EXPECT_EQ(output[2], 0);
+    EXPECT_EQ(output[3], 77);
+}
+
+TEST_F(DirectDriverTest, WideConnectionLengthOnlyAndTruncation) {
+    using ConnectW = SQLRETURN (SQL_API*)(SQLHDBC, SQLHWND, SQLWCHAR*, SQLSMALLINT, SQLWCHAR*, SQLSMALLINT, SQLSMALLINT*, SQLUSMALLINT);
+    auto connect = getDriverFunc<ConnectW>("SQLDriverConnectW");
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    const char* env = std::getenv("FIREBIRD_ODBC_CONNECTION");
+    ASSERT_TRUE(connect && disconnect && env);
+    std::vector<SQLWCHAR> input(env, env + strlen(env));
+    SQLSMALLINT required = 0, reported = 0;
+    ASSERT_TRUE(SQL_SUCCEEDED(connect(dbc, nullptr, input.data(), (SQLSMALLINT)input.size(),
+        nullptr, 0, &required, SQL_DRIVER_NOPROMPT)));
+    EXPECT_GT(required, 3);
+    ASSERT_EQ(disconnect(dbc), SQL_SUCCESS);
+    SQLWCHAR shortOutput[4] = {0, 0, 0, 88};
+    ASSERT_EQ(connect(dbc, nullptr, input.data(), (SQLSMALLINT)input.size(),
+        shortOutput, 3, &reported, SQL_DRIVER_NOPROMPT), SQL_SUCCESS_WITH_INFO);
+    CheckState("01004");
+    EXPECT_EQ(reported, required);
+    EXPECT_EQ(shortOutput[2], 0);
+    EXPECT_EQ(shortOutput[3], 88);
+    EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
+}
+
+TEST_F(DirectDriverTest, BrowseCompletedStringOmitsPassword) {
+    auto browse = getDriverFunc<SQLBrowseConnect_t>("SQLBrowseConnect");
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    const char* env = std::getenv("FIREBIRD_ODBC_CONNECTION");
+    ASSERT_TRUE(browse && disconnect && env);
+    SQLCHAR output[2048] = {};
+    SQLSMALLINT needed = 0;
+    ASSERT_TRUE(SQL_SUCCEEDED(browse(dbc, (SQLCHAR*)env, SQL_NTS, output, sizeof(output), &needed)));
+    EXPECT_EQ(needed, (SQLSMALLINT)strlen((char*)output));
+    EXPECT_TRUE(strstr((char*)output, "DBNAME=") != nullptr);
+    EXPECT_TRUE(strstr((char*)output, "PWD=") == nullptr);
+    EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
 }
 
 TEST_F(DirectDriverTest, TruncationLengthsAtDriverBoundary) {

@@ -278,6 +278,65 @@ SQLRETURN SQL_API SQLColAttributesW( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 													stringLength, numericAttribute );
 }
 
+// Connection calls may receive read-only, unterminated SQLWCHAR spans.
+// The underlying converter expects a terminated native wchar_t string.
+static SQLRETURN connectionInput(OdbcConnection* dbc, const SQLWCHAR* src, SQLSMALLINT length,
+								 std::vector<SQLCHAR>& bytes)
+{
+	if (length < 0 && length != SQL_NTS)
+		return dbc->sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
+	if (!src) return SQL_SUCCESS;
+	size_t count = 0;
+	while ((length == SQL_NTS || count < (size_t)length) && src[count]) ++count;
+	std::vector<wchar_t> input(src, src + count);
+	input.push_back(0);
+	const size_t required = dbc->WcsToMbs(nullptr, input.data(), count);
+	if (required > SHRT_MAX)
+		return dbc->sqlReturn(SQL_ERROR, required == (size_t)-1 ? "22018" : "HY090", "Invalid connection text");
+	bytes.resize(required + 1);
+	const size_t written = dbc->WcsToMbs((char*)bytes.data(), input.data(), bytes.size());
+	if (written > required)
+		return dbc->sqlReturn(SQL_ERROR, "22018", "Invalid character conversion");
+	bytes[written] = 0;
+	return SQL_SUCCESS;
+}
+
+// A connect call has side effects. Execute once, then measure and copy in
+// SQLWCHAR units independently of the caller's output capacity.
+template <typename Call>
+static SQLRETURN wideConnect(OdbcConnection* dbc, SQLWCHAR* src, SQLSMALLINT length,
+	SQLWCHAR* out, SQLSMALLINT capacity, SQLSMALLINT* actual, Call call) try
+{
+	if (capacity < 0)
+		return dbc->sqlReturn(SQL_ERROR, "HY090", "Invalid buffer length");
+	if (!src) return dbc->sqlReturn(SQL_ERROR, "HY009", "Null connection string");
+	std::vector<SQLCHAR> input;
+	if (connectionInput(dbc, src, length, input) != SQL_SUCCESS) return SQL_ERROR;
+	std::vector<SQLCHAR> result(SHRT_MAX);
+	std::vector<wchar_t> wide(result.size() + 1);
+	const SQLRETURN rc = call(input.data(), result.data());
+	if (!SQL_SUCCEEDED(rc) && rc != SQL_NEED_DATA) return rc;
+	const size_t count = dbc->MbsToWcs(wide.data(), (const char*)result.data(), result.size());
+	if (count >= result.size())
+		return dbc->sqlReturn(SQL_ERROR, "22018", "Invalid character conversion");
+	if (actual) *actual = (SQLSMALLINT)count;
+	if (!out) return rc;
+	if (capacity)
+	{
+		const size_t copied = count < (size_t)capacity ? count : (size_t)capacity - 1;
+		for (size_t i = 0; i < copied; ++i) out[i] = (SQLWCHAR)wide[i];
+		out[copied] = 0;
+	}
+	if (count >= (size_t)capacity)
+		return dbc->sqlReturn(rc == SQL_NEED_DATA ? SQL_NEED_DATA : SQL_SUCCESS_WITH_INFO,
+							  "01004", "String data, right truncated");
+	return rc;
+}
+catch (const std::exception&)
+{
+	return dbc->sqlReturn(SQL_ERROR, "HY001", "Memory allocation error");
+}
+
 ///// SQLConnectW /////	ODBC 1.0	///// ISO 92
 
 SQLRETURN SQL_API SQLConnectW( SQLHDBC hDbc,
@@ -289,27 +348,21 @@ SQLRETURN SQL_API SQLConnectW( SQLHDBC hDbc,
 	TRACE ("SQLConnectW");
 	GUARD_HDBC( hDbc );
 
-	ConvertingString<> ServerName( (OdbcConnection*)hDbc, serverName, nameLength1 );
-	ConvertingString<> UserName( (OdbcConnection*)hDbc, userName, nameLength2 );
-	ConvertingString<> Authentication( (OdbcConnection*)hDbc, authentication, nameLength3 );
-
-	SQLRETURN ret = ((OdbcConnection*) hDbc)->sqlConnect( ServerName, ServerName.getLength(), UserName,
-												UserName.getLength(), Authentication, Authentication.getLength() );
-	LOG_PRINT(( logFile, 
-				"SQLConnectW           : Line %d\n"
-				"   +status            : %d\n"
-				"   +hDbc              : %p\n"
-				"   +serverName        : %S\n"
-				"   +userName          : %S\n"
-				"   +authentication    : %S\n\n",
-					__LINE__,
-					ret,
-					hDbc,
-					serverName ? serverName : (SQLWCHAR*)"",
-					userName ? userName : (SQLWCHAR*)"",
-					authentication ? authentication : (SQLWCHAR*)"" ));
-
-	return ret;
+	auto* dbc = (OdbcConnection*)hDbc;
+	try
+	{
+		std::vector<SQLCHAR> server, user, secret;
+		if (connectionInput(dbc, serverName, nameLength1, server) != SQL_SUCCESS ||
+			connectionInput(dbc, userName, nameLength2, user) != SQL_SUCCESS ||
+			connectionInput(dbc, authentication, nameLength3, secret) != SQL_SUCCESS)
+			return SQL_ERROR;
+		return dbc->sqlConnect(serverName ? server.data() : nullptr, SQL_NTS, user.data(), SQL_NTS,
+								secret.data(), SQL_NTS);
+	}
+	catch (const std::exception&)
+	{
+		return dbc->sqlReturn(SQL_ERROR, "HY001", "Memory allocation error");
+	}
 }
 
 ///// SQLDescribeColW /////	ODBC 1.0	///// ISO 92
@@ -503,26 +556,11 @@ SQLRETURN SQL_API SQLDriverConnectW( SQLHDBC hDbc, SQLHWND hWnd, SQLWCHAR *szCon
 	TRACE ("SQLDriverConnectW");
 	GUARD_HDBC( hDbc );
 
-	ConvertingString<> ConnStrIn( (OdbcConnection*)hDbc, szConnStrIn, cbConnStrIn );
-	ConvertingString<> ConnStrOut( cbConnStrOutMax, szConnStrOut, pcbConnStrOut, false );
-	ConnStrOut.setConnection( (OdbcConnection*)hDbc );
-
-	SQLRETURN ret = ((OdbcConnection*) hDbc)->sqlDriverConnect( hWnd, ConnStrIn, ConnStrIn.getLength(),
-													ConnStrOut, ConnStrOut.getLength(), pcbConnStrOut,
-													fDriverCompletion );
-	LOG_PRINT(( logFile, 
-				"SQLDriverConnectW     : Line %d\n"
-				"   +status            : %d\n"
-				"   +hDbc              : %p\n"
-				"   +szConnStrIn       : %S\n"
-				"   +szConnStrOut      : %S\n\n",
-					__LINE__,
-					ret,
-					hDbc,
-					szConnStrIn ? szConnStrIn : (SQLWCHAR*)"",
-					szConnStrOut ? szConnStrOut : (SQLWCHAR*)"" ));
-
-	return ret;
+	auto* dbc = (OdbcConnection*)hDbc;
+	return wideConnect(dbc, szConnStrIn, cbConnStrIn, szConnStrOut, cbConnStrOutMax,
+		pcbConnStrOut, [&](SQLCHAR* input, SQLCHAR* result) {
+			return dbc->sqlDriverConnect(hWnd, input, SQL_NTS, result, SHRT_MAX, nullptr, fDriverCompletion);
+		});
 }
 
 ///// SQLGetConnectOptionW /////  Level 1	///// Deprecated
@@ -737,15 +775,11 @@ SQLRETURN SQL_API SQLBrowseConnectW( SQLHDBC hDbc,
 	TRACE ("SQLBrowseConnectW");
 	GUARD_HDBC( hDbc );
 
-	bool isByte = !( cbConnStrIn % 2 );
-
-	ConvertingString<> ConnStrIn( (OdbcConnection*)hDbc, szConnStrIn, isByte ? cbConnStrIn : cbConnStrIn * 2 );
-	ConvertingString<> ConnStrOut( cbConnStrOutMax, szConnStrOut, pcbConnStrOut );
-	ConnStrOut.setConnection( (OdbcConnection*)hDbc );
-
-	return ((OdbcConnection*) hDbc)->sqlBrowseConnect( ConnStrIn, ConnStrIn.getLength(),
-													  ConnStrOut, ConnStrOut.getLength(),
-													  pcbConnStrOut );
+	auto* dbc = (OdbcConnection*)hDbc;
+	return wideConnect(dbc, szConnStrIn, cbConnStrIn, szConnStrOut, cbConnStrOutMax,
+		pcbConnStrOut, [&](SQLCHAR* input, SQLCHAR* result) {
+			return dbc->sqlBrowseConnect(input, SQL_NTS, result, SHRT_MAX, nullptr);
+		});
 }
 
 ///// SQLDataSourcesW /////

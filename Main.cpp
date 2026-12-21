@@ -247,19 +247,6 @@ SQLRETURN SQL_API SQLConnect( SQLHDBC hDbc,
 
 	SQLRETURN ret = ((OdbcConnection*) hDbc)->sqlConnect( serverName, nameLength1, userName,
 												nameLength2, authentication, nameLength3 );
-	LOG_PRINT(( logFile, 
-				"SQLConnect            : Line %d\n"
-				"   +status            : %d\n"
-				"   +hDbc              : %p\n"
-				"   +serverName        : %s\n"
-				"   +userName          : %s\n"
-				"   +authentication    : %s\n\n",
-					__LINE__,
-					ret,
-					hDbc,
-					serverName ? serverName : (SQLCHAR*)"",
-					userName ? userName : (SQLCHAR*)"",
-					authentication ? authentication : (SQLCHAR*)"" ));
 	return ret;
 }
 
@@ -520,17 +507,6 @@ SQLRETURN SQL_API SQLDriverConnect( SQLHDBC hDbc, SQLHWND hWnd, SQLCHAR *szConnS
 	SQLRETURN ret = ((OdbcConnection*) hDbc)->sqlDriverConnect( hWnd, szConnStrIn, cbConnStrIn,
 													szConnStrOut, cbConnStrOutMax, pcbConnStrOut,
 													fDriverCompletion );
-	LOG_PRINT(( logFile, 
-				"SQLDriverConnect   : Line %d\n"
-				"   +status         : %d\n"
-				"   +hDbc           : %p\n"
-				"   +szConnStrIn    : %s\n"
-				"   +szConnStrOut   : %s\n\n",
-					__LINE__,
-					ret,
-					hDbc,
-					szConnStrIn ? szConnStrIn : (SQLCHAR*)"",
-					szConnStrOut ? szConnStrOut : (SQLCHAR*)"" ));
 
 	return ret;
 }
