@@ -704,6 +704,77 @@ TEST_F(NullHandleTests, SQLEndTranNullEnv)
 // ---------------------------------------------------------------------------
 
 // Allocate real driver handles. Driver Manager handles cannot be passed to exports.
+// Call exports directly so the Driver Manager cannot translate 2.x type codes.
+TEST_F(NullHandleTests, InterleavedTypeInfoByOdbcVersion) {
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    auto release = getDriverFunc<SQLFreeHandle_t>("SQLFreeHandle");
+    auto set = getDriverFunc<SQLSetEnvAttr_t>("SQLSetEnvAttr");
+    auto connect = getDriverFunc<SQLDriverConnect_t>("SQLDriverConnect");
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    auto info = getDriverFunc<SQLGetTypeInfo_t>("SQLGetTypeInfo");
+    auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
+    auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
+    auto close = getDriverFunc<SQLFreeStmt_t>("SQLFreeStmt");
+    ASSERT_TRUE(alloc && release && set && connect && disconnect && info && fetch && get && close);
+    const char* cs = std::getenv("FIREBIRD_ODBC_CONNECTION");
+    ASSERT_NE(cs, nullptr);
+    struct Session {
+        SQLFreeHandle_t freeHandle;
+        SQLDisconnect_t disconnect;
+        SQLHENV env = nullptr;
+        SQLHDBC dbc = nullptr;
+        SQLHSTMT stmt = nullptr;
+        std::vector<SQLSMALLINT> codes;
+        ~Session() {
+            if (stmt) freeHandle(SQL_HANDLE_STMT, stmt);
+            if (dbc) { disconnect(dbc); freeHandle(SQL_HANDLE_DBC, dbc); }
+            if (env) freeHandle(SQL_HANDLE_ENV, env);
+        }
+    } sessions[] = {{release, disconnect}, {release, disconnect}, {release, disconnect}};
+    const SQLINTEGER versions[] = {SQL_OV_ODBC2, SQL_OV_ODBC3, SQL_OV_ODBC3_80};
+    for (int i = 0; i < 3; ++i) {
+        auto& s = sessions[i];
+        ASSERT_EQ(alloc(SQL_HANDLE_ENV, nullptr, &s.env), SQL_SUCCESS);
+        ASSERT_EQ(set(s.env, SQL_ATTR_ODBC_VERSION, (SQLPOINTER)(uintptr_t)versions[i], 0), SQL_SUCCESS);
+        ASSERT_EQ(alloc(SQL_HANDLE_DBC, s.env, &s.dbc), SQL_SUCCESS);
+        SQLCHAR out[1024] = {};
+        ASSERT_TRUE(SQL_SUCCEEDED(connect(s.dbc, nullptr, (SQLCHAR*)cs, SQL_NTS, out,
+                                          sizeof(out), nullptr, SQL_DRIVER_NOPROMPT)));
+        ASSERT_EQ(alloc(SQL_HANDLE_STMT, s.dbc, &s.stmt), SQL_SUCCESS);
+        ASSERT_EQ(info(s.stmt, SQL_ALL_TYPES), SQL_SUCCESS);
+    }
+    for (int i = 0; i < 3; ++i) {
+        auto& s = sessions[i];
+        SQLRETURN rc;
+        SQLSMALLINT code = 0;
+        SQLLEN len = 0;
+        while ((rc = fetch(s.stmt)) == SQL_SUCCESS) {
+            ASSERT_EQ(get(s.stmt, 2, SQL_C_SSHORT, &code, sizeof(code), &len), SQL_SUCCESS);
+            s.codes.push_back(code);
+        }
+        ASSERT_EQ(rc, SQL_NO_DATA);
+        ASSERT_TRUE(std::is_sorted(s.codes.begin(), s.codes.end()));
+        for (int k = 0; k < 3; ++k) {
+            EXPECT_EQ(std::count(s.codes.begin(), s.codes.end(), SQL_DATE + k), i == 0 ? 1 : 0);
+            EXPECT_EQ(std::count(s.codes.begin(), s.codes.end(), SQL_TYPE_DATE + k), i == 0 ? 0 : 1);
+        }
+        ASSERT_EQ(close(s.stmt, SQL_CLOSE), SQL_SUCCESS);
+        for (auto filter : s.codes) {
+            ASSERT_EQ(info(s.stmt, filter), SQL_SUCCESS);
+            int count = 0;
+            while ((rc = fetch(s.stmt)) == SQL_SUCCESS) {
+                ASSERT_EQ(get(s.stmt, 2, SQL_C_SSHORT, &code, sizeof(code), &len), SQL_SUCCESS);
+                EXPECT_EQ(code, filter);
+                ++count;
+            }
+            ASSERT_EQ(rc, SQL_NO_DATA);
+            EXPECT_EQ(count, std::count(s.codes.begin(), s.codes.end(), filter));
+            ASSERT_EQ(close(s.stmt, SQL_CLOSE), SQL_SUCCESS);
+        }
+    }
+    EXPECT_EQ(sessions[1].codes, sessions[2].codes);
+}
+
 class DirectDriverTest : public NullHandleTests {
 protected:
     SQLHENV env = nullptr;

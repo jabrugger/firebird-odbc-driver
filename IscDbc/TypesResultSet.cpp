@@ -144,7 +144,7 @@ TypesResultSet::TypesResultSet(int dataType, int appOdbcVersion, int bytesPerCha
 
 	int endRow = (int)types.size();
 
-	if ( appOdbcVersion == 3 ) // SQL_OV_ODBC3
+	if ( appOdbcVersion != 2 ) // ODBC 3.x, including 3.8
 	{
 		switch( dataTypes )
 		{
