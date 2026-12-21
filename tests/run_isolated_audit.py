@@ -8,7 +8,6 @@ import argparse
 from contextlib import contextmanager
 import secrets
 import socket
-import tempfile
 import time
 import zipfile
 import hashlib
@@ -29,8 +28,12 @@ def loopback_login(archive, work, engine, env, dsn, client):
     if not archive:
         yield
         return
-    with tempfile.TemporaryDirectory(dir=work) as root:
-        home = Path(root)
+    # Windows Firewall identifies programs by absolute path. Reserve the same
+    # path per major, but never reuse a security DB or delete another run.
+    home = work.parent / ("login-fb" + engine.split(".")[0])
+    home.mkdir(exist_ok=False)
+    root = str(home)
+    try:
         with zipfile.ZipFile(archive) as package:
             package.extractall(home)
         with socket.socket() as probe:
@@ -73,6 +76,8 @@ def loopback_login(archive, work, engine, env, dsn, client):
             if server.poll() is None:
                 server.terminate()
             server.wait(timeout=15)
+    finally:
+        shutil.rmtree(home)
 
 
 def main():

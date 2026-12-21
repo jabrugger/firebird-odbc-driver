@@ -61,6 +61,13 @@ foreach ($version in '3.0.14', '4.0.7', '5.0.4') {
 }
 ```
 
+For Windows Firewall, the disposable server has a repeatable path under
+`<build-dir>/audit-runs/login-fb<major>/firebird.exe`. It listens on
+`127.0.0.1` only. A local inbound block rule can be scoped to each exact
+executable path. Keep the same build directory to reuse those rules.
+The runner removes the extraction on exit and refuses to reuse an existing
+directory. Run one login test per major per build directory at a time.
+
 `--single-process` runs GoogleTest directly with a five-minute limit and writes
 `gtest.xml` and `gtest.log`. Omit it for CTest isolation per test. Both modes
 record the engine reported by isql in `summary.json`. The full suite checks
