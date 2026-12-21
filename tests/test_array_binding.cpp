@@ -68,7 +68,6 @@ protected:
 //    (ported from psqlodbc arraybinding-test.c test 1)
 // ============================================================================
 TEST_F(ArrayBindingTest, ColumnWiseInsert) {
-    GTEST_SKIP() << "Crashes on vanilla master: sizeof(SQLINTEGER) vs sizeof(SQLLEN) bug in OdbcStatement.cpp line 2891";
     const int ARRAY_SIZE = 100;
     SQLRETURN ret;
 
@@ -257,7 +256,6 @@ TEST_F(ArrayBindingTest, RowWiseInsert) {
 // 4. Column-wise binding with NULL values
 // ============================================================================
 TEST_F(ArrayBindingTest, ColumnWiseWithNulls) {
-    GTEST_SKIP() << "Crashes on vanilla master: sizeof(SQLINTEGER) vs sizeof(SQLLEN) bug in OdbcStatement.cpp line 2891";
     const int ARRAY_SIZE = 5;
     SQLRETURN ret;
 
@@ -384,7 +382,6 @@ TEST_F(ArrayBindingTest, ParamOperationPtrSkipRows) {
 // 6. Large array — column-wise (like psqlodbc's 10000-row test)
 // ============================================================================
 TEST_F(ArrayBindingTest, LargeColumnWiseArray) {
-    GTEST_SKIP() << "Crashes on vanilla master: sizeof(SQLINTEGER) vs sizeof(SQLLEN) bug in OdbcStatement.cpp line 2891";
     const int ARRAY_SIZE = 1000;
     SQLRETURN ret;
 
@@ -442,7 +439,6 @@ TEST_F(ArrayBindingTest, LargeColumnWiseArray) {
 //    (from psqlodbc params-batch-exec-test.c)
 // ============================================================================
 TEST_F(ArrayBindingTest, ReExecuteWithDifferentData) {
-    GTEST_SKIP() << "Crashes on vanilla master: sizeof(SQLINTEGER) vs sizeof(SQLLEN) bug in OdbcStatement.cpp line 2891";
     const int BATCH_SIZE = 5;
     SQLRETURN ret;
 
@@ -516,7 +512,6 @@ TEST_F(ArrayBindingTest, ReExecuteWithDifferentData) {
 //     SQLSetStmtAttr survive SQLFreeStmt")
 // ============================================================================
 TEST_F(ArrayBindingTest, NewHandleAfterArrayExec) {
-    GTEST_SKIP() << "Crashes on vanilla master: sizeof(SQLINTEGER) vs sizeof(SQLLEN) bug in OdbcStatement.cpp line 2891";
     const int ARRAY_SIZE = 3;
     SQLRETURN ret;
 
@@ -658,7 +653,6 @@ TEST_F(ArrayBindingTest, RowWiseMultipleTypes) {
 // 10. Column-wise binding with UPDATE statement
 // ============================================================================
 TEST_F(ArrayBindingTest, ColumnWiseUpdate) {
-    GTEST_SKIP() << "Crashes on vanilla master: sizeof(SQLINTEGER) vs sizeof(SQLLEN) bug in OdbcStatement.cpp line 2891";
     // Insert some initial data
     {
         SQLHSTMT hStmt2 = SQL_NULL_HSTMT;
@@ -717,7 +711,6 @@ TEST_F(ArrayBindingTest, ColumnWiseUpdate) {
 // 11. Column-wise binding with DELETE statement
 // ============================================================================
 TEST_F(ArrayBindingTest, ColumnWiseDelete) {
-    GTEST_SKIP() << "Crashes on vanilla master: sizeof(SQLINTEGER) vs sizeof(SQLLEN) bug in OdbcStatement.cpp line 2891";
     // Insert initial data
     {
         SQLHSTMT hStmt2 = SQL_NULL_HSTMT;
@@ -828,7 +821,6 @@ TEST_F(ArrayBindingTest, GetInfoParamArraySelects) {
 // 15. Column-wise binding with integer-only (no strings)
 // ============================================================================
 TEST_F(ArrayBindingTest, ColumnWiseIntegerOnly) {
-    GTEST_SKIP() << "Crashes on vanilla master: sizeof(SQLINTEGER) vs sizeof(SQLLEN) bug in OdbcStatement.cpp line 2891";
     // Recreate table with integer-only columns
     ExecIgnoreError("DROP TABLE ARRAY_BIND_TEST");
     Commit();
@@ -959,7 +951,6 @@ TEST_F(ArrayBindingTest, RowWiseWithOperationPtr) {
 // 17. Without status/processed pointers (optional per spec)
 // ============================================================================
 TEST_F(ArrayBindingTest, WithoutStatusPointers) {
-    GTEST_SKIP() << "Crashes on vanilla master: sizeof(SQLINTEGER) vs sizeof(SQLLEN) bug in OdbcStatement.cpp line 2891";
     const int ARRAY_SIZE = 3;
     SQLRETURN ret;
 

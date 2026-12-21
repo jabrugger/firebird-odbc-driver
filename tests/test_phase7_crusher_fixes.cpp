@@ -108,7 +108,6 @@ TEST_F(CopyDescCrashTest, CopyPopulatedThenEmpty) {
 
 // OC-1 Root Cause 1: SQLSetDescField(SQL_DESC_COUNT) must allocate records
 TEST_F(CopyDescCrashTest, SetDescCountAllocatesRecords) {
-    GTEST_SKIP() << "Requires Phase 7: ODBC Crusher-identified bug fixes (not yet merged)";
     // Allocate an explicit descriptor
     SQLHDESC hDesc = SQL_NULL_HDESC;
     SQLRETURN ret = SQLAllocHandle(SQL_HANDLE_DESC, hDbc, &hDesc);
@@ -137,7 +136,6 @@ TEST_F(CopyDescCrashTest, SetDescCountAllocatesRecords) {
 }
 
 TEST_F(CopyDescCrashTest, SetDescCountThenCopyDesc) {
-    GTEST_SKIP() << "Requires Phase 7: ODBC Crusher-identified bug fixes (not yet merged)";
     // This is the exact odbc-crusher scenario: set SQL_DESC_COUNT then SQLCopyDesc
     SQLHDESC hSrc = SQL_NULL_HDESC;
     SQLHDESC hDst = SQL_NULL_HDESC;
@@ -165,7 +163,6 @@ TEST_F(CopyDescCrashTest, SetDescCountThenCopyDesc) {
 }
 
 TEST_F(CopyDescCrashTest, SetDescCountReduceFreesRecords) {
-    GTEST_SKIP() << "Requires Phase 7: ODBC Crusher-identified bug fixes (not yet merged)";
     // Allocate explicit descriptor and set up 3 records
     SQLHDESC hDesc = SQL_NULL_HDESC;
     SQLAllocHandle(SQL_HANDLE_DESC, hDbc, &hDesc);
@@ -188,7 +185,6 @@ TEST_F(CopyDescCrashTest, SetDescCountReduceFreesRecords) {
 }
 
 TEST_F(CopyDescCrashTest, SetDescCountToZeroUnbindsAll) {
-    GTEST_SKIP() << "Requires Phase 7: ODBC Crusher-identified bug fixes (not yet merged)";
     // Allocate explicit descriptor and set up records
     SQLHDESC hDesc = SQL_NULL_HDESC;
     SQLAllocHandle(SQL_HANDLE_DESC, hDbc, &hDesc);
@@ -362,7 +358,6 @@ TEST_F(ConnectionTimeoutTest, SetAndGetConnectionTimeout) {
 }
 
 TEST_F(ConnectionTimeoutTest, LoginTimeoutGetterWorks) {
-    GTEST_SKIP() << "Requires Phase 7: ODBC Crusher-identified bug fixes (not yet merged)";
     AllocHandles();
 
     // Set login timeout
@@ -406,7 +401,6 @@ TEST_F(AsyncEnableTest, ConnectionLevelRejectsAsyncOn) {
 }
 
 TEST_F(AsyncEnableTest, ConnectionLevelAcceptsAsyncOff) {
-    GTEST_SKIP() << "Requires Phase 7: ODBC Crusher-identified bug fixes (not yet merged)";
     // Setting SQL_ASYNC_ENABLE_OFF should succeed (it's the default)
     SQLRETURN ret = SQLSetConnectAttr(hDbc, SQL_ATTR_ASYNC_ENABLE,
         (SQLPOINTER)SQL_ASYNC_ENABLE_OFF, SQL_IS_UINTEGER);
@@ -414,7 +408,6 @@ TEST_F(AsyncEnableTest, ConnectionLevelAcceptsAsyncOff) {
 }
 
 TEST_F(AsyncEnableTest, ConnectionLevelGetReturnsOff) {
-    GTEST_SKIP() << "Requires Phase 7: ODBC Crusher-identified bug fixes (not yet merged)";
     SQLULEN value = 999;
     SQLRETURN ret = SQLGetConnectAttr(hDbc, SQL_ATTR_ASYNC_ENABLE, &value, 0, NULL);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
@@ -433,7 +426,6 @@ TEST_F(AsyncEnableTest, StatementLevelRejectsAsyncOn) {
 }
 
 TEST_F(AsyncEnableTest, StatementLevelGetReturnsOff) {
-    GTEST_SKIP() << "Requires Phase 7: ODBC Crusher-identified bug fixes (not yet merged)";
     SQLULEN value = 999;
     SQLRETURN ret = SQLGetStmtAttr(hStmt, SQL_ATTR_ASYNC_ENABLE, &value, 0, NULL);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
@@ -503,7 +495,6 @@ TEST_F(TruncationIndicatorTest, GetInfoStringTruncationReportsFullLength) {
 }
 
 TEST_F(TruncationIndicatorTest, GetInfoZeroBufferReportsFullLength) {
-    GTEST_SKIP() << "Requires Phase 7: ODBC Crusher-identified bug fixes (not yet merged)";
     // Call with NULL buffer and 0 length — should report length without copying
     SQLSMALLINT fullLen = 0;
     SQLRETURN ret = SQLGetInfo(hDbc, SQL_DBMS_NAME,

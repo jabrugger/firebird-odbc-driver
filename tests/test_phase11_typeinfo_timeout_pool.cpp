@@ -50,7 +50,6 @@ TEST_F(TypeInfoTest, ResultSetSortedByDataType)
 // (e.g. SQL_NUMERIC may match both NUMERIC and INT128 on FB4+)
 TEST_F(TypeInfoTest, MultipleRowsForSameDataType)
 {
-    GTEST_SKIP() << "Requires Phase 11: SQLGetTypeInfo ordering, query timeout, connection pool reset (not yet merged)";
     // SQL_INTEGER is a good test — should return exactly 1 row
     SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_INTEGER);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
@@ -70,7 +69,6 @@ TEST_F(TypeInfoTest, MultipleRowsForSameDataType)
 // SQL_NUMERIC should return at least NUMERIC, and on FB4+ also INT128
 TEST_F(TypeInfoTest, NumericReturnsMultipleOnFB4Plus)
 {
-    GTEST_SKIP() << "Requires Phase 11: SQLGetTypeInfo ordering, query timeout, connection pool reset (not yet merged)";
     SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_NUMERIC);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
 
@@ -98,7 +96,6 @@ TEST_F(TypeInfoTest, NumericReturnsMultipleOnFB4Plus)
 // No non-existent type should return any rows
 TEST_F(TypeInfoTest, NonexistentTypeReturnsNoRows)
 {
-    GTEST_SKIP() << "Requires Phase 11: SQLGetTypeInfo ordering, query timeout, connection pool reset (not yet merged)";
     // SQL_WCHAR = -8, may or may not be supported
     // Use an extremely unlikely type code
     SQLRETURN ret = SQLGetTypeInfo(hStmt, 9999);
@@ -146,7 +143,6 @@ TEST_F(TypeInfoTest, GuidSearchabilityIsAllExceptLike)
 // On FB4+ servers, BINARY/VARBINARY should appear as native types, not as BLOB aliases
 TEST_F(TypeInfoTest, NoDuplicateBinaryTypesOnFB4Plus)
 {
-    GTEST_SKIP() << "Requires Phase 11: SQLGetTypeInfo ordering, query timeout, connection pool reset (not yet merged)";
     SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_ALL_TYPES);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
 
@@ -185,7 +181,6 @@ TEST_F(TypeInfoTest, NoDuplicateBinaryTypesOnFB4Plus)
 // Verify every row in SQL_ALL_TYPES has the same DATA_TYPE as reported
 TEST_F(TypeInfoTest, AllTypesReturnValidData)
 {
-    GTEST_SKIP() << "Requires Phase 11: SQLGetTypeInfo ordering, query timeout, connection pool reset (not yet merged)";
     SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_ALL_TYPES);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
 
@@ -236,7 +231,6 @@ class QueryTimeoutTest : public OdbcConnectedTest {};
 // Default query timeout should be 0
 TEST_F(QueryTimeoutTest, DefaultTimeoutIsZero)
 {
-    GTEST_SKIP() << "Requires Phase 11: SQLGetTypeInfo ordering, query timeout, connection pool reset (not yet merged)";
     SQLULEN timeout = 999;
     SQLRETURN ret = SQLGetStmtAttr(hStmt, SQL_ATTR_QUERY_TIMEOUT, &timeout, 0, nullptr);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
@@ -260,7 +254,6 @@ TEST_F(QueryTimeoutTest, SetAndGetTimeout)
 // Setting timeout back to 0 disables it
 TEST_F(QueryTimeoutTest, SetTimeoutToZero)
 {
-    GTEST_SKIP() << "Requires Phase 11: SQLGetTypeInfo ordering, query timeout, connection pool reset (not yet merged)";
     SQLRETURN ret = SQLSetStmtAttr(hStmt, SQL_ATTR_QUERY_TIMEOUT, (SQLPOINTER)10, 0);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
 
@@ -276,7 +269,6 @@ TEST_F(QueryTimeoutTest, SetTimeoutToZero)
 // SQLCancel succeeds even when nothing is executing
 TEST_F(QueryTimeoutTest, CancelWhenIdleSucceeds)
 {
-    GTEST_SKIP() << "Requires Phase 11: SQLGetTypeInfo ordering, query timeout, connection pool reset (not yet merged)";
     SQLRETURN ret = SQLCancel(hStmt);
     EXPECT_TRUE(SQL_SUCCEEDED(ret))
         << "SQLCancel on idle statement should succeed: " << GetOdbcError(SQL_HANDLE_STMT, hStmt);
@@ -285,7 +277,6 @@ TEST_F(QueryTimeoutTest, CancelWhenIdleSucceeds)
 // SQLCancel from another thread interrupts a long-running query
 TEST_F(QueryTimeoutTest, CancelFromAnotherThread)
 {
-    GTEST_SKIP() << "Requires Phase 11: SQLGetTypeInfo ordering, query timeout, connection pool reset (not yet merged)";
     // Use a cartesian product query that takes a long time
     // rdb$relations has ~50 rows, so CROSS JOIN produces ~2500 rows which is fast
     // We'll use a triple cross join for a really long query
@@ -321,7 +312,6 @@ TEST_F(QueryTimeoutTest, CancelFromAnotherThread)
 // Timer-based timeout automatically cancels a long-running query (11.2.2)
 TEST_F(QueryTimeoutTest, TimerFiresOnLongQuery)
 {
-    GTEST_SKIP() << "Requires Phase 11: SQLGetTypeInfo ordering, query timeout, connection pool reset (not yet merged)";
     // Set a very short timeout (1 second)
     SQLRETURN ret = SQLSetStmtAttr(hStmt, SQL_ATTR_QUERY_TIMEOUT, (SQLPOINTER)1, 0);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
@@ -356,7 +346,6 @@ TEST_F(QueryTimeoutTest, TimerFiresOnLongQuery)
 // Timeout of 0 means no timeout — query should complete normally (11.2.1)
 TEST_F(QueryTimeoutTest, ZeroTimeoutDoesNotCancel)
 {
-    GTEST_SKIP() << "Requires Phase 11: SQLGetTypeInfo ordering, query timeout, connection pool reset (not yet merged)";
     SQLRETURN ret = SQLSetStmtAttr(hStmt, SQL_ATTR_QUERY_TIMEOUT, (SQLPOINTER)0, 0);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
 

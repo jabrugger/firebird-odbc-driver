@@ -83,7 +83,6 @@ TEST_F(GuidTest, InsertAndRetrieveUuidBinary) {
 
 // Test: Retrieve UUID as text via UUID_TO_CHAR
 TEST_F(GuidTest, UuidToCharReturnsValidFormat) {
-    GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
     REQUIRE_FIREBIRD_CONNECTION();
 
     TempTable table(this, "TEST_UUID_TEXT",
@@ -118,7 +117,6 @@ TEST_F(GuidTest, UuidToCharReturnsValidFormat) {
 
 // Test: CHAR_TO_UUID roundtrip
 TEST_F(GuidTest, CharToUuidRoundtrip) {
-    GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
     REQUIRE_FIREBIRD_CONNECTION();
 
     TempTable table(this, "TEST_UUID_RT",
@@ -152,7 +150,6 @@ TEST_F(GuidTest, CharToUuidRoundtrip) {
 
 // Test: Multiple UUID inserts produce unique values
 TEST_F(GuidTest, GenUuidProducesUniqueValues) {
-    GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
     REQUIRE_FIREBIRD_CONNECTION();
 
     TempTable table(this, "TEST_UUID_UNIQUE",
@@ -197,7 +194,6 @@ TEST_F(GuidTest, GenUuidProducesUniqueValues) {
 
 // Test: SQLGUID struct retrieval via SQL_C_GUID (when fetching binary UUID)
 TEST_F(GuidTest, RetrieveAsSqlGuidStruct) {
-    GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
     REQUIRE_FIREBIRD_CONNECTION();
 
     TempTable table(this, "TEST_UUID_STRUCT",
@@ -287,6 +283,14 @@ TEST_F(GuidTest, TypeInfoCoversAllBaseTypes) {
 // Firebird 4.0+ specific tests (skip if server version < 4)
 // ============================================================
 
+// GTEST_SKIP returns from the function that contains it, so this must be a macro:
+// inside a helper function it would only leave the helper and the test would go on.
+#define REQUIRE_FB4_PLUS()                                                              \
+    do {                                                                                \
+        if (serverMajor_ < 4)                                                           \
+            GTEST_SKIP() << "Requires Firebird 4.0+ (server is " << serverMajor_ << ".x)"; \
+    } while (0)
+
 class Fb4PlusTest : public OdbcConnectedTest {
 protected:
     void SetUp() override {
@@ -311,12 +315,6 @@ protected:
         serverMajor_ = major;
     }
 
-    void RequireFb4Plus() {
-        if (serverMajor_ < 4) {
-            GTEST_SKIP() << "Requires Firebird 4.0+ (server is " << serverMajor_ << ".x)";
-        }
-    }
-
     int serverMajor_ = 0;
 };
 
@@ -324,7 +322,7 @@ protected:
 TEST_F(Fb4PlusTest, TypeInfoIncludesInt128) {
     GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
     REQUIRE_FIREBIRD_CONNECTION();
-    RequireFb4Plus();
+    REQUIRE_FB4_PLUS();
 
     ReallocStmt();
     // INT128 is mapped to SQL_NUMERIC
@@ -347,7 +345,7 @@ TEST_F(Fb4PlusTest, TypeInfoIncludesInt128) {
 TEST_F(Fb4PlusTest, TypeInfoIncludesDecfloat) {
     GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
     REQUIRE_FIREBIRD_CONNECTION();
-    RequireFb4Plus();
+    REQUIRE_FB4_PLUS();
 
     ReallocStmt();
     SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_ALL_TYPES);
@@ -369,7 +367,7 @@ TEST_F(Fb4PlusTest, TypeInfoIncludesDecfloat) {
 TEST_F(Fb4PlusTest, TypeInfoIncludesTimeWithTZ) {
     GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
     REQUIRE_FIREBIRD_CONNECTION();
-    RequireFb4Plus();
+    REQUIRE_FB4_PLUS();
 
     ReallocStmt();
     SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_ALL_TYPES);
@@ -391,7 +389,7 @@ TEST_F(Fb4PlusTest, TypeInfoIncludesTimeWithTZ) {
 TEST_F(Fb4PlusTest, TypeInfoIncludesTimestampWithTZ) {
     GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
     REQUIRE_FIREBIRD_CONNECTION();
-    RequireFb4Plus();
+    REQUIRE_FB4_PLUS();
 
     ReallocStmt();
     SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_ALL_TYPES);
@@ -413,7 +411,7 @@ TEST_F(Fb4PlusTest, TypeInfoIncludesTimestampWithTZ) {
 TEST_F(Fb4PlusTest, TypeInfoIncludesBinary) {
     GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
     REQUIRE_FIREBIRD_CONNECTION();
-    RequireFb4Plus();
+    REQUIRE_FB4_PLUS();
 
     ReallocStmt();
     SQLRETURN ret = SQLGetTypeInfo(hStmt, SQL_ALL_TYPES);
@@ -436,7 +434,7 @@ TEST_F(Fb4PlusTest, TypeInfoIncludesBinary) {
 TEST_F(Fb4PlusTest, Binary16MapsToGuid) {
     GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
     REQUIRE_FIREBIRD_CONNECTION();
-    RequireFb4Plus();
+    REQUIRE_FB4_PLUS();
 
     TempTable table(this, "TEST_BINARY16",
         "ID BINARY(16) NOT NULL, "
@@ -469,9 +467,8 @@ TEST_F(Fb4PlusTest, Binary16MapsToGuid) {
 
 // Test: DECFLOAT column insertion and retrieval on Firebird 4+
 TEST_F(Fb4PlusTest, DecfloatInsertAndRetrieve) {
-    GTEST_SKIP() << "Requires Phase 8: SQL_GUID type mapping and FB4+ types (not yet merged)";
     REQUIRE_FIREBIRD_CONNECTION();
-    RequireFb4Plus();
+    REQUIRE_FB4_PLUS();
 
     TempTable table(this, "TEST_DECFLOAT",
         "VAL DECFLOAT(16)");

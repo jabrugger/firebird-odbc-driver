@@ -385,7 +385,6 @@ TEST_F(TruncationIndicatorTest, GetInfoStringTruncationReportsFullLength) {
 }
 
 TEST_F(TruncationIndicatorTest, GetInfoZeroBufferReportsFullLength) {
-    GTEST_SKIP() << "Requires Phase 7 (OC-5): returnStringInfo truncation fix";
     // Call with NULL buffer and 0 length — should report length without copying
     SQLSMALLINT fullLen = 0;
     SQLRETURN ret = SQLGetInfo(hDbc, SQL_DBMS_NAME,

@@ -219,7 +219,6 @@ TEST_F(ConnectOptionsTest, ToggleAutocommit) {
 
 // Test connection timeout attribute
 TEST_F(ConnectOptionsTest, ConnectionTimeoutAttribute) {
-    GTEST_SKIP() << "Requires Phase 7 (OC-3): SQL_ATTR_CONNECTION_TIMEOUT support";
     AllocEnvAndDbc();
 
     // Set connection timeout before connect
@@ -314,7 +313,6 @@ TEST_F(ConnectionTimeoutTest, SetAndGetConnectionTimeout) {
 }
 
 TEST_F(ConnectionTimeoutTest, LoginTimeoutGetterWorks) {
-    GTEST_SKIP() << "Requires Phase 7 (OC-3): SQL_ATTR_LOGIN_TIMEOUT getter fix";
     AllocHandles();
 
     // Set login timeout
@@ -359,7 +357,6 @@ TEST_F(AsyncEnableTest, ConnectionLevelRejectsAsyncOn) {
 }
 
 TEST_F(AsyncEnableTest, ConnectionLevelAcceptsAsyncOff) {
-    GTEST_SKIP() << "Requires Phase 7 (OC-4): SQL_ATTR_ASYNC_ENABLE support";
     // Setting SQL_ASYNC_ENABLE_OFF should succeed (it's the default)
     SQLRETURN ret = SQLSetConnectAttr(hDbc, SQL_ATTR_ASYNC_ENABLE,
         (SQLPOINTER)SQL_ASYNC_ENABLE_OFF, SQL_IS_UINTEGER);
@@ -367,7 +364,6 @@ TEST_F(AsyncEnableTest, ConnectionLevelAcceptsAsyncOff) {
 }
 
 TEST_F(AsyncEnableTest, ConnectionLevelGetReturnsOff) {
-    GTEST_SKIP() << "Requires Phase 7 (OC-4): SQL_ATTR_ASYNC_ENABLE support";
     SQLULEN value = 999;
     SQLRETURN ret = SQLGetConnectAttr(hDbc, SQL_ATTR_ASYNC_ENABLE, &value, 0, NULL);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
@@ -386,7 +382,6 @@ TEST_F(AsyncEnableTest, StatementLevelRejectsAsyncOn) {
 }
 
 TEST_F(AsyncEnableTest, StatementLevelGetReturnsOff) {
-    GTEST_SKIP() << "Requires Phase 7 (OC-4): SQL_ATTR_ASYNC_ENABLE support";
     SQLULEN value = 999;
     SQLRETURN ret = SQLGetStmtAttr(hStmt, SQL_ATTR_ASYNC_ENABLE, &value, 0, NULL);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
@@ -414,7 +409,6 @@ class QueryTimeoutTest : public OdbcConnectedTest {};
 
 // Default query timeout should be 0
 TEST_F(QueryTimeoutTest, DefaultTimeoutIsZero) {
-    GTEST_SKIP() << "Requires Phase 11: QUERY_TIMEOUT support";
     SQLULEN timeout = 999;
     SQLRETURN ret = SQLGetStmtAttr(hStmt, SQL_ATTR_QUERY_TIMEOUT, &timeout, 0, nullptr);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
@@ -436,7 +430,6 @@ TEST_F(QueryTimeoutTest, SetAndGetTimeout) {
 
 // Setting timeout back to 0 disables it
 TEST_F(QueryTimeoutTest, SetTimeoutToZero) {
-    GTEST_SKIP() << "Requires Phase 11: QUERY_TIMEOUT support";
     SQLRETURN ret = SQLSetStmtAttr(hStmt, SQL_ATTR_QUERY_TIMEOUT, (SQLPOINTER)10, 0);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
 
@@ -451,7 +444,6 @@ TEST_F(QueryTimeoutTest, SetTimeoutToZero) {
 
 // SQLCancel succeeds even when nothing is executing
 TEST_F(QueryTimeoutTest, CancelWhenIdleSucceeds) {
-    GTEST_SKIP() << "Requires Phase 11: SQLCancel support";
     SQLRETURN ret = SQLCancel(hStmt);
     EXPECT_TRUE(SQL_SUCCEEDED(ret))
         << "SQLCancel on idle statement should succeed: " << GetOdbcError(SQL_HANDLE_STMT, hStmt);
@@ -459,7 +451,6 @@ TEST_F(QueryTimeoutTest, CancelWhenIdleSucceeds) {
 
 // SQLCancel from another thread interrupts a long-running query
 TEST_F(QueryTimeoutTest, CancelFromAnotherThread) {
-    GTEST_SKIP() << "Requires Phase 11: SQLCancel thread support";
     // Use a cartesian product query that takes a long time
     const char* longQuery =
         "SELECT COUNT(*) FROM rdb$fields A "
@@ -489,7 +480,6 @@ TEST_F(QueryTimeoutTest, CancelFromAnotherThread) {
 
 // Timer-based timeout automatically cancels a long-running query
 TEST_F(QueryTimeoutTest, TimerFiresOnLongQuery) {
-    GTEST_SKIP() << "Requires Phase 11: QUERY_TIMEOUT timer support";
     // Set a very short timeout (1 second)
     SQLRETURN ret = SQLSetStmtAttr(hStmt, SQL_ATTR_QUERY_TIMEOUT, (SQLPOINTER)1, 0);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
@@ -518,7 +508,6 @@ TEST_F(QueryTimeoutTest, TimerFiresOnLongQuery) {
 
 // Timeout of 0 means no timeout — query should complete normally
 TEST_F(QueryTimeoutTest, ZeroTimeoutDoesNotCancel) {
-    GTEST_SKIP() << "Requires Phase 11: QUERY_TIMEOUT support";
     SQLRETURN ret = SQLSetStmtAttr(hStmt, SQL_ATTR_QUERY_TIMEOUT, (SQLPOINTER)0, 0);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
 
