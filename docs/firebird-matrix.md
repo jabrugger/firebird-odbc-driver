@@ -1,12 +1,20 @@
 # Firebird ODBC compatibility matrix
 
-On 2026-12-20 the fork tested the latest stable patch of **each maintained Firebird major version** listed by the [Firebird project](https://www.firebirdsql.org/en/downloads/). The results apply to [source be01a5f](https://github.com/jabrugger/firebird-odbc-driver/commit/be01a5f31fb39318c9296ff79a1444cfb88d06f6) on the remediation branch. They do not certify a released driver or the default branch.
+On 2026-12-20 the fork tested the latest stable patch of **each maintained Firebird major version** listed by the [Firebird project](https://www.firebirdsql.org/en/downloads/). The results apply to [source af86c6b](https://github.com/jabrugger/firebird-odbc-driver/commit/af86c6b6133dca6f1e2af1eb14dc0897f4946ec9) on the remediation branch. They do not certify a released driver or the default branch.
 
 | Engine | Windows x64 build | Discovered | Passed | Skipped | Failed |
 | --- | --- | ---: | ---: | ---: | ---: |
-| [3.0.14](https://github.com/FirebirdSQL/firebird/releases/tag/v3.0.14) | 33856 | 513 | 506 | 7 | 0 |
-| [4.0.7](https://github.com/FirebirdSQL/firebird/releases/tag/v4.0.7) | 3271 | 513 | 513 | 0 | 0 |
-| [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 1812 | 513 | 513 | 0 | 0 |
+| [3.0.14](https://github.com/FirebirdSQL/firebird/releases/tag/v3.0.14) | 33856 | 519 | 512 | 7 | 0 |
+| [4.0.7](https://github.com/FirebirdSQL/firebird/releases/tag/v4.0.7) | 3271 | 519 | 519 | 0 | 0 |
+| [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 1812 | 519 | 519 | 0 | 0 |
+
+## Diagnostic records
+
+[Draft PR #69](https://github.com/jabrugger/firebird-odbc-driver/pull/69) adds [six direct DLL tests](../audit/2026-12-20/firebird-matrix-diagnostics.json). All six and every previous pass succeeded on each applicable engine. A quoted UTF8 identifier in an actual Firebird error checks message conversion and the SQLLEN row field.
+
+[SQLGetDiagRec](https://learn.microsoft.com/en-us/sql/odbc/reference/syntax/sqlgetdiagrec-function?view=sql-server-ver17) preserves the original record on truncation and repeated reads. SQLGetDiagRecW counts SQLWCHAR units, while [SQLGetDiagField](https://learn.microsoft.com/en-us/sql/odbc/reference/syntax/sqlgetdiagfield-function?view=sql-server-ver17) uses bytes for wide string fields. Tests cover optional outputs, invalid requests, exact bounds, length probes and legacy SQLErrorW consumption.
+
+Four diagnostic tests in test_wide_errors.cpp are enabled for Linux again. Linux and sanitizers were not run. Other Unicode APIs, invalid stale handles, complete return-code tracking and dynamic function fields remain outside this validation.
 
 ## Catalogs, database creation and streamed parameters
 
