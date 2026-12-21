@@ -870,6 +870,125 @@ TEST_F(DirectDriverTest, EngineDiagnosticUtf8AndRowWidth) {
     EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
 }
 
+class StatementTextTest : public DirectDriverTest {
+protected:
+    SQLHSTMT stmt = nullptr;
+    decltype(&SQLPrepareW) prepare = nullptr;
+    decltype(&SQLExecDirectW) direct = nullptr;
+    void SetUp() override {
+        ASSERT_NO_FATAL_FAILURE(DirectDriverTest::SetUp());
+        ASSERT_NO_FATAL_FAILURE(Connect());
+        auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+        prepare = getDriverFunc<decltype(prepare)>("SQLPrepareW");
+        direct = getDriverFunc<decltype(direct)>("SQLExecDirectW");
+        ASSERT_TRUE(alloc && prepare && direct);
+        ASSERT_EQ(alloc(SQL_HANDLE_STMT, dbc, &stmt), SQL_SUCCESS);
+    }
+    void TearDown() override {
+        if (stmt) release(SQL_HANDLE_STMT, stmt);
+        auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+        if (disconnect && dbc) disconnect(dbc);
+        DirectDriverTest::TearDown();
+    }
+    void State(const char* expected) {
+        auto diag = getDriverFunc<SQLGetDiagRec_t>("SQLGetDiagRec");
+        ASSERT_TRUE(diag);
+        SQLCHAR state[6] = {};
+        ASSERT_EQ(diag(SQL_HANDLE_STMT, stmt, 1, state, nullptr, nullptr, 0, nullptr), SQL_SUCCESS);
+        EXPECT_STREQ((char*)state, expected);
+    }
+};
+
+TEST_F(StatementTextTest, RejectInvalidLengthsAndNullText) {
+    SQLWCHAR text[] = L"SELECT 1 FROM RDB$DATABASE";
+    for (auto call : {prepare, direct}) {
+        EXPECT_EQ(call(stmt, nullptr, SQL_NTS), SQL_ERROR);
+        State("HY009");
+        EXPECT_EQ(call(stmt, text, 0), SQL_ERROR);
+        State("HY090");
+        EXPECT_EQ(call(stmt, text, -2), SQL_ERROR);
+        State("HY090");
+    }
+    auto narrow = getDriverFunc<SQLPrepare_t>("SQLPrepare");
+    auto exec = getDriverFunc<SQLExecDirect_t>("SQLExecDirect");
+    ASSERT_TRUE(narrow && exec);
+    for (auto call : {narrow, exec}) {
+        EXPECT_EQ(call(stmt, nullptr, SQL_NTS), SQL_ERROR);
+        State("HY009");
+        EXPECT_EQ(call(stmt, (SQLCHAR*)"SELECT 1 FROM RDB$DATABASE", -2), SQL_ERROR);
+        State("HY090");
+    }
+}
+
+TEST_F(StatementTextTest, ReadOnlyExplicitPrefix) {
+    static const SQLWCHAR query[] = L"SELECT 42 FROM RDB$DATABASE!ignored";
+    const SQLINTEGER n = (SQLINTEGER)(wcschr(query, L'!') - query);
+    auto execute = getDriverFunc<SQLExecute_t>("SQLExecute");
+    auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
+    auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
+    auto close = getDriverFunc<SQLFreeStmt_t>("SQLFreeStmt");
+    ASSERT_TRUE(execute && fetch && get && close);
+    for (auto call : {prepare, direct}) {
+        ASSERT_EQ(call(stmt, const_cast<SQLWCHAR*>(query), n), SQL_SUCCESS);
+        if (call == prepare) ASSERT_EQ(execute(stmt), SQL_SUCCESS);
+        ASSERT_EQ(fetch(stmt), SQL_SUCCESS);
+        SQLINTEGER result = 0;
+        SQLLEN ind = 0;
+        ASSERT_EQ(get(stmt, 1, SQL_C_SLONG, &result, sizeof(result), &ind), SQL_SUCCESS);
+        EXPECT_EQ(result, 42);
+        ASSERT_EQ(close(stmt, SQL_CLOSE), SQL_SUCCESS);
+    }
+}
+
+TEST_F(StatementTextTest, ExplicitUnicodeRoundTrip) {
+    SQLWCHAR query[] = L"SELECT 'caf\u00e9 \U0001f30d' FROM RDB$DATABASE";
+    auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
+    auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
+    ASSERT_TRUE(fetch && get);
+    ASSERT_EQ(direct(stmt, query, (SQLINTEGER)wcslen(query)), SQL_SUCCESS);
+    ASSERT_EQ(fetch(stmt), SQL_SUCCESS);
+    SQLCHAR result[32] = {};
+    SQLLEN ind = 0;
+    ASSERT_EQ(get(stmt, 1, SQL_C_CHAR, result, sizeof(result), &ind), SQL_SUCCESS);
+    EXPECT_STREQ((char*)result, "caf\xc3\xa9 \xf0\x9f\x8c\x8d");
+    EXPECT_EQ(ind, 10);
+}
+
+TEST_F(StatementTextTest, FixedUtf8ChunksKeepPaddingAndWholeCharacters) {
+    SQLWCHAR query[] = L"SELECT CAST('caf\u00e9 \U0001f30d' AS CHAR(8) CHARACTER SET UTF8) FROM RDB$DATABASE";
+    auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
+    auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
+    ASSERT_TRUE(fetch && get);
+    ASSERT_EQ(direct(stmt, query, SQL_NTS), SQL_SUCCESS);
+    ASSERT_EQ(fetch(stmt), SQL_SUCCESS);
+    SQLCHAR out[9] = {};
+    SQLLEN ind = 0;
+    ASSERT_EQ(get(stmt, 1, SQL_C_CHAR, out, sizeof(out), &ind), SQL_SUCCESS_WITH_INFO);
+    State("01004");
+    EXPECT_STREQ((char*)out, "caf\xc3\xa9 ");
+    EXPECT_EQ(ind, 12);
+    ASSERT_EQ(get(stmt, 1, SQL_C_CHAR, out, sizeof(out), &ind), SQL_SUCCESS);
+    EXPECT_STREQ((char*)out, "\xf0\x9f\x8c\x8d  ");
+    EXPECT_EQ(ind, 6);
+    EXPECT_EQ(get(stmt, 1, SQL_C_CHAR, out, sizeof(out), &ind), SQL_NO_DATA);
+}
+
+TEST_F(StatementTextTest, IncompletePairRejectedBeforeExecution) {
+    SQLWCHAR query[] = L"SELECT 42 FROM RDB$DATABASE\U0001f30d";
+    for (auto call : {prepare, direct}) {
+        EXPECT_EQ(call(stmt, query, (SQLINTEGER)wcslen(query) - 1), SQL_ERROR);
+        State("22018");
+    }
+}
+
+TEST_F(DirectDriverTest, WideAttributeRejectsPartialUnit) {
+    auto attr = getDriverFunc<decltype(&SQLSetConnectAttrW)>("SQLSetConnectAttrW");
+    ASSERT_TRUE(attr);
+    SQLWCHAR value[] = L"abc";
+    EXPECT_EQ(attr(dbc, SQL_ATTR_CURRENT_CATALOG, value, 3), SQL_ERROR);
+    CheckState("HY090");
+}
+
 TEST_F(DirectDriverTest, InvalidConnectionArguments) {
     auto connect = getDriverFunc<SQLConnect_t>("SQLConnect");
     auto driver = getDriverFunc<SQLDriverConnect_t>("SQLDriverConnect");

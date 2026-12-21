@@ -429,6 +429,9 @@ SQLRETURN OdbcStatement::sqlColumnPrivileges(SQLCHAR * catalog, int catLength,
 SQLRETURN OdbcStatement::sqlPrepare(SQLCHAR * sql, int sqlLength)
 {
 	clearErrors();
+	if (!sql) return sqlReturn(SQL_ERROR, "HY009", "Invalid use of null pointer");
+	if ((sqlLength <= 0 && sqlLength != SQL_NTS) || sqlLength > INT_MAX - 4097)
+		return sqlReturn(SQL_ERROR, "HY090", "Invalid SQL text length");
 	releaseStatement();
 	int retNativeSQL = 0;
 	JString temp, tempNative;

@@ -1,22 +1,8 @@
-// Diagnostic output uses SQLWCHAR units. Legacy statement input still requires Linux work.
 #include "test_helpers.h"
+#include "../IscDbc/UnicodeEncoder.h"
 #include <cstring>
 #include <string>
 #include <vector>
-
-#ifndef _WIN32
-// Only the remaining wide input tests depend on the same Linux
-// widechar bug. Keep the message pointing at issue #287 Tier 1b so
-// grepping finds every affected test at once.
-#define SKIP_ON_LINUX_WIDECHAR()                                           \
-    do {                                                                   \
-        GTEST_SKIP() << "Widechar conversion paths broken on Linux —  "    \
-                        "see issue #287 Tier 1b. Un-skip once the "        \
-                        "Unicode-fix PR lands.";                           \
-    } while (0)
-#else
-#define SKIP_ON_LINUX_WIDECHAR() do {} while (0)
-#endif
 
 class WideErrorsTest : public OdbcConnectedTest {};
 
@@ -145,12 +131,7 @@ TEST_F(WideErrorsTest, ErrorW_SqlState) {
 
 class WideExecTest : public OdbcConnectedTest {};
 
-// Pass an ASCII query as SQLWCHAR with SQL_NTS — exercises the convUnicodeToString
-// path's sqlwcharLen-equivalent branch (currently wcslen on a SQLWCHAR pointer,
-// which is wrong on Linux).
 TEST_F(WideExecTest, ExecDirectW_Ascii_Nts) {
-    SKIP_ON_LINUX_WIDECHAR();
-
     auto query = ToSqlWchar("SELECT 1 FROM RDB$DATABASE");
     SQLRETURN ret = SQLExecDirectW(hStmt, query.data(), SQL_NTS);
     ASSERT_TRUE(SQL_SUCCEEDED(ret))
@@ -165,11 +146,7 @@ TEST_F(WideExecTest, ExecDirectW_Ascii_Nts) {
     EXPECT_EQ(val, 1);
 }
 
-// Same but with an explicit SQLWCHAR-unit length — exercises the other branch
-// of convUnicodeToString where we temporarily NUL-terminate input.
 TEST_F(WideExecTest, ExecDirectW_Ascii_ExplicitLength) {
-    SKIP_ON_LINUX_WIDECHAR();
-
     auto query = ToSqlWchar("SELECT 1 FROM RDB$DATABASE");
     // Length is in characters (SQLWCHAR units), per the spec.
     SQLINTEGER len = (SQLINTEGER)(query.size() - 1);  // exclude trailing NUL
@@ -189,8 +166,6 @@ TEST_F(WideExecTest, ExecDirectW_Ascii_ExplicitLength) {
 
 // SQLPrepareW twin — same input path as ExecDirectW.
 TEST_F(WideExecTest, PrepareW_Ascii_Nts) {
-    SKIP_ON_LINUX_WIDECHAR();
-
     auto query = ToSqlWchar("SELECT 1 FROM RDB$DATABASE");
     SQLRETURN ret = SQLPrepareW(hStmt, query.data(), SQL_NTS);
     ASSERT_TRUE(SQL_SUCCEEDED(ret))
@@ -208,16 +183,8 @@ TEST_F(WideExecTest, PrepareW_Ascii_Nts) {
     EXPECT_EQ(val, 1);
 }
 
-// A query long enough that the narrow byteString allocation has to grow.
-// If the length accounting is wrong in SQLWCHAR vs wchar_t units, this is
-// where truncation/overflow bugs surface.
 TEST_F(WideExecTest, ExecDirectW_Ascii_LongQuery) {
-    SKIP_ON_LINUX_WIDECHAR();
-
-    // 200+ byte query so the byteString buffer is a meaningful size.
-    std::string q = "SELECT ";
-    for (int i = 0; i < 40; ++i) q += "1+";
-    q += "0 FROM RDB$DATABASE";
+    std::string q = "SELECT " + std::string(33000, ' ') + "42 FROM RDB$DATABASE";
 
     auto query = ToSqlWchar(q.c_str());
     SQLRETURN ret = SQLExecDirectW(hStmt, query.data(), SQL_NTS);
@@ -227,4 +194,35 @@ TEST_F(WideExecTest, ExecDirectW_Ascii_LongQuery) {
 
     ret = SQLFetch(hStmt);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
+}
+
+TEST(UnicodeEncoderTest, CompleteUnitsWithinCapacity) {
+    using IscDbcLibrary::encodeUnicode;
+    for (bool bmpOnly : {false, true}) {
+        const wchar_t* text = L"A\u20ac";
+        EXPECT_EQ(encodeUnicode(nullptr, text, 0, bmpOnly), 4u);
+        for (size_t n = 0; n <= 5; ++n) {
+            char out[6];
+            std::memset(out, '#', sizeof(out));
+            const size_t written = encodeUnicode(out, text, n, bmpOnly);
+            ASSERT_EQ(written, n == 0 ? 0u : n < 4 ? 1u : 4u);
+            EXPECT_EQ(std::memcmp(out, "A\xe2\x82\xac", written), 0);
+            if (written < n) EXPECT_EQ(out[written], 0);
+            for (size_t i = n; i < sizeof(out); ++i) EXPECT_EQ(out[i], '#');
+        }
+    }
+}
+
+TEST(UnicodeEncoderTest, SupplementaryScalarAndFssLimit) {
+    using IscDbcLibrary::encodeUnicode;
+    const wchar_t* text = L"\U0001f30d";
+    EXPECT_EQ(encodeUnicode(nullptr, text, 0, true), (size_t)-1);
+    EXPECT_EQ(encodeUnicode(nullptr, text, 0, false), 4u);
+    char out[5] = {'#', '#', '#', '#', '#'};
+    EXPECT_EQ(encodeUnicode(out, text, 3, false), 0u);
+    EXPECT_EQ(out[0], 0);
+    EXPECT_EQ(out[3], '#');
+    EXPECT_EQ(encodeUnicode(out, text, 4, false), 4u);
+    EXPECT_EQ(std::memcmp(out, "\xf0\x9f\x8c\x8d", 4), 0);
+    EXPECT_EQ(out[4], '#');
 }
