@@ -1828,10 +1828,13 @@ void OdbcConnection::expandConnectParameters()
 			JString pass = readAttribute (SETUP_PASSWORD);
 			if ( pass.length() > 40 )
 			{
-				char buffer[256];
+				JString decoded;
+				char *buffer = decoded.getBuffer( pass.length() / 2 );
 				CSecurityPassword security;
-				security.decode( (char*)(const char *)pass, buffer );
-				password = buffer;
+				if ( security.decode( (const char *)pass, buffer, pass.length() / 2 + 1 ) )
+					password = buffer;
+				else
+					password = pass;
 			}
 			else
 				password = pass;
@@ -1948,10 +1951,13 @@ void OdbcConnection::expandConnectParameters()
 			JString pass = readAttributeFileDSN (SETUP_PASSWORD);
 			if ( pass.length() > 40 )
 			{
-				char buffer[256];
+				JString decoded;
+				char *buffer = decoded.getBuffer( pass.length() / 2 );
 				CSecurityPassword security;
-				security.decode( (char*)(const char *)pass, buffer );
-				password = buffer;
+				if ( security.decode( (const char *)pass, buffer, pass.length() / 2 + 1 ) )
+					password = buffer;
+				else
+					password = pass;
 			}
 			else
 				password = pass;

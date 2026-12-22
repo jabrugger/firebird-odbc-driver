@@ -98,6 +98,8 @@ add_executable(firebird_odbc_tests
     test_odbc_string.cpp
     test_lifecycle.cpp
 
+    test_security_password.cpp
+
 )
 
 # ---------------------------------------------------------------------------
