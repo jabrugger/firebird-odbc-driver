@@ -8,6 +8,7 @@ on:
     tags-ignore:
       - '**'
   pull_request:
+  workflow_dispatch:
   workflow_call:
 
 permissions:
@@ -15,6 +16,8 @@ permissions:
 
 jobs:
   build-and-test:
+    # Firebird master (6.0 snapshot) is informational: it is outside the v4 supported engines.
+    continue-on-error: ${{ matrix.firebird-branch == 'master' }}
     strategy:
       fail-fast: false
       matrix:
@@ -56,13 +59,7 @@ jobs:
             firebird-branch: master
 
           # ── Linux x64 sanitizers (Debug, Firebird 5.0.3) ─────────────────────
-          # ASAN is temporarily disabled — re-enable once the Linux widechar
-          # conversion paths in MainUnicode.cpp are rewritten (#287 Tier 1b,
-          # draft PR #291). Until then it fails on a heap-buffer-overflow in
-          # SQLGetDiagRecW.
-          # - os: ubuntu-22.04
-          #   sanitizer: Asan
-          #   firebird-version: '5.0.3'
+          # ASan and UBSan run separately in linux-sanitizers.yml.
           - os: ubuntu-22.04
             sanitizer: Valgrind
             firebird-version: '5.0.3'
