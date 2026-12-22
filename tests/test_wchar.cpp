@@ -96,21 +96,15 @@ TEST_F(WCharTest, BindColAsWChar) {
     // differently. Verify the first character at least.
     EXPECT_EQ(wbuf[0], (SQLWCHAR)'T');
 
-#ifdef _WIN32
-    // Full per-character check (works reliably on Windows)
     EXPECT_EQ(wbuf[1], (SQLWCHAR)'e');
     EXPECT_EQ(wbuf[2], (SQLWCHAR)'s');
     EXPECT_EQ(wbuf[3], (SQLWCHAR)'t');
     EXPECT_EQ(wbuf[4], (SQLWCHAR)'\0');
-#endif
 }
 
 // --- Bind parameter as SQL_C_WCHAR ---
 
 TEST_F(WCharTest, BindParameterAsWChar) {
-#ifndef _WIN32
-    GTEST_SKIP() << "Linux SQLWCHAR/wchar_t conversion remains unsafe; SQLWCHAR is normally UTF-16, wchar_t is normally 4 bytes (upstream #287/#291)";
-#endif
     SQLRETURN rc = SQLPrepare(hStmt,
         (SQLCHAR*)"INSERT INTO ODBC_TEST_WCHAR (ID, TXT) VALUES (?, ?)", SQL_NTS);
     ASSERT_TRUE(SQL_SUCCEEDED(rc));

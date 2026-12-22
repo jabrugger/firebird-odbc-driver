@@ -2085,6 +2085,9 @@ OdbcDesc* OdbcConnection::allocDescriptor(OdbcDescType type)
 
 void OdbcConnection::descriptorDeleted(OdbcDesc * descriptor)
 {
+	for (OdbcStatement *statement = statements; statement; statement = (OdbcStatement*)statement->next)
+		statement->descriptorDeleted (descriptor);
+
 	for (OdbcDesc **ptr = &descriptors; *ptr; ptr = (OdbcDesc**)&(*ptr)->next)
 		if (*ptr == descriptor)
 		{

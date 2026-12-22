@@ -63,6 +63,7 @@ add_executable(firebird_odbc_tests
 
     test_data_types.cpp
     test_result_conversions.cpp
+    test_rc1_blockers.cpp
     test_robustness_inputs.cpp
     test_param_conversions.cpp
     test_prepare.cpp
