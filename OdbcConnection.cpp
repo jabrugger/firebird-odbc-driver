@@ -350,10 +350,16 @@ OdbcConnection::~OdbcConnection()
 void OdbcConnection::releaseObjects()
 {
 	if ( userEvents )
+	{
 		userEvents->release();
+		userEvents = NULL;
+	}
 
 	if ( userEventsInterfase )
+	{
 		delete userEventsInterfase;
+		userEventsInterfase = NULL;
+	}
 
 	while ( statements )
 	{
@@ -1687,6 +1693,7 @@ SQLRETURN OdbcConnection::connect(const char *sharedLibrary, const char * databa
 
 		connection->openDatabase (databaseName, properties);
 		properties->release();
+		properties = NULL;
 
 		env->envShare = connection->getEnvironmentShare();
 
