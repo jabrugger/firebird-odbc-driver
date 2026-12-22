@@ -50,13 +50,21 @@ function Uninstall-New {
     if (Test-Path "$env:SystemRoot\SysWOW64\FirebirdODBC.dll") { throw '32-bit DLL left behind' }
     if (@(Get-Entries).Count -ne 0) { throw 'Uninstall entry left behind' }
 }
+function Get-DsnValues {
+    $key = "HKLM:\SOFTWARE\ODBC\ODBC.INI"
+    $values = Get-ItemProperty "$key\$dsn" | Select-Object * -ExcludeProperty PS* | ConvertTo-Json -Compress
+    # The DSN list holds the driver name the Driver Manager resolves.
+    "$((Get-ItemProperty "$key\ODBC Data Sources").$dsn) $values"
+}
 function Add-TestDsn {
     Add-OdbcDsn -Name $dsn -DriverName $name -DsnType System -Platform '64-bit' `
         -SetPropertyValue 'Database=localhost/1:missing', 'User=SYSDBA'
+    $script:dsnBefore = Get-DsnValues
+    Write-Host "DSN: $script:dsnBefore"
 }
 function Assert-Dsn {
-    $found = Get-OdbcDsn -Name $dsn -DsnType System -Platform '64-bit'
-    if ($found.DriverName -ne $name -or $found.Attribute['Database'] -ne 'localhost/1:missing') { throw 'DSN changed' }
+    $after = Get-DsnValues
+    if ($after -ne $script:dsnBefore) { throw "DSN changed: $after" }
 }
 
 function Get-Asset([string]$Tag, [string]$Pattern) {
