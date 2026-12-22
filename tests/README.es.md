@@ -143,6 +143,28 @@ Sus omisiones en otras plataformas permanecen hasta resolver los problemas de co
 La prueba de copia de descriptores verifica tipos, punteros de datos e indicadores, longitudes
 de ancho completo e independencia tras volver a enlazar el origen, no solo la cantidad de registros.
 
+## CI de sanitizadores en Linux
+
+[Linux sanitizers](https://github.com/jabrugger/firebird-odbc-driver/actions/workflows/linux-sanitizers.yml)
+se ejecuta al subir una rama, en los pull requests y a mano. Para repetir una
+corrida, elegí **Run workflow** o ejecutá `gh workflow run linux-sanitizers.yml --ref master`
+en el fork. **Build and Test** se puede lanzar por separado.
+
+Cada job de Ubuntu x64 compila el driver y el ejecutable de pruebas con
+AddressSanitizer y UndefinedBehaviorSanitizer. Verifica el SHA-256 del archivo
+descargado, extrae Firebird 3.0.14, 4.0.7 o 5.0.4 en el directorio temporal del
+runner y crea una base UTF8 embebida nueva. unixODBC carga la compilación local.
+La prueba de versión compara la del motor con la de la matriz. Las corridas
+embebidas excluyen las verificaciones de login remoto.
+
+CTest ejecuta los casos en serie, en procesos separados. Las compilaciones con
+sanitizadores retornan normalmente desde main para que corran los destructores
+estáticos y la detección de fugas. Un reporte de sanitizador, una prueba fallida o
+un descubrimiento vacío hacen fallar el job. Descargá el artefacto
+`linux-sanitizers-<versión>` para ver los resultados JUnit y los logs de CTest
+cuando existan. Los reportes vencen a los 14 días. Si falla antes, en la
+preparación o la compilación, mirá el paso fallido en el log de Actions.
+
 ## Leer los resultados
 
 Ver la [matriz](../docs/firebird-matrix.es.md) y los [resultados individuales](../docs/audit/evidence/2026-12-20/data/firebird-matrix-typeinfo-lists.json).

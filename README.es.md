@@ -18,7 +18,7 @@ El último release se descarga desde la página de [GitHub Releases](https://git
 
 | Plataforma | Archivos |
 |------------|----------|
-| Windows x64 | instalador `.msi`, archivo `.zip` |
+| Windows x64 | instalador `.exe` (también actualiza instalaciones 3.0.x y 3.5.0), archivo `.zip` |
 | Linux x64 | archivo `.tar.gz` |
 
 ## Parámetros de la cadena de conexión
