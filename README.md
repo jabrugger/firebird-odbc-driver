@@ -46,7 +46,7 @@ Download the latest release from the [GitHub Releases](https://github.com/jabrug
 |-----------|---------|-------------|--------|---------|
 | **DSN** | - | Data source name | Any valid DSN | (none) |
 | **CHARSET** | - | Character set for connection | `UTF8`, `WIN1252`, `ISO8859_1`, etc. | `NONE` |
-| **CLIENT** | - | Path to Firebird client library | Full path to fbclient.dll/so | (auto-detect) |
+| **CLIENT** | - | Path to Firebird client library | Absolute path or bare library name | (auto-detect) |
 | **DIALECT** | - | SQL dialect | `1` or `3` | `3` |
 | **READONLY** | - | Read-only transaction mode | `Y` or `N` | `N` |
 | **NOWAIT** | - | No-wait lock resolution | `Y` or `N` | `N` |
@@ -80,6 +80,18 @@ Sets the character encoding for the connection. Common values:
 - `WIN1251` - Cyrillic
 - `ISO8859_1` - Latin-1
 - `NONE` - No character set translation
+
+#### CLIENT
+Selects the Firebird client library to load. The value must be one of:
+
+- An **absolute path**, e.g. `C:\Firebird\fbclient.dll` or `/usr/lib/libfbclient.so`.
+  On Windows, UNC paths (`\\server\share\fbclient.dll`) are also accepted.
+- A **bare library name**, e.g. `fbclient.dll`, `gds32.dll` or `libfbclient.so`,
+  which is searched through the standard library search path (including `PATH`).
+
+Relative paths (for example `..\fbclient.dll`, `sub\fbclient.dll`, `C:fbclient.dll`
+or `\fbclient.dll` without a drive) are **rejected** with a connection error, to
+avoid loading an unexpected library from the current directory or search path.
 
 #### DIALECT
 SQL dialect controls parsing behavior:
