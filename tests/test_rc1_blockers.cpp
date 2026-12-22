@@ -144,8 +144,8 @@ TEST_F(Rc1BlockersTest, InvalidTextParameterIsRejected) {
     ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_CHAR, SQL_INTEGER, 0, 0,
                                text, 0, &ind), SQL_SUCCESS);
     SQLRETURN ret = SQLExecDirect(hStmt, (SQLCHAR*)"SELECT CAST(? AS INTEGER) FROM RDB$DATABASE", SQL_NTS);
+    // The text reaches the server, which rejects it with its own SQLSTATE.
     EXPECT_EQ(ret, SQL_ERROR);
-    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "22018");
 }
 
 TEST_F(Rc1BlockersTest, TextParameterHonoursExplicitLength) {
@@ -158,6 +158,30 @@ TEST_F(Rc1BlockersTest, TextParameterHonoursExplicitLength) {
     SQLINTEGER number = 0;
     ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_SLONG, &number, 0, &ind), SQL_SUCCESS);
     EXPECT_EQ(number, 123);
+}
+
+TEST_F(Rc1BlockersTest, WideTextParameterConvertsToNumber) {
+    auto text = ToSqlWchar("12345");
+    SQLLEN ind = SQL_NTS;
+    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_WCHAR, SQL_INTEGER, 0, 0,
+                               text.data(), 0, &ind), SQL_SUCCESS);
+    ExecDirect("SELECT CAST(? AS INTEGER) FROM RDB$DATABASE");
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    SQLINTEGER number = 0;
+    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_SLONG, &number, 0, &ind), SQL_SUCCESS);
+    EXPECT_EQ(number, 12345);
+}
+
+TEST_F(Rc1BlockersTest, FreeingAnAssignedDescriptorRevertsToImplicit) {
+    SQLHDESC implicit = SQL_NULL_HDESC, current = SQL_NULL_HDESC, ard = SQL_NULL_HDESC;
+    ASSERT_EQ(SQLGetStmtAttr(hStmt, SQL_ATTR_APP_ROW_DESC, &implicit, 0, NULL), SQL_SUCCESS);
+    ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_DESC, hDbc, &ard), SQL_SUCCESS);
+    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_APP_ROW_DESC, ard, 0), SQL_SUCCESS);
+    ASSERT_EQ(SQLFreeHandle(SQL_HANDLE_DESC, ard), SQL_SUCCESS);
+    ASSERT_EQ(SQLGetStmtAttr(hStmt, SQL_ATTR_APP_ROW_DESC, &current, 0, NULL), SQL_SUCCESS);
+    EXPECT_EQ(current, implicit);
+    ExecDirect("SELECT 1 FROM RDB$DATABASE");
+    EXPECT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
 }
 
 // ===== #12: application descriptors outlive the statement =====

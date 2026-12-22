@@ -136,7 +136,8 @@ public:
 	~OdbcStatement();
 	bool isStaticCursor(){ return cursorType != SQL_CURSOR_FORWARD_ONLY && cursorScrollable == SQL_SCROLLABLE || isResultSetFromSystemCatalog; }
 	int getCurrentFetched(){ return countFetched; }
-	bool getSchemaFetchData(){ return applicationRowDescriptor->headBindType || applicationRowDescriptor->headBindOffsetPtr; }
+	bool getSchemaFetchData(){ return applicationRowDescriptor->headBindType != 0; }
+	void descriptorDeleted( OdbcDesc *descriptor );
 	inline StatementMetaData	*getStatementMetaDataIRD();
 	void clearErrors();
 	SQLRETURN prepareGetData(int column, DescRecord *recordARD);
@@ -192,6 +193,7 @@ public:
 	SQLUINTEGER			noscanSQL;
 	SQLLEN				bindOffsetColumnWiseBinding;
 	SQLLEN				bindOffsetIndColumnWiseBinding;
+	SQLLEN				rowBindOffsetBase = 0;	// added to column-wise row positions
 	int					currency;
 	int					cursorType;
 	int					cursorScrollable;

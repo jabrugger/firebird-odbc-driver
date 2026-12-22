@@ -240,6 +240,9 @@ OdbcStatement::OdbcStatement(OdbcConnection *connect, int statementNumber)
 
 OdbcStatement::~OdbcStatement()
 {
+	// Explicit descriptors belong to the application: release only our own.
+	applicationRowDescriptor = saveApplicationRowDescriptor;
+	applicationParamDescriptor = saveApplicationParamDescriptor;
 	releaseBindings();
 	releaseParameters();
 	try
@@ -869,8 +872,10 @@ SQLRETURN OdbcStatement::fetchData()
 			}
 			else // if ( schemaExtendedFetchData )
 			{
+				rowBindOffsetBase = bindOffsetPtrTmp;
+				bindOffsetPtrTmp = 0;
 				SQLLEN	bindOffsetPtrData = 0;
-				SQLLEN	bindOffsetPtrInd = 0;
+				SQLLEN	bindOffsetPtrInd = rowBindOffsetBase;
 				convert->setBindOffsetPtrTo(&bindOffsetPtrData, &bindOffsetPtrInd);
 				while ( nRow < nCountRow && (resultSet->*fetchNext)() )
 				{
@@ -1195,8 +1200,10 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 			}
 			else
 			{
+				rowBindOffsetBase = bindOffsetPtrTmp;
+				bindOffsetPtrTmp = 0;
 				SQLLEN	bindOffsetPtrData = 0;
-				SQLLEN	bindOffsetPtrInd = 0;
+				SQLLEN	bindOffsetPtrInd = rowBindOffsetBase;
 				convert->setBindOffsetPtrTo(&bindOffsetPtrData, &bindOffsetPtrInd);
 				while ( nRow < rowsetSize && rowNumber < sqlDiagCursorRowCount )
 				{
@@ -1640,6 +1647,15 @@ SQLRETURN OdbcStatement::sqlColumns(SQLCHAR * catalog, int catLength, SQLCHAR * 
 	}
 
 	return sqlSuccess();
+}
+
+// An explicit descriptor freed while assigned reverts to the implicit one.
+void OdbcStatement::descriptorDeleted( OdbcDesc *descriptor )
+{
+	if ( descriptor == applicationRowDescriptor )
+		applicationRowDescriptor = saveApplicationRowDescriptor;
+	if ( descriptor == applicationParamDescriptor )
+		applicationParamDescriptor = saveApplicationParamDescriptor;
 }
 
 SQLRETURN OdbcStatement::sqlFreeStmt(int option)
@@ -3590,7 +3606,7 @@ SQLRETURN OdbcStatement::returnDataFromExtendedFetch()
 			DescRecord *& imp = bindCol->impRecord;
 			DescRecord *& app = bindCol->appRecord;
 
-			bindOffsetPtrTo = app->sizeColumnExtendedFetch * currentRow;
+			bindOffsetPtrTo = rowBindOffsetBase + app->sizeColumnExtendedFetch * currentRow;
 			retCode = (convert->*imp->fnConv)(imp, app);
 			if ( retCode != SQL_SUCCESS )
 			{
@@ -3808,7 +3824,8 @@ SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int lengt
 			applicationRowDescriptor = (OdbcDesc *)ptr;
 			if ( !applicationRowDescriptor )
 				applicationRowDescriptor = saveApplicationRowDescriptor;
-			if ( applicationRowDescriptor->headAllocType == SQL_DESC_ALLOC_AUTO )
+			if ( applicationRowDescriptor != saveApplicationRowDescriptor
+				&& applicationRowDescriptor->headAllocType == SQL_DESC_ALLOC_AUTO )
 			{
 				applicationRowDescriptor = saveApplicationRowDescriptor;
 				return sqlReturn (SQL_ERROR, "HY017", "Invalid use of an automatically allocated descriptor handle");
@@ -3820,7 +3837,8 @@ SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int lengt
 			applicationParamDescriptor = (OdbcDesc *)ptr;
 			if ( !applicationParamDescriptor )
 				applicationParamDescriptor = saveApplicationParamDescriptor;
-			if ( applicationParamDescriptor->headAllocType == SQL_DESC_ALLOC_AUTO )
+			if ( applicationParamDescriptor != saveApplicationParamDescriptor
+				&& applicationParamDescriptor->headAllocType == SQL_DESC_ALLOC_AUTO )
 			{
 				applicationParamDescriptor = saveApplicationParamDescriptor;
 				return sqlReturn (SQL_ERROR, "HY017", "Invalid use of an automatically allocated descriptor handle");

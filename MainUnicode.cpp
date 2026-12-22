@@ -33,6 +33,7 @@
 #include "OdbcStatement.h"
 #include "SafeEnvThread.h"
 #include "Main.h"
+#include "SqlWchar.h"
 #include "OdbcError.h"
 
 #define GETCONNECT_STMT( hStmt ) (((OdbcStatement*)hStmt)->connection)
@@ -89,7 +90,7 @@ public:
 			if ( length == SQL_NTS )
 				lengthString = 0;
 			else if ( retCountOfBytes )
-				lengthString = length / sizeof(wchar_t);
+				lengthString = length / sizeof(SQLWCHAR);
 			else
 				lengthString = length;
 		}
@@ -110,25 +111,34 @@ public:
 
 			if ( unicodeString )
 			{
-				size_t len;
+				size_t len = 0;
 
-				if ( connection )
-					len = connection->MbsToWcs( (wchar_t*)unicodeString, (const char*)byteString, lengthString );
-				else
+				if ( lengthString > 0 )
 				{
+					const size_t bytes = strlen( (const char*)byteString );
+
+					if ( connection )
+						len = mbsToSqlWchar( connection->MbsToWcs, unicodeString, (const char*)byteString, bytes );
+					else
+					{
 #ifdef _WINDOWS
-					len = MultiByteToWideChar( codePage, 0, (const char*)byteString, -1,
-											  unicodeString, lengthString );
-					if ( len > 0 )
-						len--;
+						len = MultiByteToWideChar( codePage, 0, (const char*)byteString, -1,
+												  unicodeString, lengthString );
+						if ( len > 0 )
+							len--;
 #else
-					len = mbstowcs( (wchar_t*)unicodeString, (const char*)byteString, lengthString );
+						len = mbsToSqlWchar( mbstowcs, unicodeString, (const char*)byteString, bytes );
 #endif
+					}
+					if ( len == (size_t)-1 )
+						len = 0;
+					else if ( len >= (size_t)lengthString )
+						len = lengthString - 1;
 				}
 
 				if ( len > 0 )
 				{
-					*(LPWSTR)(unicodeString + len) = L'\0';
+					unicodeString[len] = 0;
 
 					if ( realLength )
 					{
