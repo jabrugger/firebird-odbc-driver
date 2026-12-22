@@ -1685,27 +1685,65 @@ int OdbcConvert::convGuidToString(DescRecord * from, DescRecord * to)
 
 int OdbcConvert::convGuidToStringW(DescRecord * from, DescRecord * to)
 {
-	wchar_t *pointer = (wchar_t*)getAdressBindDataTo((char*)to->dataPtr);
+	SQLWCHAR *pointer = (SQLWCHAR*)getAdressBindDataTo((char*)to->dataPtr);
 	SQLLEN * indicatorTo = getAdressBindIndTo((char*)to->indicatorPtr);
 	SQLLEN * indicatorFrom = getAdressBindIndFrom((char*)from->indicatorPtr);
 
-	ODBCCONVERT_CHECKNULLW( pointer );
+	if ( to->isIndicatorSqlDa )
+	{
+		ODBCCONVERT_CHECKNULL_SQLDA;
+	}
+	else
+	{
+		ODBCCONVERT_CHECKNULLW( pointer );
+	}
 
 	SQLGUID *g = (SQLGUID*)getAdressBindDataFrom((char*)from->dataPtr);
-	int len, outlen = to->length / sizeof( wchar_t );
 
-	len = swprintf(pointer, outlen, L"%08lX-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X",
-		(unsigned int) g->Data1, g->Data2, g->Data3, g->Data4[0], g->Data4[1], g->Data4[2], g->Data4[3], g->Data4[4], g->Data4[5], g->Data4[6], g->Data4[7]);
+	char buf[GUID_STRING_LEN + 1];
+	if ( formatGuidCanonical(buf, sizeof(buf), g) != GUID_STRING_LEN )
+	{
+		if ( parentStmt )
+			parentStmt->postError( new OdbcError( 0, "HY000", "Internal error formatting GUID" ) );
+		return SQL_ERROR;
+	}
 
-	len = len == -1 ? outlen * sizeof( wchar_t ) : len * sizeof( wchar_t );
+	// The canonical GUID text is pure ASCII, so widening to SQLWCHAR is a
+	// straight code-unit copy and works on every platform (SQLWCHAR is
+	// 2-byte UTF-16 on Linux, wchar_t on Windows).
+	SQLWCHAR wbuf[GUID_STRING_LEN + 1];
+	for ( int i = 0; i < GUID_STRING_LEN; ++i )
+		wbuf[i] = (SQLWCHAR)buf[i];
+	wbuf[GUID_STRING_LEN] = 0;
 
-	if ( to->isIndicatorSqlDa ) {
-		to->headSqlVarPtr->setSqlLen(len);
-	} else
+	if ( to->isIndicatorSqlDa )
+	{
+		to->allocateLocalDataPtr( (GUID_STRING_LEN + 1) * sizeof( SQLWCHAR ) );
+		memcpy( to->localDataPtr, wbuf, (GUID_STRING_LEN + 1) * sizeof( SQLWCHAR ) );
+		to->headSqlVarPtr->setSqlLen( (short)(GUID_STRING_LEN * sizeof( SQLWCHAR )) );
+		to->headSqlVarPtr->setSqlData( to->localDataPtr );
+		return SQL_SUCCESS;
+	}
+
+	int outlen = (int)(to->length / sizeof( SQLWCHAR ));
+	SQLRETURN ret = SQL_SUCCESS;
+	int copy = GUID_STRING_LEN;
+	if ( outlen <= GUID_STRING_LEN )
+	{
+		copy = outlen > 0 ? outlen - 1 : 0;
+		if ( parentStmt )
+			parentStmt->postError( new OdbcError( 0, "01004", "Data truncated" ) );
+		ret = SQL_SUCCESS_WITH_INFO;
+	}
+	if ( copy > 0 )
+		memcpy( pointer, wbuf, copy * sizeof( SQLWCHAR ) );
+	if ( outlen > 0 )
+		pointer[copy] = 0;
+
 	if ( indicatorTo )
-		setIndicatorPtr(indicatorTo, len, to);
+		setIndicatorPtr( indicatorTo, GUID_STRING_LEN * sizeof( SQLWCHAR ), to );
 
-	return SQL_SUCCESS;
+	return ret;
 }
 
 // Write SQLGUID as 16 bytes in canonical UUID byte order (Data1/2/3

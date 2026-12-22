@@ -276,6 +276,12 @@ unsigned int fss_mbstowcs( wchar_t *wcs, const char *mbs, unsigned int lengthFor
 						break;
 					}
 					
+					if ( length >= lengthForMBS )
+					{
+						*wcs = L'\0';
+						return length;
+					}
+
 					*wcs++ = (wchar_t)l;
 
 					if ( (wchar_t)l == L'\0' )
@@ -483,17 +489,16 @@ static const UChar32 utf8_errorValue[6] =
 
 unsigned int utf8_mbstowcs( wchar_t *wcs, const char *mbs, unsigned int lengthForMBS )
 {
-	USHORT err_code = 0;
-	ULONG err_position = 0;
-
 	if ( !wcs )
 		return lengthForMBS * sizeof( *wcs );
 
 	const UCHAR* mbsOrg = (const UCHAR*)mbs;
-	const UCHAR* const mbsEnd = mbsOrg + lengthForMBS;
-	const wchar_t* const wcsStart = wcs;	// wchar_t is 4 bytes on Linux
+	unsigned int written = 0;
 
-	for ( ULONG i = 0; i < lengthForMBS; )
+	// The third argument bounds both the input (bytes) and the output
+	// (wchar_t): every decoded scalar consumes at least one byte, so the
+	// number of wchar_t produced never exceeds the number of bytes read.
+	for ( ULONG i = 0; i < lengthForMBS && written < lengthForMBS; )
 	{
 		UChar32 c = mbsOrg[i++];
 
@@ -502,11 +507,10 @@ unsigned int utf8_mbstowcs( wchar_t *wcs, const char *mbs, unsigned int lengthFo
 			if ( !c )
 				break;
 			*wcs++ = c;
+			written++;
 		}
 		else
 		{
-			err_position = i - 1;
-
 			c = utf8_nextCharSafeBody( mbsOrg,
 									   reinterpret_cast<int32_t*>(&i),
 									   lengthForMBS,
@@ -514,22 +518,25 @@ unsigned int utf8_mbstowcs( wchar_t *wcs, const char *mbs, unsigned int lengthFo
 									   -1 );
 
 			if ( c < 0 )
-			{
-				err_code = CS_BAD_INPUT;
 				break;
-			}
 			else if ( c <= 0xFFFF )
+			{
 				*wcs++ = c;
+				written++;
+			}
 			else
 			{
+				if ( written + 1 >= lengthForMBS )
+					break;
 				*wcs++ = U16_LEAD( c );
 				*wcs++ = U16_TRAIL( c );
+				written += 2;
 			}
 		}
 	}
 
 	*wcs = L'\0';
-	return (unsigned int)(wcs - wcsStart);
+	return written;
 }
 
 size_t utf8_wcstombs(char* dest, const wchar_t* src, size_t capacity)

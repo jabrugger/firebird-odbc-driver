@@ -1976,18 +1976,15 @@ JString IscConnection::getIscStatusText(Firebird::IStatus *status)
 
 JString IscConnection::getIscStatusTextLegacy(ISC_STATUS * statusVector)
 {
-	char text[4096], *p = text;
+	JString text;
+	char buffer[1024];
 
-	while ( GDS->_interprete( p, &statusVector  ) )
+	while ( GDS->_interprete( buffer, &statusVector  ) )
 	{
-		while ( *p ) ++p;
-		*p++ = '\n';
+		if ( !text.IsEmpty() )
+			text += "\n";
+		text += buffer;
 	}
-
-	if ( p > text )
-		--p;
-
-	*p = 0;
 
 	return text;
 }
