@@ -276,7 +276,7 @@ inline StatementMetaData* OdbcStatement::getStatementMetaDataIRD()
 	return resultSet ? resultSet->getMetaData() : statement->getStatementMetaDataIRD(); 
 }
 
-inline void OdbcStatement::clearErrors()
+void OdbcStatement::clearErrors()
 {
 	if ( infoPosted )
 		OdbcObject::clearErrors();

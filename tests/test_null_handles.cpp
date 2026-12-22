@@ -1142,7 +1142,17 @@ TEST_F(DirectDriverTest, LongConnectionStringRoundTrip) {
     const char* env = std::getenv("FIREBIRD_ODBC_CONNECTION");
     ASSERT_TRUE(connect && disconnect && env);
     const std::string marker = "{" + std::string(1300, 'x') + ";end}}name}";
-    std::string input = "DRIVER=" + marker + ";" + env;
+    // The Linux runner supplies Driver=... while the Windows runner uses a DSN.
+    // Supply exactly one DRIVER key so this tests length, not key precedence.
+    std::string options(env);
+    std::string key = options.substr(0, 7);
+    std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return std::toupper(c); });
+    if (key == "DRIVER=") {
+        const auto end = options.find(';');
+        ASSERT_NE(end, std::string::npos);
+        options.erase(0, end + 1);
+    }
+    std::string input = "DRIVER=" + marker + ";" + options;
     std::vector<SQLCHAR> span(input.begin(), input.end());
     SQLCHAR output[4096] = {};
     SQLSMALLINT full = 0;

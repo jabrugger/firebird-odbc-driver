@@ -138,7 +138,7 @@ public:
 	int getCurrentFetched(){ return countFetched; }
 	bool getSchemaFetchData(){ return applicationRowDescriptor->headBindType || applicationRowDescriptor->headBindOffsetPtr; }
 	inline StatementMetaData	*getStatementMetaDataIRD();
-	inline void clearErrors();
+	void clearErrors();
 	SQLRETURN prepareGetData(int column, DescRecord *recordARD);
 	inline void setZeroColumn(int column);
 	inline SQLRETURN transferDataToBlobParam ( DescRecord *record );
