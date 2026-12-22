@@ -87,6 +87,86 @@ protected:
         SQLCloseCursor(hStmt);
         return std::string((char*)buf);
     }
+
+    // Read a single column back as a string ("NULL" for a null value).
+    std::string readBack(const char* colName, int id) {
+        char selectSql[256];
+        snprintf(selectSql, sizeof(selectSql),
+            "SELECT %s FROM ODBC_TEST_PCONV WHERE ID = %d", colName, id);
+        SQLRETURN ret = SQLExecDirect(hStmt, (SQLCHAR*)selectSql, SQL_NTS);
+        if (!SQL_SUCCEEDED(ret)) return "<select-error>";
+
+        SQLCHAR buf[256] = {};
+        SQLLEN ind = 0;
+        SQLBindCol(hStmt, 1, SQL_C_CHAR, buf, sizeof(buf), &ind);
+        ret = SQLFetch(hStmt);
+        if (!SQL_SUCCEEDED(ret)) return "<fetch-error>";
+        SQLCloseCursor(hStmt);
+        SQLFreeStmt(hStmt, SQL_UNBIND);
+        return ind == SQL_NULL_DATA ? "NULL" : std::string((char*)buf);
+    }
+
+    // Prepare an INSERT into VAL_BIGINT, send one NULL row bound with
+    // `nullCType` and then one value row bound with SQL_C_SBIGINT, both on the
+    // same prepared statement. Verifies the NULL row stayed NULL and returns
+    // the value row read back.
+    std::string nullThenBigintValueRebind(SQLSMALLINT nullCType, bool resetParams) {
+        const int nullId = nextId_++;
+        const int valueId = nextId_++;
+
+        char sql[256];
+        snprintf(sql, sizeof(sql),
+            "INSERT INTO ODBC_TEST_PCONV (ID, VAL_BIGINT) VALUES (?, ?)");
+        SQLRETURN ret = SQLPrepare(hStmt, (SQLCHAR*)sql, SQL_NTS);
+        if (!SQL_SUCCEEDED(ret)) return "<prepare-error>";
+
+        SQLINTEGER idVal = nullId;
+        SQLLEN idInd = sizeof(idVal);
+        SQLBIGINT value = INT64_C(6000000000);
+        SQLLEN valueInd = SQL_NULL_DATA;
+
+        auto bindId = [&]() {
+            return SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT,
+                SQL_C_SLONG, SQL_INTEGER, 0, 0, &idVal, sizeof(idVal), &idInd);
+        };
+
+        ret = bindId();
+        if (!SQL_SUCCEEDED(ret)) return "<bind-id-error>";
+
+        // NULL row: no C type of its own, no data pointer - only the indicator.
+        ret = SQLBindParameter(hStmt, 2, SQL_PARAM_INPUT,
+            nullCType, SQL_BIGINT, 0, 0, nullptr, 0, &valueInd);
+        if (!SQL_SUCCEEDED(ret)) return "<bind-null-error>";
+
+        ret = SQLExecute(hStmt);
+        if (!SQL_SUCCEEDED(ret)) return "<exec-null-error>";
+
+        // Value row, rebound with the numeric C type.
+        idVal = valueId;
+        valueInd = sizeof(value);
+
+        SQLFreeStmt(hStmt, SQL_CLOSE);
+        if (resetParams) {
+            SQLFreeStmt(hStmt, SQL_RESET_PARAMS);
+            ret = bindId();
+            if (!SQL_SUCCEEDED(ret)) return "<rebind-id-error>";
+        }
+
+        ret = SQLBindParameter(hStmt, 2, SQL_PARAM_INPUT,
+            SQL_C_SBIGINT, SQL_BIGINT, 0, 0, &value, sizeof(value), &valueInd);
+        if (!SQL_SUCCEEDED(ret)) return "<rebind-value-error>";
+
+        ret = SQLExecute(hStmt);
+        if (!SQL_SUCCEEDED(ret)) return "<exec-value-error>";
+
+        Commit();
+        ReallocStmt();
+
+        if (readBack("VAL_BIGINT", nullId) != "NULL")
+            return "<null-row-not-null>";
+
+        return readBack("VAL_BIGINT", valueId);
+    }
 };
 
 // ===== String → Integer =====
@@ -275,6 +355,80 @@ TEST_F(ParamConversionsTest, NumericAsCharParam) {
     std::string result = insertAndReadBack("VAL_NUMERIC",
         SQL_C_CHAR, SQL_NUMERIC, val, 0, &ind);
     EXPECT_NEAR(atof(result.c_str()), 1234.5678, 0.001);
+}
+
+// ===== A character-typed NULL must not retype the parameter =====
+//
+// SQL_C_DEFAULT resolves to SQL_C_CHAR for SQL_BIGINT, so an application that
+// binds its NULLs with SQL_C_DEFAULT (or SQL_C_CHAR) and its values with
+// SQL_C_SBIGINT sends a character transfer first. That transfer used to retype
+// the parameter for the rest of the statement's life: later rebinds were
+// described as CHAR and the value rows reached the server as NULL.
+
+TEST_F(ParamConversionsTest, NullAsDefaultThenBigintValueRebind) {
+    SKIP_ON_FIREBIRD6();
+    std::string result = nullThenBigintValueRebind(SQL_C_DEFAULT, false);
+    EXPECT_EQ(result, "6000000000");
+}
+
+TEST_F(ParamConversionsTest, NullAsCharThenBigintValueRebind) {
+    SKIP_ON_FIREBIRD6();
+    std::string result = nullThenBigintValueRebind(SQL_C_CHAR, false);
+    EXPECT_EQ(result, "6000000000");
+}
+
+// SQLFreeStmt(SQL_RESET_PARAMS) did not help: the lost state lived in the
+// parameter itself, not in the descriptors the reset clears.
+TEST_F(ParamConversionsTest, NullAsDefaultThenBigintValueRebindAfterResetParams) {
+    SKIP_ON_FIREBIRD6();
+    std::string result = nullThenBigintValueRebind(SQL_C_DEFAULT, true);
+    EXPECT_EQ(result, "6000000000");
+}
+
+// The retyping was also visible directly: SQLDescribeParam reported CHAR for a
+// BIGINT parameter once a character transfer had gone through it.
+TEST_F(ParamConversionsTest, DescribeParamStableAfterCharBind) {
+    SKIP_ON_FIREBIRD6();
+
+    SQLRETURN ret = SQLPrepare(hStmt,
+        (SQLCHAR*)"INSERT INTO ODBC_TEST_PCONV (ID, VAL_BIGINT) VALUES (?, ?)",
+        SQL_NTS);
+    ASSERT_TRUE(SQL_SUCCEEDED(ret))
+        << "SQLPrepare failed: " << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+
+    SQLSMALLINT typeBefore = 0, decimals = 0, nullable = 0;
+    SQLULEN paramSize = 0;
+    ret = SQLDescribeParam(hStmt, 2, &typeBefore, &paramSize, &decimals, &nullable);
+    ASSERT_TRUE(SQL_SUCCEEDED(ret))
+        << "SQLDescribeParam failed: " << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_EQ(typeBefore, SQL_BIGINT);
+
+    SQLINTEGER idVal = nextId_++;
+    SQLLEN idInd = sizeof(idVal);
+    SQLLEN valueInd = SQL_NULL_DATA;
+
+    ret = SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT,
+        SQL_C_SLONG, SQL_INTEGER, 0, 0, &idVal, sizeof(idVal), &idInd);
+    ASSERT_TRUE(SQL_SUCCEEDED(ret)) << "bind of ID failed";
+
+    ret = SQLBindParameter(hStmt, 2, SQL_PARAM_INPUT,
+        SQL_C_CHAR, SQL_BIGINT, paramSize, decimals, nullptr, 0, &valueInd);
+    ASSERT_TRUE(SQL_SUCCEEDED(ret))
+        << "bind of NULL failed: " << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+
+    ret = SQLExecute(hStmt);
+    ASSERT_TRUE(SQL_SUCCEEDED(ret))
+        << "SQLExecute failed: " << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+
+    SQLSMALLINT typeAfter = 0;
+    ret = SQLDescribeParam(hStmt, 2, &typeAfter, &paramSize, &decimals, &nullable);
+    ASSERT_TRUE(SQL_SUCCEEDED(ret))
+        << "second SQLDescribeParam failed: " << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_EQ(typeAfter, typeBefore)
+        << "the parameter was redescribed after a character-typed bind";
+
+    Commit();
+    ReallocStmt();
 }
 
 // ===== Already-covered round-trip tests from test_data_types.cpp =====
