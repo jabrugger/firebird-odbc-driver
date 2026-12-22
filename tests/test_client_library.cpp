@@ -159,12 +159,15 @@ protected:
 TEST_F(ClientLibraryTest, RelativePathIsRejected)
 {
     const char* relatives[] = {
+        "../fbclient.dll",
+        "sub/fbclient.dll",
+#ifdef _WIN32
+        // On Unix a backslash or a colon is an ordinary file name character.
         "..\\fbclient.dll",
         "sub\\fbclient.dll",
         "C:fbclient.dll",
         "\\fbclient.dll",
-        "../fbclient.dll",
-        "sub/fbclient.dll",
+#endif
     };
 
     const ConnString conn(baseConnStr);
