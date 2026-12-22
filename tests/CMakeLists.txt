@@ -84,6 +84,7 @@ add_executable(firebird_odbc_tests
     test_connect_options.cpp
     test_connection_reset.cpp
     test_conn_settings.cpp
+    test_lock_timeout.cpp
     test_errors.cpp
     test_catalogfunctions.cpp
     test_server_version.cpp
