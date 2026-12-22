@@ -101,6 +101,10 @@ add_executable(firebird_odbc_tests
 # ---------------------------------------------------------------------------
 # Link against Google Test and the ODBC Driver Manager
 # ---------------------------------------------------------------------------
+if(BUILD_WITH_ASAN AND NOT MSVC)
+    # Allow static destructors and LeakSanitizer to run on exit.
+    target_compile_definitions(firebird_odbc_tests PRIVATE FBODBC_SANITIZED_EXIT)
+endif()
 if(GTest_FOUND)
     target_link_libraries(firebird_odbc_tests PRIVATE GTest::gtest ODBC::ODBC)
 else()

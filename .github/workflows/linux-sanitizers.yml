@@ -1,0 +1,100 @@
+name: Linux sanitizers
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: ASan + UBSan / Firebird ${{ matrix.version }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '3.0.14'
+            package: Firebird-3.0.14.33856-0.amd64
+            sha256: d6fedba1108a46cea2b5f753674046fff0e43c6af27ba01657511635cbc9670f
+          - version: '4.0.7'
+            package: Firebird-4.0.7.3271-0.amd64
+            sha256: d2964dfb190d7b0ec57271b53e6539f715ecc119f1cb8cd10339662eed9a7dea
+          - version: '5.0.4'
+            package: Firebird-5.0.4.1812-0-linux-x64
+            sha256: ab6a15a0258f38b022be496bb5e038c14e8628ce9acd0f9a06288a3baedd917b
+    env:
+      FIREBIRD_ODBC_EXPECTED_ENGINE: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build unixodbc unixodbc-dev libgtest-dev libtommath1 libtomcrypt1 libncurses5 libncurses6
+
+      - name: Build instrumented driver and tests
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            -DBUILD_TESTING=ON -DBUILD_WITH_ASAN=ON \
+            -DCMAKE_CXX_FLAGS="-fsanitize=undefined -fno-sanitize-recover=undefined" \
+            -DCMAKE_EXE_LINKER_FLAGS=-no-pie
+          cmake --build build --parallel 3
+          for file in build/libOdbcFb.so build/tests/firebird_odbc_tests; do
+            ldd "$file" | grep 'libasan'
+            ldd "$file" | grep 'libubsan'
+          done
+
+      - name: Prepare isolated Firebird and unixODBC
+        env:
+          PACKAGE: ${{ matrix.package }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 --output fb.tar.gz \
+            "https://github.com/FirebirdSQL/firebird/releases/download/v$FIREBIRD_ODBC_EXPECTED_ENGINE/$PACKAGE.tar.gz"
+          echo "$SHA256  fb.tar.gz" | sha256sum -c -
+          tar -xzf fb.tar.gz "$PACKAGE/buildroot.tar.gz"
+          tar -xzf "$PACKAGE/buildroot.tar.gz" ./opt/firebird
+          export FIREBIRD="$PWD/opt/firebird"
+          export LD_LIBRARY_PATH="$FIREBIRD/lib"
+          db="$PWD/isolated.fdb"
+          "$FIREBIRD/bin/isql" -bail -q <<SQL
+          create database '$db' user 'SYSDBA' default character set UTF8;
+          select rdb\$get_context('SYSTEM','ENGINE_VERSION') from rdb\$database;
+          quit;
+          SQL
+          printf '[Firebird ODBC Driver]\nDriver=%s/build/libOdbcFb.so\n' "$GITHUB_WORKSPACE" > odbcinst.ini
+          {
+            echo "FIREBIRD=$FIREBIRD"
+            echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH"
+            echo "ODBCSYSINI=$PWD"
+            echo "FIREBIRD_ODBC_EMBEDDED=1"
+            echo "FIREBIRD_ODBC_CONNECTION=Driver={Firebird ODBC Driver};Database=$db;UID=SYSDBA;PWD=masterkey;CHARSET=UTF8;CLIENT=$FIREBIRD/lib/libfbclient.so"
+          } >> "$GITHUB_ENV"
+
+      - name: Run isolated tests with exit and leak checks
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          ctest --test-dir build --no-tests=error --output-on-failure \
+            --timeout 90 --output-junit results.xml
+
+      - name: Keep test and sanitizer diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-sanitizers-${{ matrix.version }}
+          path: |
+            build/results.xml
+            build/Testing/Temporary/LastTest.log
+            build/Testing/Temporary/LastTestsFailed.log
+          retention-days: 14
