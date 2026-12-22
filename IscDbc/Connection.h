@@ -128,6 +128,9 @@ enum tra_flags_vals {
 };
 
 typedef void (*callbackEvent)( void *interfaseUserEvents, short length, char *updated );
+// Output capacity that getNativeSql requires for a statement of the given length.
+inline size_t nativeSqlCapacity( size_t length ) { return length * 4 + 4096; }
+
 typedef size_t (*WCSTOMBS)( char *mbstr,  const wchar_t *wcstr, size_t count );
 typedef size_t (*MBSTOWCS)( wchar_t *wcstr, const char *mbstr, size_t count );
 
