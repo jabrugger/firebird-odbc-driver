@@ -1,12 +1,18 @@
 # Firebird ODBC compatibility matrix
 
-These Windows x64 results cover [integration commit 100dcfc](https://github.com/jabrugger/firebird-odbc-driver/commit/100dcfc135df2818788dbe4478394345065c7feb) of the fork. The same Release DLL ran against isolated UTF8 databases on all three Firebird major versions in the test matrix. This records a source build, not a release.
+These Windows x64 results cover [source commit ff626c1](https://github.com/jabrugger/firebird-odbc-driver/commit/ff626c1b20773b98974c1884f4efabb6e6e6c50b) of the fork. The same Release DLL ran against isolated UTF8 databases on all three Firebird major versions in the test matrix. This records a source build, not a release.
 
 | Engine | Windows x64 build | Discovered | Passed | Skipped | Failed |
 | --- | --- | ---: | ---: | ---: | ---: |
-| [3.0.14](https://github.com/FirebirdSQL/firebird/releases/tag/v3.0.14) | 33856 | 545 | 538 | 7 | 0 |
-| [4.0.7](https://github.com/FirebirdSQL/firebird/releases/tag/v4.0.7) | 3271 | 545 | 545 | 0 | 0 |
-| [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 1812 | 545 | 545 | 0 | 0 |
+| [3.0.14](https://github.com/FirebirdSQL/firebird/releases/tag/v3.0.14) | 33856 | 550 | 543 | 7 | 0 |
+| [4.0.7](https://github.com/FirebirdSQL/firebird/releases/tag/v4.0.7) | 3271 | 550 | 550 | 0 | 0 |
+| [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 1812 | 550 | 550 | 0 | 0 |
+
+## Binding lists and SQLGetTypeInfo
+
+The [550-case results](../audit/2026-12-20/firebird-matrix-typeinfo-lists.json) preserve every previous pass. Three new tests cover sorted growth, transaction buffer ownership, sparse access and reverse binding of 105 columns. Two compare SQL_ALL_TYPES with filtered rows and interleave ODBC 2, 3 and 3.8 result sets. The final run includes the schema identifier cleanup and removal of disabled statement reset code.
+
+Two independent Windows x64 builds based on upstream 35fae3e used focused tests on each engine. For [PR #323](https://github.com/FirebirdSQL/firebird-odbc-driver/pull/323), ordering failed before the change and both metadata tests passed after it. All three list tests passed for [PR #324](https://github.com/FirebirdSQL/firebird-odbc-driver/pull/324). Linux, sanitizers and allocation failure injection remain unverified.
 
 ## Fork integration
 
