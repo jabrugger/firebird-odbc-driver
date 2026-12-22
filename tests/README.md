@@ -144,6 +144,27 @@ existing non-Windows skips remain until the conversion/deadlock issues are addre
 The descriptor copy test verifies types, data/indicator pointers, full-width buffer
 lengths and independence after rebinding the source, rather than just the record count.
 
+## Linux sanitizer CI
+
+[Linux sanitizers](https://github.com/jabrugger/firebird-odbc-driver/actions/workflows/linux-sanitizers.yml)
+runs on branch pushes, pull requests and manual dispatch. To repeat a run,
+select **Run workflow** or run `gh workflow run linux-sanitizers.yml --ref master`
+in the fork. **Build and Test** remains independently dispatchable.
+
+Each Ubuntu x64 job builds the driver and test executable with AddressSanitizer
+and UndefinedBehaviorSanitizer. It checks the downloaded archive against its
+SHA-256 digest, extracts Firebird 3.0.14, 4.0.7 or 5.0.4 in the runner's
+temporary directory and creates a fresh embedded UTF8 database. unixODBC
+loads the local build. The server version test compares the actual engine
+version against the matrix entry. Embedded runs exclude remote login checks.
+
+CTest runs cases serially in separate processes. Sanitized builds return
+normally from main so static destructors and leak checks can run. A sanitizer
+report, a failed test or empty discovery fails the job. Download the
+`linux-sanitizers-<version>` artifact for JUnit results and CTest logs
+when available. Reports expire after 14 days. For earlier setup or build
+failures inspect the failed step in the Actions log.
+
 ## Reading output
 
 See the [matrix](../docs/firebird-matrix.md) and [individual results](../docs/audit/evidence/2026-12-20/data/firebird-matrix-typeinfo-lists.json).

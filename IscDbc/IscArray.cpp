@@ -32,6 +32,7 @@
 #include "Value.h"
 #include "IscConnection.h"
 #include "IscStatement.h"
+#include "Sqlda.h"
 #include "SQLError.h"
 
 #define SET_INFO_FROM_SUBTYPE( a, b, c ) arrSubTypeElement == 1 ? (a) :  arrSubTypeElement == 2 ? (b) : (c)
@@ -310,7 +311,7 @@ void IscArray::attach(CAttrArray * arr, bool fetchBinary, bool bClear)
 void IscArray::attach(char * pointBlob, bool fetchBinary, bool bClear)
 {
 	clear();
-	CAttrArray * arr = (CAttrArray *)*(intptr_t*)pointBlob;
+	CAttrArray * arr = static_cast<CAttrArray*>(loadCursorPointer(pointBlob));
 	attach(arr, fetchBinary, bClear);
 	fetched = false;
 }

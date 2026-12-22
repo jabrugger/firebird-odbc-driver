@@ -125,6 +125,9 @@ TEST_F(Odbc38ConnectedTest, AsyncDbcFunctionsReportsNotCapable) {
 
 // Pool reset is reserved for the Driver Manager. Applications cannot request it.
 TEST_F(Odbc38ConnectedTest, ApplicationResetRejectedWithoutStateChange) {
+#ifndef _WIN32
+    GTEST_SKIP() << "unixODBC forwards SQL_ATTR_RESET_CONNECTION to the driver, which implements it for pooling.";
+#endif
     ASSERT_EQ(SQLSetConnectAttr(hDbc, SQL_ATTR_AUTOCOMMIT,
                                 (SQLPOINTER)SQL_AUTOCOMMIT_OFF, 0), SQL_SUCCESS);
     ASSERT_EQ(SQLSetConnectAttr(hDbc, SQL_ATTR_RESET_CONNECTION,

@@ -201,6 +201,9 @@ task test build, build-test-databases, install, {
 		@{ Database = '/fbodbc-tests/TEST-ISO.FB50.FDB'; Charset = 'UTF8';      Label = 'ISO8859_1 database, UTF8 charset';      Filter = $charsetFilter }
 	)
 
+	# These are local database paths: the engine is embedded and does not check passwords.
+	$env:FIREBIRD_ODBC_EMBEDDED = '1'
+
 	$passed = 0
 	foreach ($cfg in $testConfigs) {
 		$env:FIREBIRD_ODBC_CONNECTION = "Driver={$DriverName};Database=$($cfg.Database);UID=SYSDBA;PWD=masterkey;CHARSET=$($cfg.Charset);CLIENT=$script:ClientPath"

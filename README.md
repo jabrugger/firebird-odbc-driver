@@ -18,7 +18,7 @@ Download the latest release from the [GitHub Releases](https://github.com/jabrug
 
 | Platform | Files |
 |----------|-------|
-| Windows x64 | `.msi` installer, `.zip` archive |
+| Windows x64 | `.exe` installer (also updates 3.0.x and 3.5.0 installs), `.zip` archive |
 | Linux x64 | `.tar.gz` archive |
 
 

@@ -1694,7 +1694,7 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 				ptOut = ptEndBracket;
 
 				// Check 'oj' or 'OJ'
-				if ( *(short*)ptIn == 0x6a6f || *(short*)ptIn == 0x4a4f )
+				if ( !strncmp(ptIn, "oj", 2) || !strncmp(ptIn, "OJ", 2) )
 					ptIn += 2; // 'oj'
 				else if ( IS_MATCH( ptOut, "INTERVAL" ) )
 					ptIn += 8; // 'INTERVAL'
