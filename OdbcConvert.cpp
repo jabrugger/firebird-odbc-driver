@@ -114,6 +114,17 @@ inline bool checkIndicatorPtr(SQLLEN* ptr, SQLLEN value, DescRecord* rec)
 	return rec->isIndicatorSqlDa ? *(short*)ptr == (short)value : *ptr == value;
 }
 
+// Numeric/date/time converters emit ASCII only (digits, sign, '.', ':', ' ',
+// 'e', '*'), identical in every supported charset. A Firebird-side text target
+// must receive those bytes, not UTF-16 units; application buffers keep the
+// wide variant.
+inline ADRESS_FUNCTION selectToStringConv(DescRecord * to,
+                                          ADRESS_FUNCTION byteFn,
+                                          ADRESS_FUNCTION wideFn)
+{
+	return to->isIndicatorSqlDa ? byteFn : wideFn;
+}
+
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
@@ -208,7 +219,9 @@ ADRESS_FUNCTION OdbcConvert::getAdressFunction(DescRecord * from, DescRecord * t
 		case SQL_C_CHAR:
 			return &OdbcConvert::convTinyIntToString;
 		case SQL_C_WCHAR:
-			return &OdbcConvert::convTinyIntToStringW;
+			return selectToStringConv(to,
+				&OdbcConvert::convTinyIntToString,
+				&OdbcConvert::convTinyIntToStringW);
 		case SQL_DECIMAL:
 		case SQL_C_NUMERIC:
 			return &OdbcConvert::convTinyIntToTagNumeric;
@@ -263,7 +276,9 @@ ADRESS_FUNCTION OdbcConvert::getAdressFunction(DescRecord * from, DescRecord * t
 		case SQL_C_CHAR:
 			return &OdbcConvert::convShortToString;
 		case SQL_C_WCHAR:
-			return &OdbcConvert::convShortToStringW;
+			return selectToStringConv(to,
+				&OdbcConvert::convShortToString,
+				&OdbcConvert::convShortToStringW);
 		case SQL_DECIMAL:
 		case SQL_C_NUMERIC:
 			return &OdbcConvert::convShortToTagNumeric;
@@ -320,7 +335,9 @@ ADRESS_FUNCTION OdbcConvert::getAdressFunction(DescRecord * from, DescRecord * t
 		case SQL_C_CHAR:
 			return &OdbcConvert::convLongToString;
 		case SQL_C_WCHAR:
-			return &OdbcConvert::convLongToStringW;
+			return selectToStringConv(to,
+				&OdbcConvert::convLongToString,
+				&OdbcConvert::convLongToStringW);
 		case SQL_DECIMAL:
 		case SQL_C_NUMERIC:
 			return &OdbcConvert::convLongToTagNumeric;
@@ -357,7 +374,9 @@ ADRESS_FUNCTION OdbcConvert::getAdressFunction(DescRecord * from, DescRecord * t
 		case SQL_C_CHAR:
 			return &OdbcConvert::convFloatToString;
 		case SQL_C_WCHAR:
-			return &OdbcConvert::convFloatToStringW;
+			return selectToStringConv(to,
+				&OdbcConvert::convFloatToString,
+				&OdbcConvert::convFloatToStringW);
 		default:
 			return &OdbcConvert::notYetImplemented;
 		}
@@ -391,7 +410,9 @@ ADRESS_FUNCTION OdbcConvert::getAdressFunction(DescRecord * from, DescRecord * t
 		case SQL_C_CHAR:
 			return &OdbcConvert::convDoubleToString;
 		case SQL_C_WCHAR:
-			return &OdbcConvert::convDoubleToStringW;
+			return selectToStringConv(to,
+				&OdbcConvert::convDoubleToString,
+				&OdbcConvert::convDoubleToStringW);
 		case SQL_DECIMAL:
 		case SQL_C_NUMERIC:
 			return &OdbcConvert::convDoubleToTagNumeric;
@@ -435,7 +456,9 @@ ADRESS_FUNCTION OdbcConvert::getAdressFunction(DescRecord * from, DescRecord * t
 		case SQL_C_CHAR:
 			return &OdbcConvert::convBigintToString;
 		case SQL_C_WCHAR:
-			return &OdbcConvert::convBigintToStringW;
+			return selectToStringConv(to,
+				&OdbcConvert::convBigintToString,
+				&OdbcConvert::convBigintToStringW);
 		case SQL_DECIMAL:
 		case SQL_C_NUMERIC:
 			return &OdbcConvert::convBigintToTagNumeric;
@@ -523,7 +546,9 @@ ADRESS_FUNCTION OdbcConvert::getAdressFunction(DescRecord * from, DescRecord * t
 		case SQL_C_CHAR:
 			return &OdbcConvert::convDateToString;
 		case SQL_C_WCHAR:
-			return &OdbcConvert::convDateToStringW;
+			return selectToStringConv(to,
+				&OdbcConvert::convDateToString,
+				&OdbcConvert::convDateToStringW);
 		default:
 			return &OdbcConvert::notYetImplemented;
 		}
@@ -560,7 +585,9 @@ ADRESS_FUNCTION OdbcConvert::getAdressFunction(DescRecord * from, DescRecord * t
 		case SQL_C_CHAR:
 			return &OdbcConvert::convTimeToString;
 		case SQL_C_WCHAR:
-			return &OdbcConvert::convTimeToStringW;
+			return selectToStringConv(to,
+				&OdbcConvert::convTimeToString,
+				&OdbcConvert::convTimeToStringW);
 		default:
 			return &OdbcConvert::notYetImplemented;
 		}
@@ -596,7 +623,9 @@ ADRESS_FUNCTION OdbcConvert::getAdressFunction(DescRecord * from, DescRecord * t
 		case SQL_C_CHAR:
 			return &OdbcConvert::convDateTimeToString;
 		case SQL_C_WCHAR:
-			return &OdbcConvert::convDateTimeToStringW;
+			return selectToStringConv(to,
+				&OdbcConvert::convDateTimeToString,
+				&OdbcConvert::convDateTimeToStringW);
 		default:
 			return &OdbcConvert::notYetImplemented;
 		}
@@ -1071,6 +1100,8 @@ SQLLEN * OdbcConvert::getAdressBindIndTo(char * pointer)
 			*(char*)pointerTo = 0;                          \
 		return SQL_SUCCESS;									\
 	}														\
+	else if ( indicatorTo && to->isIndicatorSqlDa )			\
+		setIndicatorPtr( indicatorTo, 0, to );				\
 	if ( !pointerTo )										\
 		return SQL_SUCCESS;
 
@@ -1083,6 +1114,8 @@ SQLLEN * OdbcConvert::getAdressBindIndTo(char * pointer)
 			*(wchar_t*)pointerTo = 0;                          \
 		return SQL_SUCCESS;									\
 	}														\
+	else if ( indicatorTo && to->isIndicatorSqlDa )			\
+		setIndicatorPtr( indicatorTo, 0, to );				\
 	if ( !pointerTo )										\
 		return SQL_SUCCESS;
 
@@ -1358,8 +1391,12 @@ int OdbcConvert::integerToText(DescRecord* from, DescRecord* to)
 	const size_t slots = (size_t)to->length / sizeof(Character);
 	const size_t capacity = to->isIndicatorSqlDa ? slots : (slots ? slots - 1 : 0);
 	auto* output = (char*)getAdressBindDataTo((char*)to->dataPtr);
-	if (!to->isIndicatorSqlDa)
+	if (to->isIndicatorSqlDa) {
+		if (indicator)
+			setIndicatorPtr(indicator, 0, to);
+	} else {
 		setIndicatorPtr(indicator, (SQLLEN)required, to);
+	}
 	if (!output) return SQL_SUCCESS;
 	const size_t whole = scale > 0 ? count - scale - 1 : count;
 	if (capacity < whole)
@@ -1981,8 +2018,17 @@ int OdbcConvert::convDateToString(DescRecord * from, DescRecord * to)
 
 	SQLUSMALLINT mday, month;
 	SQLSMALLINT year;
+	char* source = (char*)getAdressBindDataFrom((char*)from->dataPtr);
 
-	decode_sql_date(*(int*)getAdressBindDataFrom((char*)from->dataPtr), mday, month, year);
+	if (to->isIndicatorSqlDa)
+	{
+		tagDATE_STRUCT* tagDt = (tagDATE_STRUCT*)source;
+		year = tagDt->year;
+		month = tagDt->month;
+		mday = tagDt->day;
+	}
+	else
+		decode_sql_date(*(int*)source, mday, month, year);
 	int len, outlen = to->length;
 
 	len = snprintf(pointer, outlen, "%04d-%02d-%02d",year,month,mday);
@@ -2157,10 +2203,22 @@ int OdbcConvert::convTimeToString(DescRecord * from, DescRecord * to)
 	ODBCCONVERT_CHECKNULL( pointer );
 
 	SQLUSMALLINT hour, minute, second;
-	int ntime = *(int*)getAdressBindDataFrom((char*)from->dataPtr);
-	int nnano = ntime % ISC_TIME_SECONDS_PRECISION;
+	int nnano = 0;
+	char* source = (char*)getAdressBindDataFrom((char*)from->dataPtr);
 
-	decode_sql_time(ntime, hour, minute, second);
+	if (to->isIndicatorSqlDa)
+	{
+		tagTIME_STRUCT* tagTm = (tagTIME_STRUCT*)source;
+		hour = tagTm->hour;
+		minute = tagTm->minute;
+		second = tagTm->second;
+	}
+	else
+	{
+		int ntime = *(int*)source;
+		nnano = ntime % ISC_TIME_SECONDS_PRECISION;
+		decode_sql_time(ntime, hour, minute, second);
+	}
 
 	int len, outlen = to->length;
 
@@ -2348,16 +2406,32 @@ int OdbcConvert::convDateTimeToString(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULL( pointer );
 
-	QUAD pointerFrom = *(QUAD*)getAdressBindDataFrom((char*)from->dataPtr);
-	int ndate = LO_LONG(pointerFrom);
-	int ntime = HI_LONG(pointerFrom);
-	int nnano = ntime % ISC_TIME_SECONDS_PRECISION;
+	char* source = (char*)getAdressBindDataFrom((char*)from->dataPtr);
 	SQLUSMALLINT mday, month;
 	SQLSMALLINT year;
 	SQLUSMALLINT hour, minute, second;
+	int nnano = 0;
 
-	decode_sql_date(ndate, mday, month, year);
-	decode_sql_time(ntime, hour, minute, second);
+	if (to->isIndicatorSqlDa)
+	{
+		tagTIMESTAMP_STRUCT* tagTs = (tagTIMESTAMP_STRUCT*)source;
+		year = tagTs->year;
+		month = tagTs->month;
+		mday = tagTs->day;
+		hour = tagTs->hour;
+		minute = tagTs->minute;
+		second = tagTs->second;
+		nnano = (int)(tagTs->fraction / (1000000000 / ISC_TIME_SECONDS_PRECISION));
+	}
+	else
+	{
+		QUAD pointerFrom = *(QUAD*)source;
+		int ndate = LO_LONG(pointerFrom);
+		int ntime = HI_LONG(pointerFrom);
+		nnano = ntime % ISC_TIME_SECONDS_PRECISION;
+		decode_sql_date(ndate, mday, month, year);
+		decode_sql_time(ntime, hour, minute, second);
+	}
 	int len, outlen = to->length;
 
 	if ( nnano )
