@@ -78,8 +78,8 @@ void EnvShare::removeConnection (IscConnection * connect)
 	for (int i = 0; i < countConnection; i++ )
 		if ( connections[i] == connect )
 		{
-			if ( countConnection - i )
-				memmove (&connections[i], &connections[i+1], sizeof(connections[0]) * (countConnection - i) );
+			if ( i < countConnection - 1 )
+				memmove (&connections[i], &connections[i+1], sizeof(connections[0]) * (countConnection - i - 1) );
 			countConnection--;
 			break;
 		}
@@ -138,7 +138,7 @@ void EnvShare::sqlEndTran(int operation)
 
 void EnvShare::commit()
 {
-	if ( transactionHandle )
+	if ( transactionHandle && countConnection )
 	{
 		CFbDll *GDS = connections[0]->GDS;
 		ThrowStatusWrapper status( GDS->_status );
@@ -159,7 +159,7 @@ void EnvShare::commit()
 
 void EnvShare::rollback()
 {
-	if ( transactionHandle )
+	if ( transactionHandle && countConnection )
 	{
 		CFbDll *GDS = connections[0]->GDS;
 		ThrowStatusWrapper status( GDS->_status );
