@@ -288,7 +288,9 @@ TEST_F(ConnectionTimeoutTest, LoginTimeoutGetterWorks) {
         << "SQLSetConnectAttr(SQL_ATTR_LOGIN_TIMEOUT) failed";
 
     // Read it back — this previously fell through to HYC00 error
-    SQLUINTEGER timeout = 0;
+    // Not connected yet, so the Driver Manager answers this itself, and the
+    // Windows one writes a full SQLULEN (8 bytes on x64).
+    SQLULEN timeout = 0;
     ret = SQLGetConnectAttr(hDbc, SQL_ATTR_LOGIN_TIMEOUT, &timeout, 0, NULL);
     ASSERT_TRUE(SQL_SUCCEEDED(ret))
         << "SQLGetConnectAttr(SQL_ATTR_LOGIN_TIMEOUT) failed: "
