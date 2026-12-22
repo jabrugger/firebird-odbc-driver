@@ -1004,9 +1004,29 @@ ADRESS_FUNCTION OdbcConvert::getAdressFunction(DescRecord * from, DescRecord * t
 		switch(to->conciseType)
 		{
 		case SQL_C_CHAR:
-			return &OdbcConvert::convGuidToString;
 		case SQL_C_WCHAR:
-			return &OdbcConvert::convGuidToStringW;
+			if ( to->isIndicatorSqlDa )
+			{
+				// Input parameter.  Firebird describes BINARY(n) / VARBINARY(n)
+				// as (VAR)CHAR(n) CHARACTER SET OCTETS and the driver maps both
+				// to SQL_C_CHAR, so raw bytes vs. text is decided from the
+				// sqlvar, not from conciseType.  setTypeText() turns a
+				// SQL_VARYING slot into SQL_TEXT so the converters write at
+				// offset 0 with no length prefix (a no-op for SQL_TEXT; the
+				// charset is kept either way).
+				const bool octets = to->headSqlVarPtr->isBinary()
+					|| to->headSqlVarPtr->isVarBinary();
+				to->headSqlVarPtr->setTypeText();
+				if ( octets )
+					return &OdbcConvert::convGuidToBinary;
+				return &OdbcConvert::convGuidToString;
+			}
+			// Fetching a column described as SQL_GUID into the application
+			// buffer.  Unreachable until the column-side SQL_GUID mapping
+			// lands (T5-5, #287).
+			if ( to->conciseType == SQL_C_WCHAR )
+				return &OdbcConvert::convGuidToStringW;
+			return &OdbcConvert::convGuidToString;
 		default:
 			return &OdbcConvert::notYetImplemented;
 		}
@@ -1545,9 +1565,40 @@ int OdbcConvert::convGuidToString(DescRecord * from, DescRecord * to)
 	SQLLEN * indicatorTo = getAdressBindIndTo((char*)to->indicatorPtr);
 	SQLLEN * indicatorFrom = getAdressBindIndFrom((char*)from->indicatorPtr);
 
+	SQLGUID *g = (SQLGUID*)getAdressBindDataFrom((char*)from->dataPtr);
+
+	if ( to->isIndicatorSqlDa )
+	{
+		ODBCCONVERT_CHECKNULL_SQLDA;
+
+		// Stage the 36-char canonical string in a local buffer and point
+		// sqldata at it, the idiom transferStringToAllowedType uses.  The
+		// wire buffer cannot be written directly: it may be SQL_VARYING
+		// (length prefix), shorter than 36 bytes, or a UTF8 text the driver
+		// maps to SQL_C_WCHAR.  The dispatch has already called setTypeText();
+		// Sqlda::checkAndRebuild() rebuilds the message from the new length.
+		char buf[GUID_STRING_LEN + 1];
+		int len = snprintf(buf, sizeof(buf),
+			"%08X-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X",
+			(unsigned int) g->Data1, g->Data2, g->Data3,
+			g->Data4[0], g->Data4[1], g->Data4[2], g->Data4[3],
+			g->Data4[4], g->Data4[5], g->Data4[6], g->Data4[7]);
+		if ( len != GUID_STRING_LEN )
+		{
+			if ( parentStmt )
+				parentStmt->postError( new OdbcError( 0, "HY000", "Internal error formatting GUID" ) );
+			return SQL_ERROR;
+		}
+
+		to->allocateLocalDataPtr( GUID_STRING_LEN + 1 );
+		memcpy( to->localDataPtr, buf, GUID_STRING_LEN );
+		to->headSqlVarPtr->setSqlLen( (short)GUID_STRING_LEN );
+		to->headSqlVarPtr->setSqlData( to->localDataPtr );
+		return SQL_SUCCESS;
+	}
+
 	ODBCCONVERT_CHECKNULL( pointer );
 
-	SQLGUID *g = (SQLGUID*)getAdressBindDataFrom((char*)from->dataPtr);
 	int len, outlen = to->length;
 
 	len = snprintf(pointer, outlen, "%08lX-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X",
@@ -1555,9 +1606,6 @@ int OdbcConvert::convGuidToString(DescRecord * from, DescRecord * to)
 
 	if ( len == -1 ) len = outlen;
 
-	if ( to->isIndicatorSqlDa ) {
-		to->headSqlVarPtr->setSqlLen(len);
-	} else
 	if ( indicatorTo )
 		setIndicatorPtr(indicatorTo, len, to);
 
@@ -1585,6 +1633,49 @@ int OdbcConvert::convGuidToStringW(DescRecord * from, DescRecord * to)
 	} else
 	if ( indicatorTo )
 		setIndicatorPtr(indicatorTo, len, to);
+
+	return SQL_SUCCESS;
+}
+
+// Write SQLGUID as 16 bytes in canonical UUID byte order (Data1/2/3
+// big-endian, Data4 unchanged) into a Firebird (VAR)CHAR(n) CHARACTER SET
+// OCTETS parameter, i.e. BINARY(n) / VARBINARY(n).  Input parameters only;
+// the dispatch has already called setTypeText(), so the write goes at
+// offset 0 of the wire buffer and sqllen reports the 16 bytes.
+int OdbcConvert::convGuidToBinary(DescRecord * from, DescRecord * to)
+{
+	char* pointer = (char*)getAdressBindDataTo((char*)to->dataPtr);
+	SQLLEN * indicatorTo = getAdressBindIndTo((char*)to->indicatorPtr);
+	SQLLEN * indicatorFrom = getAdressBindIndFrom((char*)from->indicatorPtr);
+
+	ODBCCONVERT_CHECKNULL_SQLDA;
+
+	SQLGUID *g = (SQLGUID*)getAdressBindDataFrom((char*)from->dataPtr);
+
+	unsigned char buf[GUID_BINARY_LEN];
+	buf[0] = (unsigned char)((g->Data1 >> 24) & 0xFF);
+	buf[1] = (unsigned char)((g->Data1 >> 16) & 0xFF);
+	buf[2] = (unsigned char)((g->Data1 >>  8) & 0xFF);
+	buf[3] = (unsigned char)( g->Data1        & 0xFF);
+	buf[4] = (unsigned char)((g->Data2 >>  8) & 0xFF);
+	buf[5] = (unsigned char)( g->Data2        & 0xFF);
+	buf[6] = (unsigned char)((g->Data3 >>  8) & 0xFF);
+	buf[7] = (unsigned char)( g->Data3        & 0xFF);
+	memcpy(buf + 8, g->Data4, 8);
+
+	// A slot shorter than 16 bytes cannot hold a GUID, and a truncated GUID
+	// is corrupt rather than merely short, so this is a hard error.  ODBC
+	// SQLSTATE 22001 "String data, right truncation".
+	if ( (int)to->length < GUID_BINARY_LEN )
+	{
+		if ( parentStmt )
+			parentStmt->postError( new OdbcError( 0, "22001",
+				"String data, right truncation - GUID requires 16 bytes" ) );
+		return SQL_ERROR;
+	}
+
+	memcpy( pointer, buf, GUID_BINARY_LEN );
+	to->headSqlVarPtr->setSqlLen( GUID_BINARY_LEN );
 
 	return SQL_SUCCESS;
 }
