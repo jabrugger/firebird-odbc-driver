@@ -1596,37 +1596,65 @@ int OdbcConvert::notYetImplemented(DescRecord * from, DescRecord * to)
 // Guid
 ////////////////////////////////////////////////////////////////////////
 
+// Format a SQLGUID as the 36-char canonical UUID string (8-4-4-4-12 hex,
+// upper-case, no NUL counted).  `out` must hold at least GUID_STRING_LEN + 1
+// bytes.  Returns snprintf's character count — always GUID_STRING_LEN for a
+// well-formed call, or negative on a (practically impossible) encoding error.
+// A GUID never formats to any other length, so callers treat
+// "result != GUID_STRING_LEN" as a hard error rather than clamping.
+static int formatGuidCanonical(char* out, size_t cap, const SQLGUID* g)
+{
+	return snprintf(out, cap,
+		"%08X-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X",
+		(unsigned int) g->Data1, g->Data2, g->Data3,
+		g->Data4[0], g->Data4[1], g->Data4[2], g->Data4[3],
+		g->Data4[4], g->Data4[5], g->Data4[6], g->Data4[7]);
+}
+
+// Write SQLGUID as the 36-char canonical UUID string.
+//
+// Firebird side (to->isIndicatorSqlDa): the text is staged in
+// DescRecord::localDataPtr and sqldata is pointed at it, the idiom
+// transferStringToAllowedType uses, instead of being written into the wire
+// buffer directly.  That buffer is whatever Firebird described for the slot:
+// it may be SQL_VARYING (2-byte length prefix), shorter than 36 bytes
+// (CHAR(1), VARCHAR(10)), or a UTF8 / UNICODE_FSS text that the driver maps
+// to SQL_C_WCHAR (a CHAR(36) UTF8 slot is 144 bytes).  The dispatch has
+// already called setTypeText(); Sqlda::checkAndRebuild() then rebuilds the
+// message from the new type and length, and Firebird itself reports the
+// truncation when the slot cannot hold 36 chars.
+//
+// Application side: copy into the bound buffer honoring its size, report
+// the full length via the indicator and 01004 when it does not fit.
 int OdbcConvert::convGuidToString(DescRecord * from, DescRecord * to)
 {
 	char* pointer = (char*)getAdressBindDataTo((char*)to->dataPtr);
 	SQLLEN * indicatorTo = getAdressBindIndTo((char*)to->indicatorPtr);
 	SQLLEN * indicatorFrom = getAdressBindIndFrom((char*)from->indicatorPtr);
 
-	SQLGUID *g = (SQLGUID*)getAdressBindDataFrom((char*)from->dataPtr);
-
 	if ( to->isIndicatorSqlDa )
 	{
 		ODBCCONVERT_CHECKNULL_SQLDA;
+	}
+	else
+	{
+		ODBCCONVERT_CHECKNULL( pointer );
+	}
 
-		// Stage the 36-char canonical string in a local buffer and point
-		// sqldata at it, the idiom transferStringToAllowedType uses.  The
-		// wire buffer cannot be written directly: it may be SQL_VARYING
-		// (length prefix), shorter than 36 bytes, or a UTF8 text the driver
-		// maps to SQL_C_WCHAR.  The dispatch has already called setTypeText();
-		// Sqlda::checkAndRebuild() rebuilds the message from the new length.
-		char buf[GUID_STRING_LEN + 1];
-		int len = snprintf(buf, sizeof(buf),
-			"%08X-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X",
-			(unsigned int) g->Data1, g->Data2, g->Data3,
-			g->Data4[0], g->Data4[1], g->Data4[2], g->Data4[3],
-			g->Data4[4], g->Data4[5], g->Data4[6], g->Data4[7]);
-		if ( len != GUID_STRING_LEN )
-		{
-			if ( parentStmt )
-				parentStmt->postError( new OdbcError( 0, "HY000", "Internal error formatting GUID" ) );
-			return SQL_ERROR;
-		}
+	SQLGUID *g = (SQLGUID*)getAdressBindDataFrom((char*)from->dataPtr);
 
+	char buf[GUID_STRING_LEN + 1];
+	if ( formatGuidCanonical(buf, sizeof(buf), g) != GUID_STRING_LEN )
+	{
+		if ( parentStmt )
+			parentStmt->postError( new OdbcError( 0, "HY000", "Internal error formatting GUID" ) );
+		return SQL_ERROR;
+	}
+
+	if ( to->isIndicatorSqlDa )
+	{
+		// allocateLocalDataPtr() frees any previous buffer first, so the
+		// staging area is always exactly GUID_STRING_LEN + 1 bytes.
 		to->allocateLocalDataPtr( GUID_STRING_LEN + 1 );
 		memcpy( to->localDataPtr, buf, GUID_STRING_LEN );
 		to->headSqlVarPtr->setSqlLen( (short)GUID_STRING_LEN );
@@ -1634,19 +1662,25 @@ int OdbcConvert::convGuidToString(DescRecord * from, DescRecord * to)
 		return SQL_SUCCESS;
 	}
 
-	ODBCCONVERT_CHECKNULL( pointer );
-
-	int len, outlen = to->length;
-
-	len = snprintf(pointer, outlen, "%08lX-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X",
-		(unsigned int) g->Data1, g->Data2, g->Data3, g->Data4[0], g->Data4[1], g->Data4[2], g->Data4[3], g->Data4[4], g->Data4[5], g->Data4[6], g->Data4[7]);
-
-	if ( len == -1 ) len = outlen;
+	int outlen = to->length;
+	SQLRETURN ret = SQL_SUCCESS;
+	int copy = GUID_STRING_LEN;
+	if ( outlen <= GUID_STRING_LEN )
+	{
+		copy = outlen > 0 ? outlen - 1 : 0;
+		if ( parentStmt )
+			parentStmt->postError( new OdbcError( 0, "01004", "Data truncated" ) );
+		ret = SQL_SUCCESS_WITH_INFO;
+	}
+	if ( copy > 0 )
+		memcpy( pointer, buf, copy );
+	if ( outlen > 0 )
+		pointer[copy] = 0;
 
 	if ( indicatorTo )
-		setIndicatorPtr(indicatorTo, len, to);
+		setIndicatorPtr( indicatorTo, GUID_STRING_LEN, to );
 
-	return SQL_SUCCESS;
+	return ret;
 }
 
 int OdbcConvert::convGuidToStringW(DescRecord * from, DescRecord * to)
