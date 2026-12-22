@@ -1,16 +1,25 @@
 #include <gtest/gtest.h>
 #include <cstdlib>
 #include <vector>
+#include <array>
 #include <algorithm>
 #include <cctype>
 #include <cstring>
 
 #ifdef _WIN32
 #include <windows.h>
-#include <string>
 #endif
+#include <string>
 #include <sql.h>
 #include <sqlext.h>
+
+// unixODBC uses 16-bit SQLWCHAR even where wchar_t is 32-bit.
+template<size_t N>
+static constexpr std::array<SQLWCHAR, N> sqlWide(const char16_t (&text)[N]) {
+    std::array<SQLWCHAR, N> out{};
+    for (size_t i = 0; i < N; ++i) out[i] = text[i];
+    return out;
+}
 
 // =============================================================================
 // Phase 0 Crash Prevention Tests
@@ -879,7 +888,8 @@ TEST_F(DiagnosticRecordTest, WideProbeTruncateAndReread) {
     EXPECT_EQ(out[n - 1], 0);
     EXPECT_EQ(out[n], 99);
     EXPECT_EQ(state[6], 99);
-    EXPECT_STREQ(state, L"HY009");
+    constexpr auto expected = sqlWide(u"HY009");
+    EXPECT_TRUE(std::equal(expected.begin(), expected.end(), state));
     EXPECT_EQ(wide(SQL_HANDLE_DBC, dbc, 1, nullptr, nullptr, out.data(), n + 1, &actual), SQL_SUCCESS);
     EXPECT_EQ(actual, n);
     EXPECT_EQ(out[n], 0);
@@ -957,8 +967,9 @@ TEST_F(DirectDriverTest, EngineDiagnosticUtf8AndRowWidth) {
     SQLWCHAR text[1024] = {};
     SQLSMALLINT chars = 0, bytes = 0;
     EXPECT_EQ(wide(SQL_HANDLE_STMT, stmt, 1, nullptr, nullptr, text, 1024, &chars), SQL_SUCCESS);
-    EXPECT_NE(std::wstring(text).find(L"caf\u00e9"), std::wstring::npos);
-    EXPECT_EQ(chars, std::wstring(text).size());
+    const std::u16string message(text, std::find(text, text + 1024, 0));
+    EXPECT_NE(message.find(u"caf\u00e9"), std::u16string::npos);
+    EXPECT_EQ(chars, message.size());
     EXPECT_EQ(field(SQL_HANDLE_STMT, stmt, 1, SQL_DIAG_MESSAGE_TEXT, nullptr, 0, &bytes), SQL_SUCCESS);
     EXPECT_EQ(bytes, chars * sizeof(SQLWCHAR));
     EXPECT_EQ(release(SQL_HANDLE_STMT, stmt), SQL_SUCCESS);
@@ -995,13 +1006,13 @@ protected:
 };
 
 TEST_F(StatementTextTest, RejectInvalidLengthsAndNullText) {
-    SQLWCHAR text[] = L"SELECT 1 FROM RDB$DATABASE";
+    auto text = sqlWide(u"SELECT 1 FROM RDB$DATABASE");
     for (auto call : {prepare, direct}) {
         EXPECT_EQ(call(stmt, nullptr, SQL_NTS), SQL_ERROR);
         State("HY009");
-        EXPECT_EQ(call(stmt, text, 0), SQL_ERROR);
+        EXPECT_EQ(call(stmt, text.data(), 0), SQL_ERROR);
         State("HY090");
-        EXPECT_EQ(call(stmt, text, -2), SQL_ERROR);
+        EXPECT_EQ(call(stmt, text.data(), -2), SQL_ERROR);
         State("HY090");
     }
     auto narrow = getDriverFunc<SQLPrepare_t>("SQLPrepare");
@@ -1016,15 +1027,15 @@ TEST_F(StatementTextTest, RejectInvalidLengthsAndNullText) {
 }
 
 TEST_F(StatementTextTest, ReadOnlyExplicitPrefix) {
-    static const SQLWCHAR query[] = L"SELECT 42 FROM RDB$DATABASE!ignored";
-    const SQLINTEGER n = (SQLINTEGER)(wcschr(query, L'!') - query);
+    static constexpr auto query = sqlWide(u"SELECT 42 FROM RDB$DATABASE!ignored");
+    const SQLINTEGER n = (SQLINTEGER)(std::find(query.begin(), query.end(), '!') - query.begin());
     auto execute = getDriverFunc<SQLExecute_t>("SQLExecute");
     auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
     auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
     auto close = getDriverFunc<SQLFreeStmt_t>("SQLFreeStmt");
     ASSERT_TRUE(execute && fetch && get && close);
     for (auto call : {prepare, direct}) {
-        ASSERT_EQ(call(stmt, const_cast<SQLWCHAR*>(query), n), SQL_SUCCESS);
+        ASSERT_EQ(call(stmt, const_cast<SQLWCHAR*>(query.data()), n), SQL_SUCCESS);
         if (call == prepare) ASSERT_EQ(execute(stmt), SQL_SUCCESS);
         ASSERT_EQ(fetch(stmt), SQL_SUCCESS);
         SQLINTEGER result = 0;
@@ -1036,11 +1047,11 @@ TEST_F(StatementTextTest, ReadOnlyExplicitPrefix) {
 }
 
 TEST_F(StatementTextTest, ExplicitUnicodeRoundTrip) {
-    SQLWCHAR query[] = L"SELECT 'caf\u00e9 \U0001f30d' FROM RDB$DATABASE";
+    auto query = sqlWide(u"SELECT 'caf\u00e9 \U0001f30d' FROM RDB$DATABASE");
     auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
     auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
     ASSERT_TRUE(fetch && get);
-    ASSERT_EQ(direct(stmt, query, (SQLINTEGER)wcslen(query)), SQL_SUCCESS);
+    ASSERT_EQ(direct(stmt, query.data(), static_cast<SQLINTEGER>(query.size() - 1)), SQL_SUCCESS);
     ASSERT_EQ(fetch(stmt), SQL_SUCCESS);
     SQLCHAR result[32] = {};
     SQLLEN ind = 0;
@@ -1050,11 +1061,11 @@ TEST_F(StatementTextTest, ExplicitUnicodeRoundTrip) {
 }
 
 TEST_F(StatementTextTest, FixedUtf8ChunksKeepPaddingAndWholeCharacters) {
-    SQLWCHAR query[] = L"SELECT CAST('caf\u00e9 \U0001f30d' AS CHAR(8) CHARACTER SET UTF8) FROM RDB$DATABASE";
+    auto query = sqlWide(u"SELECT CAST('caf\u00e9 \U0001f30d' AS CHAR(8) CHARACTER SET UTF8) FROM RDB$DATABASE");
     auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
     auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
     ASSERT_TRUE(fetch && get);
-    ASSERT_EQ(direct(stmt, query, SQL_NTS), SQL_SUCCESS);
+    ASSERT_EQ(direct(stmt, query.data(), SQL_NTS), SQL_SUCCESS);
     ASSERT_EQ(fetch(stmt), SQL_SUCCESS);
     SQLCHAR out[9] = {};
     SQLLEN ind = 0;
@@ -1069,9 +1080,9 @@ TEST_F(StatementTextTest, FixedUtf8ChunksKeepPaddingAndWholeCharacters) {
 }
 
 TEST_F(StatementTextTest, IncompletePairRejectedBeforeExecution) {
-    SQLWCHAR query[] = L"SELECT 42 FROM RDB$DATABASE\U0001f30d";
+    auto query = sqlWide(u"SELECT 42 FROM RDB$DATABASE\U0001f30d");
     for (auto call : {prepare, direct}) {
-        EXPECT_EQ(call(stmt, query, (SQLINTEGER)wcslen(query) - 1), SQL_ERROR);
+        EXPECT_EQ(call(stmt, query.data(), static_cast<SQLINTEGER>(query.size() - 1) - 1), SQL_ERROR);
         State("22018");
     }
 }
@@ -1079,8 +1090,8 @@ TEST_F(StatementTextTest, IncompletePairRejectedBeforeExecution) {
 TEST_F(DirectDriverTest, WideAttributeRejectsPartialUnit) {
     auto attr = getDriverFunc<decltype(&SQLSetConnectAttrW)>("SQLSetConnectAttrW");
     ASSERT_TRUE(attr);
-    SQLWCHAR value[] = L"abc";
-    EXPECT_EQ(attr(dbc, SQL_ATTR_CURRENT_CATALOG, value, 3), SQL_ERROR);
+    auto value = sqlWide(u"abc");
+    EXPECT_EQ(attr(dbc, SQL_ATTR_CURRENT_CATALOG, value.data(), 3), SQL_ERROR);
     CheckState("HY090");
 }
 
