@@ -48,15 +48,12 @@ jobs:
       matrix:
         include:
           - artifact: windows-x64-binaries
-            wix-arch: x64
             target-arch: x64
             suffix: win-x64
           - artifact: windows-x86-binaries
-            wix-arch: x86
             target-arch: x86
             suffix: win-x86
           - artifact: windows-arm64-binaries
-            wix-arch: arm64
             target-arch: arm64
             suffix: win-arm64
 
@@ -65,6 +62,8 @@ jobs:
       with:
         sparse-checkout: |
           installer
+          Install
+          tests/installer
           README.md
 
     - name: Download Windows artifacts
@@ -80,32 +79,21 @@ jobs:
         name: windows-x86-binaries
         path: artifacts-x86
 
-    - name: Install WiX Toolset
-      run: dotnet tool install --global wix --version 5.0.2
-
-    - name: Build MSI installer
+    - name: Build installer
       shell: pwsh
       run: |
         $version = "${{ needs.release.outputs.version }}"
-        # MSI ProductVersion requires exactly 3 or 4 numeric parts — strip any prerelease suffix
-        $msiVersion = ($version -replace '-.*', '') + '.0'
-        $dllPath = Resolve-Path "artifacts/FirebirdODBC.dll"
-
-        $extraArgs = @()
+        $numeric = ($version -replace '-.*', '') + '.0'
+        $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+        if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+        $extra = @()
         if ('${{ matrix.target-arch }}' -eq 'x64') {
-          $x86DllPath = Resolve-Path "artifacts-x86/FirebirdODBC.dll"
-          $extraArgs = @('-d', "DriverPathX86=$x86DllPath")
+          $extra = @("/DDriverPathX86=$(Resolve-Path artifacts-x86/FirebirdODBC.dll)")
         }
-
-        wix build `
-          -d ProductVersion=$msiVersion `
-          -d DriverPath="$dllPath" `
-          -d Configuration=Release `
-          -d TargetArch=${{ matrix.target-arch }} `
-          -arch ${{ matrix.wix-arch }} `
-          @extraArgs `
-          -o "firebird-odbc-driver-$version-${{ matrix.suffix }}.msi" `
-          installer/Product.wxs
+        & $iscc "/DAppVersion=$version" "/DNumericVersion=$numeric" /DArch=${{ matrix.target-arch }} `
+          "/DDriverPath=$(Resolve-Path artifacts/FirebirdODBC.dll)" @extra `
+          "/DOutputName=firebird-odbc-driver-$version-${{ matrix.suffix }}" "/O$PWD" installer\FirebirdODBC.iss
+        if ($LASTEXITCODE) { throw 'ISCC failed' }
 
     - name: Package Windows ZIP
       shell: pwsh
@@ -128,105 +116,22 @@ jobs:
         Compress-Archive -Path "$packageDir/*" `
           -DestinationPath "firebird-odbc-driver-$version-${{ matrix.suffix }}.zip"
 
+    - name: Test install and upgrades
+      if: matrix.target-arch == 'x64'
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        $version = "${{ needs.release.outputs.version }}"
+        ./tests/installer/Test-Installer.ps1 -Setup "$PWD\firebird-odbc-driver-$version-win-x64.exe" `
+          -Driver64 "$PWD\artifacts\FirebirdODBC.dll" -Driver32 "$PWD\artifacts-x86\FirebirdODBC.dll"
+
     - name: Upload release assets
       uses: softprops/action-gh-release@v2.6.1
       with:
         files: |
-          firebird-odbc-driver-${{ needs.release.outputs.version }}-${{ matrix.suffix }}.msi
+          firebird-odbc-driver-${{ needs.release.outputs.version }}-${{ matrix.suffix }}.exe
           firebird-odbc-driver-${{ needs.release.outputs.version }}-${{ matrix.suffix }}.zip
-
-    - name: Upload MSI as workflow artifact (for installer tests)
-      uses: actions/upload-artifact@v7
-      with:
-        name: msi-${{ matrix.suffix }}
-        path: firebird-odbc-driver-${{ needs.release.outputs.version }}-${{ matrix.suffix }}.msi
-
-  test-installer:
-    needs: [package-windows]
-    runs-on: windows-2022
-
-    strategy:
-      matrix:
-        include:
-          - suffix: win-x64
-            expect-x86: true
-          - suffix: win-x86
-            expect-x86: false
-          # ARM64 MSI cannot be installed on x64 runners — skip
-
-    steps:
-    - name: Download MSI
-      uses: actions/download-artifact@v8
-      with:
-        name: msi-${{ matrix.suffix }}
-        path: msi
-
-    - name: Find MSI file
-      id: find-msi
-      shell: pwsh
-      run: |
-        $msi = Get-ChildItem -Path msi -Filter '*.msi' -Recurse | Select-Object -First 1
-        if (-not $msi) { throw "No MSI file found" }
-        "msi_path=$($msi.FullName)" >> $env:GITHUB_OUTPUT
-        Write-Host "Found MSI: $($msi.FullName)"
-
-    - name: Install MSI
-      shell: pwsh
-      run: |
-        $proc = Start-Process msiexec.exe -ArgumentList "/i `"${{ steps.find-msi.outputs.msi_path }}`" /qn /l*v install.log" -Wait -PassThru
-        if ($proc.ExitCode -ne 0) {
-          Get-Content install.log -Tail 50
-          throw "MSI install failed with exit code $($proc.ExitCode)"
-        }
-
-    - name: Verify ODBC driver registration
-      shell: pwsh
-      run: |
-        $driverName = 'Firebird ODBC Driver'
-
-        # Check 64-bit or 32-bit native registration
-        $drivers = Get-OdbcDriver -Name $driverName -ErrorAction SilentlyContinue
-        if (-not $drivers) {
-          throw "ODBC driver '$driverName' not found after install"
-        }
-        Write-Host "Found ODBC drivers:"
-        $drivers | Format-Table -AutoSize
-
-        # For x64 installer, verify both 64-bit and 32-bit registrations
-        if ('${{ matrix.expect-x86 }}' -eq 'true') {
-          $reg64 = Test-Path "HKLM:\SOFTWARE\ODBC\ODBCINST.INI\$driverName"
-          $reg32 = Test-Path "HKLM:\SOFTWARE\WOW6432Node\ODBC\ODBCINST.INI\$driverName"
-
-          if (-not $reg64) { throw "64-bit ODBC registration missing" }
-          if (-not $reg32) { throw "32-bit (WOW6432Node) ODBC registration missing" }
-
-          $dll64 = Join-Path $env:SystemRoot 'System32' 'FirebirdODBC.dll'
-          $dll32 = Join-Path $env:SystemRoot 'SysWOW64' 'FirebirdODBC.dll'
-
-          if (-not (Test-Path $dll64)) { throw "64-bit DLL missing: $dll64" }
-          if (-not (Test-Path $dll32)) { throw "32-bit DLL missing: $dll32" }
-
-          Write-Host "PASS: Both 64-bit and 32-bit drivers installed correctly"
-        }
-
-    - name: Uninstall MSI
-      shell: pwsh
-      run: |
-        $proc = Start-Process msiexec.exe -ArgumentList "/x `"${{ steps.find-msi.outputs.msi_path }}`" /qn /l*v uninstall.log" -Wait -PassThru
-        if ($proc.ExitCode -ne 0) {
-          Get-Content uninstall.log -Tail 50
-          throw "MSI uninstall failed with exit code $($proc.ExitCode)"
-        }
-
-    - name: Verify clean uninstall
-      shell: pwsh
-      run: |
-        $driverName = 'Firebird ODBC Driver'
-        $drivers = Get-OdbcDriver -Name $driverName -ErrorAction SilentlyContinue
-        if ($drivers) {
-          throw "ODBC driver '$driverName' still registered after uninstall"
-        }
-        Write-Host "PASS: Driver cleanly uninstalled"
 
   package-linux:
     needs: [build-and-test, release]

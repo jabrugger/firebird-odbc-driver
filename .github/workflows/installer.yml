@@ -1,0 +1,62 @@
+name: Installer
+
+on:
+  push:
+    paths:
+      - 'installer/**'
+      - 'tests/installer/**'
+      - '.github/workflows/installer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install-and-upgrade:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Build the x64 and x86 drivers
+        shell: pwsh
+        run: |
+          foreach ($pair in @(@('x64', 'build64'), @('Win32', 'build32'))) {
+            cmake -B $pair[1] -A $pair[0] -DBUILD_TESTING=OFF
+            if ($LASTEXITCODE) { throw 'configure failed' }
+            cmake --build $pair[1] --config Release
+            if ($LASTEXITCODE) { throw 'build failed' }
+          }
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc /DAppVersion=3.9.0 /DArch=x64 /DOutputName=previous `
+            "/DDriverPath=$PWD\build64\Release\FirebirdODBC.dll" `
+            "/DDriverPathX86=$PWD\build32\Release\FirebirdODBC.dll" `
+            "/O$PWD\out" installer\FirebirdODBC.iss
+          if ($LASTEXITCODE) { throw 'ISCC failed' }
+          & $iscc /DAppVersion=4.0.0-ci /DArch=x64 /DOutputName=setup `
+            "/DDriverPath=$PWD\build64\Release\FirebirdODBC.dll" `
+            "/DDriverPathX86=$PWD\build32\Release\FirebirdODBC.dll" `
+            "/O$PWD\out" installer\FirebirdODBC.iss
+          if ($LASTEXITCODE) { throw 'ISCC failed' }
+
+      - name: Install, upgrade and uninstall
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./tests/installer/Test-Installer.ps1 -Setup "$PWD\out\setup.exe" -PreviousSetup "$PWD\out\previous.exe" `
+            -Driver64 "$PWD\build64\Release\FirebirdODBC.dll" `
+            -Driver32 "$PWD\build32\Release\FirebirdODBC.dll"
+
+      - name: Upload installer log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-log
+          path: ${{ runner.temp }}/../fb-installer-test/*.log
