@@ -34,13 +34,12 @@ function Assert-Installed {
     }
     $entries = @(Get-Entries)
     if ($entries.Count -ne 1) { $entries | Format-List DisplayName, DisplayVersion | Out-Host; throw "Expected 1 uninstall entry, found $($entries.Count)" }
-    # The server does not exist: the driver must load and fail on the network, not in the Driver Manager.
-    $connection = [System.Data.Odbc.OdbcConnection]::new("DSN=$dsn")
-    try { $connection.Open(); throw 'Unexpected successful connection' }
-    catch [System.Data.Odbc.OdbcException], [System.Management.Automation.MethodInvocationException] {
-        if ($_.Exception.Message -match 'IM00[0-9]') { throw "Driver did not load: $($_.Exception.Message)" }
-    }
-    finally { $connection.Dispose() }
+    # The server does not exist: the driver must load and fail on the network, not in the Driver
+    # Manager. A child process does it so that this one never holds the DLL open.
+    $probe = "try { [System.Data.Odbc.OdbcConnection]::new('DSN=$dsn').Open(); 'CONNECTED' } catch { `$_.Exception.Message }"
+    $message = (pwsh -NoProfile -Command $probe) -join ' '
+    if ($message -match 'CONNECTED|IM00[0-9]') { throw "Unexpected result: $message" }
+    Write-Host "Driver loaded; connection failed as expected: $message"
 }
 function Uninstall-New {
     $entry = @(Get-Entries)[0]
