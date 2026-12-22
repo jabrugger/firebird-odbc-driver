@@ -65,6 +65,10 @@ jobs:
           tar -xzf "$PACKAGE/buildroot.tar.gz" ./opt/firebird
           export FIREBIRD="$PWD/opt/firebird"
           export LD_LIBRARY_PATH="$FIREBIRD/lib"
+          # Match fixTomMath in the 3.x and 4.x installers, scoped to this job.
+          if [[ "$FIREBIRD_ODBC_EXPECTED_ENGINE" != 5.* ]]; then
+            ln -s /usr/lib/x86_64-linux-gnu/libtommath.so.1 "$FIREBIRD/lib/libtommath.so.0"
+          fi
           db="$PWD/isolated.fdb"
           "$FIREBIRD/bin/isql" -bail -q <<SQL
           create database '$db' user 'SYSDBA' default character set UTF8;

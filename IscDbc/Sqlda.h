@@ -26,10 +26,25 @@
 #define _SQLDA_H_INCLUDED_
 
 #include <vector>
+#include <cstring>
 #include "IscArray.h"
 #include <sqltypes.h>
 
 namespace IscDbcLibrary {
+
+// Firebird row slots for BLOB and ARRAY identifiers can be only 4-byte
+// aligned. Static cursors reuse these slots for pointers on 64-bit hosts.
+inline void* loadCursorPointer(const void* slot)
+{
+	void* value;
+	std::memcpy(&value, slot, sizeof(value));
+	return value;
+}
+
+inline void storeCursorPointer(void* slot, void* value)
+{
+	std::memcpy(slot, &value, sizeof(value));
+}
 
 struct SqlProperties
 {
