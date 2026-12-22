@@ -37,7 +37,8 @@ function Assert-Installed {
     # The server does not exist: the driver must load and fail on the network, not in the Driver
     # Manager. A child process does it so that this one never holds the DLL open.
     $probe = "try { [System.Data.Odbc.OdbcConnection]::new('DSN=$dsn').Open(); 'CONNECTED' } catch { `$_.Exception.Message }"
-    $message = (pwsh -NoProfile -Command $probe) -join ' '
+    $shell = if ($script:platform -eq '32-bit') { "$env:SystemRoot\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" } else { 'pwsh' }
+    $message = (& $shell -NoProfile -Command $probe) -join ' '
     if ($message -match 'CONNECTED|IM00[0-9]') { throw "Unexpected result: $message" }
     Write-Host "Driver loaded; connection failed as expected: $message"
 }
@@ -51,13 +52,16 @@ function Uninstall-New {
     if (@(Get-Entries).Count -ne 0) { throw 'Uninstall entry left behind' }
 }
 function Get-DsnValues {
-    $key = "HKLM:\SOFTWARE\ODBC\ODBC.INI"
+    $root = if ($script:platform -eq '32-bit') { 'SOFTWARE\WOW6432Node' } else { 'SOFTWARE' }
+    $key = "HKLM:\$root\ODBC\ODBC.INI"
     $values = Get-ItemProperty "$key\$dsn" | Select-Object * -ExcludeProperty PS* | ConvertTo-Json -Compress
     # The DSN list holds the driver name the Driver Manager resolves.
     "$((Get-ItemProperty "$key\ODBC Data Sources").$dsn) $values"
 }
-function Add-TestDsn {
-    Add-OdbcDsn -Name $dsn -DriverName $name -DsnType System -Platform '64-bit' `
+# An installer that only ships the 32-bit driver can only own 32-bit DSNs.
+function Add-TestDsn([string]$Platform = '64-bit') {
+    $script:platform = $Platform
+    Add-OdbcDsn -Name $dsn -DriverName $name -DsnType System -Platform $Platform `
         -SetPropertyValue 'Database=localhost/1:missing', 'User=SYSDBA'
     $script:dsnBefore = Get-DsnValues
     Write-Host "DSN: $script:dsnBefore"
@@ -102,7 +106,7 @@ Install-New
 Add-TestDsn
 Assert-Installed
 Uninstall-New
-Remove-OdbcDsn -Name $dsn -DsnType System -Platform '64-bit'
+Remove-OdbcDsn -Name $dsn -DsnType System -Platform $script:platform
 
 $origins = [ordered]@{
     '3.0.0 x64 (Inno Setup)'   = { Install-OldInno 'v3-0-0-release' 'x64' }
@@ -121,12 +125,12 @@ foreach ($origin in $origins.Keys) {
     Write-Host "== Upgrade from $origin"
     try {
         & $origins[$origin]
-        Add-TestDsn
+        Add-TestDsn $(if ($origin -match 'Win32|x86') { '32-bit' } else { '64-bit' })
         Install-New
         Assert-Installed
         Assert-Dsn
         Uninstall-New
-        Remove-OdbcDsn -Name $dsn -DsnType System -Platform '64-bit'
+        Remove-OdbcDsn -Name $dsn -DsnType System -Platform $script:platform
         Write-Host "PASS: $origin"
     }
     catch {
