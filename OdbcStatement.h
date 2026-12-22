@@ -64,7 +64,7 @@ public:
 	inline SQLRETURN fetchData();
 	inline SQLRETURN returnData();
 	inline SQLRETURN returnDataFromExtendedFetch();
-#ifdef _WIN64
+#if !defined(_WIN32) || defined(_WIN64)  // unixODBC declares SQLLEN* on every ABI
 	SQLRETURN sqlColAttribute( int column, int fieldId, SQLPOINTER attributePtr, int bufferLength, SQLSMALLINT *strLengthPtr, SQLLEN *numericAttributePtr );
 #else
 	SQLRETURN sqlColAttribute( int column, int fieldId, SQLPOINTER attributePtr, int bufferLength, SQLSMALLINT *strLengthPtr, SQLPOINTER numericAttributePtr );
@@ -138,7 +138,7 @@ public:
 	int getCurrentFetched(){ return countFetched; }
 	bool getSchemaFetchData(){ return applicationRowDescriptor->headBindType || applicationRowDescriptor->headBindOffsetPtr; }
 	inline StatementMetaData	*getStatementMetaDataIRD();
-	inline void clearErrors();
+	void clearErrors();
 	SQLRETURN prepareGetData(int column, DescRecord *recordARD);
 	inline void setZeroColumn(int column);
 	inline SQLRETURN transferDataToBlobParam ( DescRecord *record );

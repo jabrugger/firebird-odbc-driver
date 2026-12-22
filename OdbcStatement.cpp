@@ -276,7 +276,7 @@ inline StatementMetaData* OdbcStatement::getStatementMetaDataIRD()
 	return resultSet ? resultSet->getMetaData() : statement->getStatementMetaDataIRD(); 
 }
 
-inline void OdbcStatement::clearErrors()
+void OdbcStatement::clearErrors()
 {
 	if ( infoPosted )
 		OdbcObject::clearErrors();
@@ -3874,7 +3874,7 @@ SQLRETURN OdbcStatement::sqlRowCount(SQLLEN *rowCount)
 	return sqlSuccess();
 }
 
-#ifdef _WIN64
+#if !defined(_WIN32) || defined(_WIN64)  // unixODBC declares SQLLEN* on every ABI
 SQLRETURN OdbcStatement::sqlColAttribute( int column, int fieldId, SQLPOINTER attributePtr, int bufferLength, SQLSMALLINT *strLengthPtr, SQLLEN *numericAttributePtr )
 #else
 SQLRETURN OdbcStatement::sqlColAttribute( int column, int fieldId, SQLPOINTER attributePtr, int bufferLength, SQLSMALLINT *strLengthPtr, SQLPOINTER numericAttributePtr )
@@ -4019,7 +4019,7 @@ SQLRETURN OdbcStatement::sqlColAttribute( int column, int fieldId, SQLPOINTER at
 		setString (string, (SQLCHAR*) attributePtr, bufferLength, strLengthPtr);
 	else if (numericAttributePtr)
 	{
-#ifdef _WIN64
+#if !defined(_WIN32) || defined(_WIN64)  // unixODBC declares SQLLEN* on every ABI
 		*(SQLLEN*) numericAttributePtr = value;
 		if ( strLengthPtr ) *strLengthPtr = sizeof ( SQLLEN );
 #else
