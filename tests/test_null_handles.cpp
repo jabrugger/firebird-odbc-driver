@@ -1367,7 +1367,7 @@ protected:
     SQLColAttribute_t colAttribute = nullptr;
     SQLDisconnect_t disconnect = nullptr;
     static const char* const kColumnName;
-    static const SQLSMALLINT kColumnLength = 8; // "COL_NAME"
+    static constexpr SQLSMALLINT kColumnLength = 8; // "COL_NAME"
 
     void SetUp() override {
         ASSERT_NO_FATAL_FAILURE(DirectDriverTest::SetUp());
