@@ -1652,10 +1652,18 @@ SQLRETURN OdbcStatement::sqlColumns(SQLCHAR * catalog, int catLength, SQLCHAR * 
 // An explicit descriptor freed while assigned reverts to the implicit one.
 void OdbcStatement::descriptorDeleted( OdbcDesc *descriptor )
 {
+	// The binding lists point into the descriptor's records: rebuild them.
 	if ( descriptor == applicationRowDescriptor )
+	{
 		applicationRowDescriptor = saveApplicationRowDescriptor;
+		listBindOut->removeAll();
+		enFetch = NoneFetch;
+	}
 	if ( descriptor == applicationParamDescriptor )
+	{
 		applicationParamDescriptor = saveApplicationParamDescriptor;
+		listBindIn->removeAll();
+	}
 }
 
 SQLRETURN OdbcStatement::sqlFreeStmt(int option)

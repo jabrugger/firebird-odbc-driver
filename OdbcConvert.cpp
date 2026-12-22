@@ -3239,6 +3239,7 @@ int OdbcConvert::textToNumber(DescRecord* to, Target* target, const Unit* text, 
 	UQUAD mantissa = 0;
 	int exponent = 0;
 	int digits = 0;
+	int dropped = 0;
 	bool fraction = false;
 	for (; p < end; ++p)
 	{
@@ -3252,7 +3253,7 @@ int OdbcConvert::textToNumber(DescRecord* to, Target* target, const Unit* text, 
 				if (fraction) --exponent;
 			}
 			else if (!fraction)
-				++exponent;		// digit beyond the precision of 64 bits
+				++exponent, ++dropped;	// beyond the precision of 64 bits
 		}
 		else if (*p == '.' && !fraction)
 			fraction = true;
@@ -3293,6 +3294,9 @@ int OdbcConvert::textToNumber(DescRecord* to, Target* target, const Unit* text, 
 	}
 	else
 	{
+		// A dropped integer digit that the scale does not shift out means overflow.
+		if (dropped && exponent >= dropped)
+			return outOfRange();
 		for (; exponent < 0 && mantissa; ++exponent)
 			mantissa /= 10;
 		for (; exponent > 0 && mantissa; --exponent)
@@ -3301,10 +3305,13 @@ int OdbcConvert::textToNumber(DescRecord* to, Target* target, const Unit* text, 
 				return outOfRange();
 			mantissa *= 10;
 		}
-		// Application targets may be signed or unsigned C types; server ones are signed.
+		const bool isUnsigned = !to->isIndicatorSqlDa &&
+			(to->conciseType == SQL_C_UTINYINT || to->conciseType == SQL_C_USHORT ||
+			 to->conciseType == SQL_C_ULONG || to->conciseType == SQL_C_UBIGINT);
 		const UQUAD signBit = (UQUAD)1 << (sizeof(Target) * 8 - 1);
-		const UQUAD highest = to->isIndicatorSqlDa ? signBit - 1 : signBit - 1 + signBit;
-		if (mantissa > (negative ? signBit : highest))
+		const UQUAD highest = isUnsigned ? signBit - 1 + signBit : signBit - 1;
+		const UQUAD lowest = isUnsigned ? 0 : signBit;		// magnitude of the minimum
+		if (mantissa > (negative ? lowest : highest))
 			return outOfRange();
 		const UQUAD bits = negative ? (UQUAD)0 - mantissa : mantissa;
 		memcpy(target, &bits, sizeof(Target));		// little-endian low bytes
@@ -3435,10 +3442,18 @@ int OdbcConvert::convStringToStringW(DescRecord * from, DescRecord * to)
 		if ( length < 0 )
 			length = 0;
 
-		while (length < from->length)       // safety-code - should not happen
+		// The declared length counts characters; a surrogate pair is one.
+		int characters = 0, units = 0;
+		while (units < length && characters < from->length)
+		{
+			const bool pair = units + 1 < length && (pointerFromWcs[units] & 0xfc00) == 0xd800;
+			units += pair ? 2 : 1;
+			++characters;
+		}
+		length = units;
+		while (characters++ < from->length)
 			pointerFromWcs[length++] = (SQLWCHAR)' ';
 
-		length = from->length;
 		pointerFromWcs[length] = 0;
 	}
 	else
@@ -4291,7 +4306,10 @@ int OdbcConvert::convVarStringSystemToStringW(DescRecord * from, DescRecord * to
 	len = MIN( len, MAX(0,(int)(to->length / sizeof( SQLWCHAR )) - 1 ));
 
 	if( len > 0 )
-		mbsToSqlWchar( mbstowcs, pointerTo, src, len );
+	{
+		const size_t converted = mbsToSqlWchar( mbstowcs, pointerTo, src, len );
+		len = converted == (size_t)-1 ? 0 : (int)converted;
+	}
 	
 	pointerTo[len] = 0;
 	len *= sizeof( SQLWCHAR );

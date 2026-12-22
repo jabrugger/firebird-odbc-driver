@@ -138,6 +138,40 @@ TEST_F(Rc1BlockersTest, OutOfRangeTextIsRejected) {
     EXPECT_EQ(number, 77);
 }
 
+TEST_F(Rc1BlockersTest, TextToNumberRangeDependsOnTargetType) {
+    ExecDirect("SELECT CAST('40000' AS VARCHAR(30)), CAST('-1' AS VARCHAR(30)),"
+               " CAST('18446744073709551616' AS VARCHAR(30)),"
+               " CAST('18446744073709551615' AS VARCHAR(30)) FROM RDB$DATABASE");
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    SQLSMALLINT narrow = 77;
+    SQLUSMALLINT positive = 0;
+    SQLUINTEGER none = 77;
+    SQLUBIGINT big = 77;
+    SQLLEN length = 0;
+    EXPECT_EQ(SQLGetData(hStmt, 1, SQL_C_SSHORT, &narrow, 0, &length), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "22003");
+    EXPECT_EQ(SQLGetData(hStmt, 1, SQL_C_USHORT, &positive, 0, &length), SQL_SUCCESS);
+    EXPECT_EQ(positive, 40000);
+    EXPECT_EQ(SQLGetData(hStmt, 2, SQL_C_ULONG, &none, 0, &length), SQL_ERROR);
+    EXPECT_EQ(SQLGetData(hStmt, 3, SQL_C_UBIGINT, &big, 0, &length), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "22003");
+    EXPECT_EQ(SQLGetData(hStmt, 4, SQL_C_UBIGINT, &big, 0, &length), SQL_SUCCESS);
+    EXPECT_EQ(big, 18446744073709551615ULL);
+}
+
+TEST_F(Rc1BlockersTest, SupplementaryCharacterInCharColumn) {
+    // U+1F600 as UTF-8 octets, returned as a UTF-16 surrogate pair.
+    ExecDirect("SELECT CAST(_UTF8 X'F09F9880' AS CHAR(1) CHARACTER SET UTF8) FROM RDB$DATABASE");
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    SQLWCHAR text[8] = {};
+    SQLLEN length = 0;
+    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_WCHAR, text, sizeof(text), &length), SQL_SUCCESS);
+    EXPECT_EQ(length, (SQLLEN)(2 * sizeof(SQLWCHAR)));
+    EXPECT_EQ(text[0], (SQLWCHAR)0xD83D);
+    EXPECT_EQ(text[1], (SQLWCHAR)0xDE00);
+    EXPECT_EQ(text[2], 0);
+}
+
 TEST_F(Rc1BlockersTest, InvalidTextParameterIsRejected) {
     SQLCHAR text[] = "12abc";
     SQLLEN ind = SQL_NTS;
@@ -177,11 +211,14 @@ TEST_F(Rc1BlockersTest, FreeingAnAssignedDescriptorRevertsToImplicit) {
     ASSERT_EQ(SQLGetStmtAttr(hStmt, SQL_ATTR_APP_ROW_DESC, &implicit, 0, NULL), SQL_SUCCESS);
     ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_DESC, hDbc, &ard), SQL_SUCCESS);
     ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_APP_ROW_DESC, ard, 0), SQL_SUCCESS);
+    SQLINTEGER bound = 77;
+    ASSERT_EQ(SQLBindCol(hStmt, 1, SQL_C_SLONG, &bound, 0, NULL), SQL_SUCCESS);
     ASSERT_EQ(SQLFreeHandle(SQL_HANDLE_DESC, ard), SQL_SUCCESS);
     ASSERT_EQ(SQLGetStmtAttr(hStmt, SQL_ATTR_APP_ROW_DESC, &current, 0, NULL), SQL_SUCCESS);
     EXPECT_EQ(current, implicit);
     ExecDirect("SELECT 1 FROM RDB$DATABASE");
     EXPECT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    EXPECT_EQ(bound, 77);
 }
 
 // ===== #12: application descriptors outlive the statement =====

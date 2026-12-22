@@ -115,25 +115,27 @@ public:
 
 				if ( lengthString > 0 )
 				{
+					// Convert aside: the caller's buffer holds lengthString units.
 					const size_t bytes = strlen( (const char*)byteString );
+					std::vector<SQLWCHAR> units( bytes + 1 );
 
 					if ( connection )
-						len = mbsToSqlWchar( connection->MbsToWcs, unicodeString, (const char*)byteString, bytes );
+						len = mbsToSqlWchar( connection->MbsToWcs, units.data(), (const char*)byteString, bytes );
 					else
 					{
 #ifdef _WINDOWS
-						len = MultiByteToWideChar( codePage, 0, (const char*)byteString, -1,
-												  unicodeString, lengthString );
-						if ( len > 0 )
-							len--;
+						const int converted = MultiByteToWideChar( codePage, 0, (const char*)byteString, (int)bytes,
+																   units.data(), (int)bytes );
+						len = converted > 0 ? converted : 0;
 #else
-						len = mbsToSqlWchar( mbstowcs, unicodeString, (const char*)byteString, bytes );
+						len = mbsToSqlWchar( mbstowcs, units.data(), (const char*)byteString, bytes );
 #endif
 					}
 					if ( len == (size_t)-1 )
 						len = 0;
 					else if ( len >= (size_t)lengthString )
 						len = lengthString - 1;
+					memcpy( unicodeString, units.data(), len * sizeof(SQLWCHAR) );
 				}
 
 				if ( len > 0 )
