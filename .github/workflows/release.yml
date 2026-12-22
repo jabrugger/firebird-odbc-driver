@@ -39,6 +39,9 @@ jobs:
           draft: false
           prerelease: ${{ steps.detect_prerelease.outputs.is_prerelease }}
           generate_release_notes: true
+          body: |
+            Community fork maintained by Jorge Andrés Brugger. Not an official Firebird Foundation release.
+            Credits: see CREDITS.md in the repository.
 
   package-windows:
     needs: [build-and-test, release]
