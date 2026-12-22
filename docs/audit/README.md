@@ -6,6 +6,7 @@ One entry per pass, newest first. Detailed reports are under `reports/`; raw res
 
 | Date | Pass | Result | Detail |
 |---|---|---|---|
+| 2026-12-22 | Triage of the 40 open issues | 2 closed, 5 block v4.0.0-rc1, 4 known limitations, 28 still to verify. | [Report](reports/2026-12-22/triage.md) |
 | 2026-12-22 | Bounds of the native SQL parser | Six memory errors fixed: reads past unterminated input, TINYINT expansion, long or empty procedure names, spaces around CALL, a leading dot, and non-ASCII bytes. Windows x64: 643 passed on Firebird 3.0.14, 650 on 4.0.7 and 5.0.4. Reviewed by DeepSeek. | `tests/test_escape_sequences.cpp` |
 | 2026-12-22 | Fixes for GUID and conversion output, password buffers, teardown, SQLSetPos, LOCKTIMEOUT and client library loading | CI green on master (1954738). Firebird 6 snapshot no longer tested. | [PR #74](https://github.com/jabrugger/firebird-odbc-driver/pull/74) to [#86](https://github.com/jabrugger/firebird-odbc-driver/pull/86) |
 | 2026-12-22 | CI, Inno Setup installer and documentation | Linux and sanitizer failures of the previous pass fixed; installer upgrade tests pass. | [PR #71](https://github.com/jabrugger/firebird-odbc-driver/pull/71), [#72](https://github.com/jabrugger/firebird-odbc-driver/pull/72), [#73](https://github.com/jabrugger/firebird-odbc-driver/pull/73) |
