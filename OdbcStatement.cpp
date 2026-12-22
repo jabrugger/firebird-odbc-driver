@@ -1884,6 +1884,9 @@ SQLRETURN OdbcStatement::sqlDescribeCol(int col,
 {
 	clearErrors();
 
+	if (nameSize < 0)
+		return sqlReturn (SQL_ERROR, "HY090", "Invalid string or buffer length");
+
 	try
 	{
 		int realSqlType;
@@ -4019,7 +4022,11 @@ SQLRETURN OdbcStatement::sqlColAttribute( int column, int fieldId, SQLPOINTER at
 	}
 
 	if (string)
+	{
+		if (bufferLength < 0)
+			return sqlReturn (SQL_ERROR, "HY090", "Invalid string or buffer length");
 		setString (string, (SQLCHAR*) attributePtr, bufferLength, strLengthPtr);
+	}
 	else if (numericAttributePtr)
 	{
 #if !defined(_WIN32) || defined(_WIN64)  // unixODBC declares SQLLEN* on every ABI
