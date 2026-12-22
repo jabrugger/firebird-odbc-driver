@@ -4,6 +4,9 @@ on:
   push:
     paths:
       - 'installer/**'
+      - '**.cpp'
+      - '**.h'
+      - 'CMakeLists.txt'
       - 'tests/installer/**'
       - '.github/workflows/installer.yml'
   workflow_dispatch:
