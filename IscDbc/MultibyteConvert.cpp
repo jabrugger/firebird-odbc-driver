@@ -140,6 +140,36 @@ int getCharsetSize( int charsetCode )
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
 
+#ifndef _WINDOWS
+// ISO8859_1 maps one byte to one code point. Converting it here keeps it independent of
+// the process locale: wcstombs rejects any non-ASCII character in the default "C" locale.
+static size_t latin1_wcstombs( char *dest, const wchar_t *src, size_t capacity )
+{
+	size_t count = 0;
+	for ( ; src[count] && ( !dest || count < capacity ); ++count )
+	{
+		if ( (unsigned int)src[count] > 0xFF )
+			return (size_t)-1;
+		if ( dest )
+			dest[count] = (char)src[count];
+	}
+	if ( dest && count < capacity )
+		dest[count] = 0;
+	return count;
+}
+
+static size_t latin1_mbstowcs( wchar_t *dest, const char *src, size_t capacity )
+{
+	size_t count = 0;
+	for ( ; src[count] && ( !dest || count < capacity ); ++count )
+		if ( dest )
+			dest[count] = (unsigned char)src[count];
+	if ( dest && count < capacity )
+		dest[count] = 0;
+	return count;
+}
+#endif
+
 WCSTOMBS adressWcsToMbs( int charsetCode )
 {
 	switch ( charsetCode )
@@ -148,6 +178,10 @@ WCSTOMBS adressWcsToMbs( int charsetCode )
 		return fss_wcstombs;
 	case 4: // UTF8
 		return utf8_wcstombs;
+#ifndef _WINDOWS
+	case 21: // ISO8859_1
+		return latin1_wcstombs;
+#endif
 	case 0: // NONE
 	default:
 		break;
@@ -168,6 +202,10 @@ MBSTOWCS adressMbsToWcs( int charsetCode )
 		return (MBSTOWCS)fss_mbstowcs;
 	case 4: // UTF8
 		return (MBSTOWCS)utf8_mbstowcs;
+#ifndef _WINDOWS
+	case 21: // ISO8859_1
+		return latin1_mbstowcs;
+#endif
 	case 0: // NONE
 	default:
 		break;
