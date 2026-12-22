@@ -1,3 +1,5 @@
+**English** | [Español](README.es.md)
+
 # Firebird ODBC Driver — Test Suite
 
 Google Test-based test suite for the Firebird ODBC driver. Tests the driver through the **standard ODBC API** via the Driver Manager, connecting to a real Firebird database.
@@ -44,7 +46,7 @@ The runner creates a fresh UTF8 embedded database and a temporary per-user DSN,
 executes CTest with a per-test timeout and removes only its own DSN on exit.
 The database, logs, JUnit and summary remain under build-audit/audit-runs.
 It propagates CTest's exit code, including 8 when contract tests fail.
-See [the retained audit evidence](../audit/2026-12-20/README.md).
+See [the retained audit evidence](../docs/audit/reports/2026-12-20/evidence-index.md).
 
 For the [supported Firebird test matrix](../docs/firebird-matrix.md), extract
 each official x64 ZIP into its own directory. Verify the release digest before use.
@@ -165,7 +167,7 @@ failures inspect the failed step in the Actions log.
 
 ## Reading output
 
-See the [matrix](../docs/firebird-matrix.md) and [individual results](../audit/2026-12-20/firebird-matrix-typeinfo-lists.json).
+See the [matrix](../docs/firebird-matrix.md) and [individual results](../docs/audit/evidence/2026-12-20/data/firebird-matrix-typeinfo-lists.json).
 The Windows run includes 550 cases. Five cases added after the 545-case integration run cover binding lists, transaction buffers and SQLGetTypeInfo across ODBC versions. Eight regressions cover Unicode input, encoding and fixed CHAR retrieval. Six direct diagnostic regressions cover records, fields, legacy reads and UTF8 engine messages. The runner supplies a unique path for
 DirectDriverTest.CreateDatabaseWithQuotedPath via FIREBIRD_ODBC_CREATE_TEST.
 It leaves the additional UTF8 database alongside the main database under the

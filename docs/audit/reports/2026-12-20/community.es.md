@@ -1,8 +1,10 @@
+[English](community.md) | **Español**
+
 # Tracker ODBC y cambios propuestos por la comunidad
 
-Publicación posterior al análisis: [PR #53](https://github.com/jabrugger/firebird-odbc-driver/pull/53), [plan de adopción #63](https://github.com/jabrugger/firebird-odbc-driver/issues/63) e [índice de issues creados/actualizados](AUDIT_GITHUB_2026-12-20.md). Las notas de ausencia de publicaciones de este documento corresponden a la fase inicial de revisión; ningún PR comunitario fue integrado.
+Publicación posterior al análisis: [PR #53](https://github.com/jabrugger/firebird-odbc-driver/pull/53), [plan de adopción #63](https://github.com/jabrugger/firebird-odbc-driver/issues/63) e [índice de issues creados/actualizados](github.es.md). Las notas de ausencia de publicaciones de este documento corresponden a la fase inicial de revisión; ningún PR comunitario fue integrado.
 
-Revisión del 20/12/2026 sobre el checkout `35fae3e`. Complementa [la auditoría](AUDIT_2026-12-20.md). Se compararon los cuerpos de los 52 issues abiertos del fork con los 22 del proyecto oficial, y se revisaron los parches de código/pruebas de 15 PRs acotados. El PR arquitectónico #283 se evaluó por alcance, descripción y estado; no se auditó su diff completo de 604 archivos. No se aplicaron PRs ni se publicaron issues o comentarios.
+Revisión del 20/12/2026 sobre el checkout `35fae3e`. Complementa [la auditoría](audit.es.md). Se compararon los cuerpos de los 52 issues abiertos del fork con los 22 del proyecto oficial, y se revisaron los parches de código/pruebas de 15 PRs acotados. El PR arquitectónico #283 se evaluó por alcance, descripción y estado; no se auditó su diff completo de 604 archivos. No se aplicaron PRs ni se publicaron issues o comentarios.
 
 ## Criterio de aceptación
 
@@ -47,7 +49,7 @@ También hay correcciones descritas directamente en PRs sin un issue específico
 
 ## PRs: qué adoptar y en qué orden
 
-La [captura JSON](AUDIT_COMMUNITY_2026-12-20.json) conserva cada head SHA y los checks consultados. Los 14 PRs no draft tenían 10 checks exitosos cada uno, incluidos Windows/Linux y Valgrind. Esto acredita CI del autor sobre esa revisión, **no** una validación local de su integración ni ausencia de skips. No se aplicaron ni compilaron esas ramas en esta auditoría.
+La [captura JSON](../../evidence/2026-12-20/data/community.json) conserva cada head SHA y los checks consultados. Los 14 PRs no draft tenían 10 checks exitosos cada uno, incluidos Windows/Linux y Valgrind. Esto acredita CI del autor sobre esa revisión, **no** una validación local de su integración ni ausencia de skips. No se aplicaron ni compilaron esas ramas en esta auditoría.
 
 | PR | Recomendación y evidencia |
 |---|---|

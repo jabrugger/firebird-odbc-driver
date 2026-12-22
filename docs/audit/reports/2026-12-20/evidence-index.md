@@ -1,7 +1,9 @@
+**English** | [Español](evidence-index.es.md)
+
 # Audit evidence, 2026-12-20
 
-Text evidence for the [audit](../../AUDIT_2026-12-20.md) and
-[community review](../../AUDIT_COMMUNITY_2026-12-20.md). No database, DLL, external
+Text evidence for the [audit](audit.es.md) and
+[community review](community.es.md). No database, DLL, external
 server credential or generated build tree is included.
 
 The original suite passed 222 cases and skipped 166. The corrected suite passed

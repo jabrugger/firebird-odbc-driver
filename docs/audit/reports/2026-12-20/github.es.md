@@ -1,3 +1,5 @@
+[English](github.md) | **Español**
+
 # Publicación de la auditoría en GitHub
 
 Fecha: 20/12/2026. Repositorio: [jabrugger/firebird-odbc-driver](https://github.com/jabrugger/firebird-odbc-driver).
@@ -52,4 +54,4 @@ Los fallos no están resueltos: se publican como regresiones activas. El PR qued
 
 Los informes, manifiestos y evidencia textual están versionados. Las bases FDB y los binarios permanecen fuera de Git. El archivo local preexistente AUDIT_REPORT.md no se incluyó en el commit; su contenido fue contrastado y corregido en la nueva auditoría.
 
-Ver [auditoría](AUDIT_2026-12-20.md), [revisión comunitaria](AUDIT_COMMUNITY_2026-12-20.md), [evidencia](audit/2026-12-20/README.md) y [registro estructurado](AUDIT_GITHUB_2026-12-20.json).
+Ver [auditoría](audit.es.md), [revisión comunitaria](community.es.md), [evidencia](evidence-index.md) y [registro estructurado](../../evidence/2026-12-20/data/github.json).

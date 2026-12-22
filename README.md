@@ -1,15 +1,20 @@
+**English** | [Español](README.es.md)
+
 # firebird-odbc-driver
 
 Firebird ODBC driver for Firebird 3.0 and later.
 
+This is a community fork maintained by [Jorge Andrés Brugger](https://github.com/jabrugger). It is not an
+official Firebird Foundation release. See [CREDITS.md](CREDITS.md) for the people who wrote the driver.
+
 See the [fork's compatibility matrix](docs/firebird-matrix.md) for Windows x64
 integration results on Firebird 3.0.14, 4.0.7 and 5.0.4, test coverage and known gaps.
 
-[![Build and Test](https://github.com/FirebirdSQL/firebird-odbc-driver/actions/workflows/build-and-test.yml/badge.svg)](https://github.com/FirebirdSQL/firebird-odbc-driver/actions/workflows/build-and-test.yml)
+[![Build and Test](https://github.com/jabrugger/firebird-odbc-driver/actions/workflows/build-and-test.yml/badge.svg)](https://github.com/jabrugger/firebird-odbc-driver/actions/workflows/build-and-test.yml)
 
 ## Downloads
 
-Download the latest release from the [GitHub Releases](https://github.com/FirebirdSQL/firebird-odbc-driver/releases) page.
+Download the latest release from the [GitHub Releases](https://github.com/jabrugger/firebird-odbc-driver/releases) page.
 
 | Platform | Files |
 |----------|-------|
@@ -151,5 +156,6 @@ After running `cmake -B build`, you can open `build/firebird-odbc-driver.sln` wi
 
 ## Development & Feedback
 
-- https://github.com/FirebirdSQL/firebird-odbc-driver
+- This fork: https://github.com/jabrugger/firebird-odbc-driver/issues
+- Upstream: https://github.com/FirebirdSQL/firebird-odbc-driver
 
