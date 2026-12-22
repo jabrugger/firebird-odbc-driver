@@ -969,11 +969,11 @@ SQLRETURN OdbcConnection::sqlNativeSql( SQLCHAR * inStatementText, SQLINTEGER te
 	else if ( textLength1 < 0 )
 		return sqlReturn( SQL_ERROR, "HY090", "Invalid string or buffer length" );
 
-	if ( bufferLength < 0 || textLength1 > INT_MAX - 4096 )
+	if ( bufferLength < 0 || textLength1 > (INT_MAX - 4096) / 4 )
 		return sqlReturn( SQL_ERROR, "HY090", "Invalid string or buffer length" );
 
 	JString tempNative;
-	int textLength = textLength1 + 4096;
+	int textLength = (int)nativeSqlCapacity( textLength1 );
 	const char * outText;
 	SQLRETURN ret = SQL_SUCCESS;
 

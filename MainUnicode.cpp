@@ -850,7 +850,9 @@ SQLRETURN SQL_API SQLNativeSqlW( SQLHDBC hDbc,
 			return dbc->sqlReturn(SQL_ERROR, "22018", "Invalid character conversion");
 
 		// Translate once, then measure the full wide result even for a short buffer.
-		std::vector<SQLCHAR> native(used + 4097);
+		if (used > (INT_MAX - 4097) / 4)
+			return dbc->sqlReturn(SQL_ERROR, "HY090", "SQL text too long");
+		std::vector<SQLCHAR> native(nativeSqlCapacity(used) + 1);
 		SQLINTEGER length = 0;
 		SQLRETURN rc = dbc->sqlNativeSql(bytes.data(), (SQLINTEGER)used, native.data(),
 										(SQLINTEGER)native.size(), &length);

@@ -456,7 +456,9 @@ SQLRETURN OdbcStatement::sqlPrepare(SQLCHAR * sql, int sqlLength)
 		if ( noscanSQL == SQL_NOSCAN_OFF )
 		{
 			int lenstrSQL = (int)strlen(string);
-			int lennewstrSQL = lenstrSQL + 4096;
+			if ( lenstrSQL > (INT_MAX - 4096) / 4 )
+				throw std::length_error( "SQL text too long" );
+			int lennewstrSQL = (int)nativeSqlCapacity( lenstrSQL );
 			
 			retNativeSQL = connection->connection->getNativeSql( string, lenstrSQL, tempNative. getBuffer( lennewstrSQL ), lennewstrSQL, &lenstrSQL );
 

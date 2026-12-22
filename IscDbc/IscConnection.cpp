@@ -46,6 +46,8 @@
 
 #include <time.h>
 #include <locale.h>
+#include <stdexcept>
+#include <vector>
 #include <string.h>
 #include "IscDbc.h"
 #include "EnvShare.h"
@@ -1110,6 +1112,9 @@ bool IscConnection::removeSchemaFromSQL( char *strSql, int lenSql, char *strSqlO
 					{
 						bool digit = true;
 						char quoteTmp = 0;
+						if ( ptIn == beg )
+							break; // nothing precedes the dot
+
 						char *pt = ptIn - 1;
 
 						if ( IS_QUOTE( *pt ) )
@@ -1120,7 +1125,7 @@ bool IscConnection::removeSchemaFromSQL( char *strSql, int lenSql, char *strSqlO
 							{
 								--pt;
 							}
-							if ( *pt != quoteTmp )
+							if ( pt < beg || *pt != quoteTmp )
 							{
 								success = false;
 								break;
@@ -1266,7 +1271,14 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 								int * textLength2Ptr)
 {
 	int statysModify = 0;
-	char * ptIn = (char*)inStatementText;
+	if ( textLength1 < 0 || bufferLength < 0 || (size_t)bufferLength < nativeSqlCapacity( textLength1 ) )
+		throw std::length_error( "Native SQL exceeds translation buffer" );
+
+	// The parser looks ahead for a terminator and edits its input, so it works on a
+	// private terminated copy: the caller's text may be neither terminated nor writable.
+	std::vector<char> source( inStatementText, inStatementText + textLength1 );
+	source.resize( source.size() + 16, '\0' );
+	char * ptIn = source.data();
 	char * ptInEnd = ptIn + textLength1;
 	char * ptOut = outStatementText;
 	char * ptEndBracket = NULL;
@@ -1288,8 +1300,10 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 
 		if ( statysModify )
 		{
-			ptIn = ptOut;
 			textLength1= *textLength2Ptr;
+			source.assign( ptOut, ptOut + textLength1 );
+			source.resize( source.size() + 16, '\0' );
+			ptIn = source.data();
 			ptInEnd = ptIn + textLength1;
 		}
 	}
@@ -1407,8 +1421,9 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 
 	if ( statusQuote ) // There is no '"' or '\'' a syntactic mistake
 	{
+		*ptOut = '\0';
 		if ( textLength2Ptr )
-			*textLength2Ptr = textLength1;
+			*textLength2Ptr = (int)( ptOut - outStatementText );
 		return statysModify;
 	}
 
@@ -1543,16 +1558,22 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 				char * savePtOut;
 
 				const int lenSpase = 18;
-				int offset = lenSpase - ( ptIn - ptOut );
-
-				memmove(ptOut + offset, ptOut, strlen(ptOut) + 1 );
+				// Move the arguments to just past the replacement text. The distance is
+				// negative when the source has a lot of white space around CALL.
+				memmove(ptOut + lenSpase, ptIn, strlen(ptIn) + 1 );
 				memset(ptOut, ' ', lenSpase);
 				savePtOut = ptOut;
-				ptIn += offset; 
+				ptIn = ptOut + lenSpase;
 				ptOut += lenSpase;
 
 				char procedureName[256];
 				char * end = procedureName;
+				const auto appendName = [&]( char c )
+				{
+					if ( end == procedureName + sizeof( procedureName ) - 1 )
+						throw SQLEXCEPTION( SYNTAX_ERROR, "Procedure name too long" );
+					*end++ = c;
+				};
 				bool repeatWhile;
 				char quote = 0;
 
@@ -1580,10 +1601,10 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 								if ( quote == *ptIn )
 									break;
 	
-								*end++ = *ptIn++;
+								appendName( *ptIn++ );
 							}
 							else
-								*end++ = UPPER(*ptIn), ++ptIn;
+								appendName( UPPER(*ptIn) ), ++ptIn;
 						}
 
 						if ( quote && quote == *ptIn )
@@ -1608,7 +1629,10 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 						quote = *ptIn++;
 
 						while ( !(IS_END_TOKEN(*ptIn)) )
-							*end++ = *ptIn++;
+							appendName( *ptIn++ );
+
+						if ( end == procedureName )
+							return statysModify;
 
 						end--;
 
@@ -1619,7 +1643,7 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 					}
 					else
 						while ( !(IS_END_TOKEN(*ptIn)) )
-							*end++ = UPPER(*ptIn), ++ptIn;
+							appendName( UPPER(*ptIn) ), ++ptIn;
 
 				} while ( repeatWhile );
 				

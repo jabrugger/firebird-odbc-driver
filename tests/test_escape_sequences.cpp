@@ -375,3 +375,86 @@ static const EscapeFunctionCase escapeFunctions[] = {
 INSTANTIATE_TEST_SUITE_P(OdbcContract, EscapeFunctionTest,
     ::testing::ValuesIn(escapeFunctions),
     [](const ::testing::TestParamInfo<EscapeFunctionCase>& info) { return info.param.name; });
+
+// Each input is an exact-size allocation, so a read past it is visible to AddressSanitizer.
+TEST_F(EscapeSequenceTest, NativeSqlStaysInsideUnterminatedInput) {
+    for (const std::string query : {"    ", "CREATE", "CALL", "{", "SELECT A", "(SELECT 1"}) {
+        std::vector<SQLCHAR> input(query.begin(), query.end());
+        SQLCHAR output[256] = {};
+        SQLINTEGER length = -1;
+        SQLNativeSql(hDbc, input.data(), (SQLINTEGER)input.size(), output, sizeof(output), &length);
+        EXPECT_EQ(std::string(input.begin(), input.end()), query);
+    }
+}
+
+TEST_F(EscapeSequenceTest, NativeSqlDoesNotModifyParenthesizedInput) {
+    SQLCHAR input[] = "(SELECT 1 FROM RDB$DATABASE) UNION (SELECT 2 FROM RDB$DATABASE)";
+    const std::string original((char*)input);
+    SQLCHAR output[256] = {};
+    SQLINTEGER length = -1;
+    ASSERT_EQ(SQLNativeSql(hDbc, input, SQL_NTS, output, sizeof(output), &length), SQL_SUCCESS);
+    EXPECT_EQ(std::string((char*)input), original);
+    EXPECT_EQ(std::string((char*)output).find('('), std::string::npos);
+}
+
+// Every TINYINT grows by 18 bytes; 500 of them exceed any fixed 4096-byte margin. The
+// driver only returns the rewritten text when something marks the statement as modified,
+// here the quoting of a mixed-case identifier.
+TEST_F(EscapeSequenceTest, NativeSqlExpandsManyTinyintColumns) {
+    std::string connection = GetConnectionString() + ";AUTOQUOTED=Y";
+    SQLHDBC dbc = SQL_NULL_HDBC;
+    ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_DBC, hEnv, &dbc), SQL_SUCCESS);
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLDriverConnect(dbc, nullptr, (SQLCHAR*)connection.c_str(), SQL_NTS,
+                                               nullptr, 0, nullptr, SQL_DRIVER_NOPROMPT)));
+    std::string query = "CREATE TABLE Mixed (", expected = "CREATE TABLE \"Mixed\" (";
+    for (int i = 0; i < 500; ++i) {
+        const std::string name = (i ? ", C" : "C") + std::to_string(i) + " ";
+        query += name + "TINYINT";
+        expected += name + "CHAR CHARACTER SET OCTETS";
+    }
+    query += ")";
+    expected += ")";
+    std::vector<SQLCHAR> input(query.begin(), query.end());
+    std::vector<SQLCHAR> output(expected.size() + 1);
+    SQLINTEGER length = -1;
+    EXPECT_EQ(SQLNativeSql(dbc, input.data(), (SQLINTEGER)input.size(), output.data(),
+                           (SQLINTEGER)output.size(), &length), SQL_SUCCESS)
+        << GetOdbcError(SQL_HANDLE_DBC, dbc);
+    EXPECT_EQ(length, (SQLINTEGER)expected.size());
+    EXPECT_EQ(std::string((char*)output.data()), expected);
+    SQLDisconnect(dbc);
+    SQLFreeHandle(SQL_HANDLE_DBC, dbc);
+}
+
+TEST_F(EscapeSequenceTest, NativeSqlRejectsOversizedProcedureName) {
+    std::string query = "{call " + std::string(2000, 'P') + "}";
+    SQLCHAR output[4096] = {};
+    SQLINTEGER length = -1;
+    EXPECT_EQ(SQLNativeSql(hDbc, (SQLCHAR*)query.data(), (SQLINTEGER)query.size(),
+                           output, sizeof(output), &length), SQL_ERROR);
+}
+
+// Malformed or oddly spaced text that once reached outside the parser's buffers.
+TEST_F(EscapeSequenceTest, NativeSqlSurvivesMalformedCallAndSchemaText) {
+    const std::string spaces(40, ' ');
+    for (const std::string& query : {"{call" + spaces + "p}", "{" + spaces + "call p}",
+                                     std::string("{call \"}"), std::string("{call '}")}) {
+        SQLCHAR output[512] = {};
+        SQLINTEGER length = -1;
+        SQLNativeSql(hDbc, (SQLCHAR*)query.data(), (SQLINTEGER)query.size(),
+                     output, sizeof(output), &length);
+    }
+    const std::string connection = GetConnectionString() + ";USESCHEMA=1";
+    SQLHDBC dbc = SQL_NULL_HDBC;
+    ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_DBC, hEnv, &dbc), SQL_SUCCESS);
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLDriverConnect(dbc, nullptr, (SQLCHAR*)connection.c_str(), SQL_NTS,
+                                               nullptr, 0, nullptr, SQL_DRIVER_NOPROMPT)));
+    for (const std::string query : {".", ".x", "x\".y", "SELECT 1 FROM RDB$DATABASE"}) {
+        SQLCHAR output[512] = {};
+        SQLINTEGER length = -1;
+        std::vector<SQLCHAR> input(query.begin(), query.end());
+        SQLNativeSql(dbc, input.data(), (SQLINTEGER)input.size(), output, sizeof(output), &length);
+    }
+    SQLDisconnect(dbc);
+    SQLFreeHandle(SQL_HANDLE_DBC, dbc);
+}
