@@ -1025,7 +1025,7 @@ SQLRETURN SQL_API SQLDriversW( SQLHENV hEnv, SQLUSMALLINT fDirection,
 SQLRETURN SQL_API SQLColAttributeW( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 								   SQLUSMALLINT fieldIdentifier, SQLPOINTER characterAttribute,
 								   SQLSMALLINT bufferLength, SQLSMALLINT *stringLength,
-#ifdef _WIN64
+#if !defined(_WIN32) || defined(_WIN64)  // unixODBC declares SQLLEN* on every ABI
 								   SQLLEN *numericAttribute )
 #else
 								   SQLPOINTER numericAttribute )

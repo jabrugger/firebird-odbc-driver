@@ -16,6 +16,8 @@ permissions:
 
 jobs:
   build-and-test:
+    # Firebird master (6.0 snapshot) is informational: it is outside the v4 supported engines.
+    continue-on-error: ${{ matrix.firebird-branch == 'master' }}
     strategy:
       fail-fast: false
       matrix:

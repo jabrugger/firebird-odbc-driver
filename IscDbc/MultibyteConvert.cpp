@@ -453,7 +453,7 @@ unsigned int utf8_mbstowcs( wchar_t *wcs, const char *mbs, unsigned int lengthFo
 
 	const UCHAR* mbsOrg = (const UCHAR*)mbs;
 	const UCHAR* const mbsEnd = mbsOrg + lengthForMBS;
-	const USHORT* const wcsStart = (const USHORT*)wcs;
+	const wchar_t* const wcsStart = wcs;	// wchar_t is 4 bytes on Linux
 
 	for ( ULONG i = 0; i < lengthForMBS; )
 	{
@@ -491,7 +491,7 @@ unsigned int utf8_mbstowcs( wchar_t *wcs, const char *mbs, unsigned int lengthFo
 	}
 
 	*wcs = L'\0';
-	return (const USHORT*)wcs - wcsStart;
+	return (unsigned int)(wcs - wcsStart);
 }
 
 size_t utf8_wcstombs(char* dest, const wchar_t* src, size_t capacity)
