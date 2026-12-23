@@ -4143,6 +4143,9 @@ SQLRETURN OdbcStatement::sqlRowCount(SQLLEN *rowCount)
 {
 	clearErrors();
 
+	if (!rowCount)
+		return sqlReturn (SQL_ERROR, "HY009", "Invalid use of null pointer");
+
 	try
 	{
 		if ( statement->isActiveDDL() )

@@ -354,6 +354,8 @@ SQLRETURN OdbcDesc::sqlGetDescField(int recNumber, int fieldId, SQLPOINTER ptr, 
 		case SQL_DESC_ROWS_PROCESSED_PTR:
 			break;
 		default:
+			if (recNumber < 0)
+				return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
 			if ( !recNumber && headType == odtImplementationParameter )
 					return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
 			record = getDescRecord (recNumber);
@@ -867,8 +869,23 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 	clearErrors();
 	DescRecord *record = NULL;
 
-	if (recNumber)
-		record = getDescRecord (recNumber);
+	switch (fieldId)
+		{
+// Head — these fields ignore RecNumber, so do not validate it here.
+		case SQL_DESC_COUNT:
+		case SQL_DESC_ARRAY_SIZE:
+		case SQL_DESC_ARRAY_STATUS_PTR:
+		case SQL_DESC_BIND_OFFSET_PTR:
+		case SQL_DESC_BIND_TYPE:
+		case SQL_DESC_ROWS_PROCESSED_PTR:
+			break;
+		default:
+			if (recNumber < 0)
+				return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
+			if (recNumber)
+				record = getDescRecord (recNumber);
+			break;
+		}
 
 	switch (fieldId)
 		{
@@ -1212,6 +1229,9 @@ SQLRETURN OdbcDesc::sqlGetDescRec(	SQLSMALLINT recNumber,
 	if ( bDefined == false )
 		return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
 
+	if ( recNumber < 0 )
+		return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
+
 	if ( recNumber > headCount )
 		return sqlReturn (SQL_NO_DATA_FOUND, "HY021", "Inconsistent descriptor information");
 
@@ -1223,15 +1243,22 @@ SQLRETURN OdbcDesc::sqlGetDescRec(	SQLSMALLINT recNumber,
 	try
 	{
 		rc = returnStringInfo (name, bufferLength,stringLengthPtr,record->name.getString());
-		if( rc )
-			return rc;
 
-		*typePtr = record->type;
-		*subTypePtr = record->datetimeIntervalCode;
-		*lengthPtr = record->octetLength;
-		*precisionPtr = record->precision;
-		*scalePtr = record->scale;
-		*nullablePtr = record->nullable;
+		if (typePtr)
+			*typePtr = record->type;
+		if (subTypePtr)
+			*subTypePtr = record->datetimeIntervalCode;
+		if (lengthPtr)
+			*lengthPtr = record->octetLength;
+		if (precisionPtr)
+			*precisionPtr = record->precision;
+		if (scalePtr)
+			*scalePtr = record->scale;
+		if (nullablePtr)
+			*nullablePtr = record->nullable;
+
+		if (rc)
+			return rc;
 	}
 	catch (const SQLException &ex)
 	{
@@ -1265,6 +1292,9 @@ SQLRETURN OdbcDesc::sqlSetDescRec(	SQLSMALLINT	recNumber,
 
 	if ( bDefined == false )
 		return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
+
+	if ( recNumber < 0 )
+		return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
 
 	if ( recNumber > headCount )
 		return sqlReturn (SQL_NO_DATA_FOUND, "HY021", "Inconsistent descriptor information");

@@ -1086,6 +1086,9 @@ SQLRETURN OdbcConnection::sqlGetFunctions(SQLUSMALLINT functionId, SQLUSMALLINT 
 {
 	clearErrors();
 
+	if (!supportedPtr)
+		return sqlReturn (SQL_ERROR, "HY009", "Invalid use of null pointer");
+
 	switch (functionId)
 	{
 	case SQL_API_ODBC3_ALL_FUNCTIONS:
@@ -1510,6 +1513,9 @@ SQLRETURN OdbcConnection::sqlGetInfo( SQLUSMALLINT type, SQLPOINTER ptr, SQLSMAL
 		break;
 	}
 
+	if (item->type != infoString && !ptr)
+		return sqlReturn (SQL_ERROR, "HY009", "Invalid use of null pointer");
+
 	switch (item->type)
 	{
 	case infoString:
@@ -1572,6 +1578,9 @@ SQLRETURN OdbcConnection::allocHandle(int handleType, SQLHANDLE * outputHandle)
 	}
 	else if (handleType == SQL_HANDLE_STMT)
 	{
+		if (!connected)
+			return sqlReturn (SQL_ERROR, "08003", "Connection does not exist");
+
 		*outputHandle = SQL_NULL_HDBC;
 
 		OdbcStatement *statement = new OdbcStatement (this, statementNumber++);
