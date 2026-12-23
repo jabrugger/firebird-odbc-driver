@@ -3,6 +3,7 @@
 // Tests SQLConnect, SQLDriverConnect, attribute persistence, and transaction behavior.
 
 #include "test_helpers.h"
+#include "../SecurityPassword.h"
 #include <cctype>
 #include <thread>
 #include <chrono>
@@ -480,6 +481,32 @@ std::string ReplaceConnKey(const std::string &conn,
 }
 
 } // namespace
+
+// Earlier versions returned the password encoded in the completed connection
+// string. A string saved back then must still connect.
+TEST_F(ConnectOptionsTest, EncodedPasswordFromEarlierVersionsConnects) {
+    const char* login = std::getenv("FIREBIRD_ODBC_AUTH_CONNECTION");
+    if (!login && std::getenv("FIREBIRD_ODBC_EMBEDDED"))
+        GTEST_SKIP() << "Embedded login does not validate passwords. Pass --auth-zip.";
+    AllocEnvAndDbc();
+    const std::string conn = login ? login : GetConnectionString();
+    const size_t begin = conn.find("PWD=");
+    ASSERT_NE(begin, std::string::npos) << "Expected a PWD field";
+    const std::string plain = conn.substr(begin + 4, conn.find(';', begin) - begin - 4);
+
+    char encoded[512] = {};
+    classSecurityPassword::CSecurityPassword security;
+    ASSERT_TRUE(security.encode(plain.c_str(), encoded, (int)sizeof(encoded)));
+
+    for (const char* key : {"PWD", "Password"}) {
+        std::string old = conn;
+        old.replace(begin, 4 + plain.size(), std::string(key) + "=" + encoded);
+        EXPECT_TRUE(SQL_SUCCEEDED(SQLDriverConnect(hDbc, nullptr, (SQLCHAR*)old.c_str(),
+            SQL_NTS, nullptr, 0, nullptr, SQL_DRIVER_NOPROMPT)))
+            << key << ": " << GetOdbcError(SQL_HANDLE_DBC, hDbc);
+        SQLDisconnect(hDbc);
+    }
+}
 
 // Failed login (wrong password) must produce a well-formed diagnostic record.
 TEST_F(ConnectOptionsTest, BadPasswordReturnsValidDiagRec) {
