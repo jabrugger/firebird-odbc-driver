@@ -345,7 +345,9 @@ protected:
         EXPECT_TRUE(result.outcome.Succeeded())
             << "Update after lock release failed: [" << result.outcome.state
             << "] " << result.outcome.message;
-        EXPECT_GE(result.outcome.elapsedMs, waitBeforeReleaseMs)
+        // The statement's clock starts inside the worker thread, a little after
+        // the wait above began, so allow for that difference.
+        EXPECT_GE(result.outcome.elapsedMs, waitBeforeReleaseMs - 250)
             << "Zero timeout did not wait: " << result.outcome.elapsedMs
             << " ms";
     }
