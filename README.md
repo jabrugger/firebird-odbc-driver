@@ -14,6 +14,8 @@ integration results on Firebird 3.0.14, 4.0.7 and 5.0.4, test coverage and known
 
 ## Downloads
 
+Release notes: [4.0.0-rc1](docs/releases/v4.0.0-rc1.md) (not published yet).
+
 Download the latest release from the [GitHub Releases](https://github.com/jabrugger/firebird-odbc-driver/releases) page.
 
 | Platform | Files |
