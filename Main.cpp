@@ -1068,6 +1068,8 @@ SQLRETURN SQL_API SQLCopyDesc( SQLHDESC sourceDescHandle, SQLHDESC targetDescHan
 	TRACE ("SQLCopyDesc");
 	GUARD_HDESC( sourceDescHandle );
 
+	if (!((OdbcObject*)targetDescHandle)->matchesHandleType(SQL_HANDLE_DESC))
+		return SQL_INVALID_HANDLE;
 
 	return *(OdbcDesc*)targetDescHandle = *(OdbcDesc*)sourceDescHandle;
 }

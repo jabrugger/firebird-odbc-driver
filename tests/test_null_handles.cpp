@@ -1778,3 +1778,170 @@ TEST_F(NullHandleTests, SQLFreeEnvNullEnv)
     SQLRETURN rc = fn(SQL_NULL_HENV);
     EXPECT_EQ(rc, SQL_INVALID_HANDLE);
 }
+
+// =============================================================================
+// Encargo 39 — NULL output pointers, negative descriptor indices and handles
+//
+// The Windows Driver Manager intercepts several of these cases, so the driver
+// DLL is exercised directly (GetProcAddress), bypassing the DM.
+// =============================================================================
+
+// 1. SQLGetDescRec must not dereference NULL output pointers.
+TEST_F(DirectDriverTest, GetDescRecNullOutputPointers)
+{
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    auto getRec = getDriverFunc<SQLGetDescRec_t>("SQLGetDescRec");
+    auto setField = getDriverFunc<SQLSetDescField_t>("SQLSetDescField");
+    ASSERT_TRUE(alloc && getRec && setField);
+
+    // Explicit descriptor with a single record.
+    ASSERT_EQ(alloc(SQL_HANDLE_DESC, dbc, &desc), SQL_SUCCESS);
+    ASSERT_EQ(setField(desc, 0, SQL_DESC_COUNT, (SQLPOINTER)1, 0), SQL_SUCCESS);
+
+    // Every optional output pointer NULL — must not crash.
+    EXPECT_EQ(getRec(desc, 1, nullptr, 0, nullptr, nullptr, nullptr, nullptr,
+                     nullptr, nullptr, nullptr), SQL_SUCCESS);
+}
+
+// 1b. A truncated name (01004) must still fill the remaining outputs.
+TEST_F(DirectDriverTest, GetDescRecTruncationStillFillsOutputs)
+{
+    ASSERT_NO_FATAL_FAILURE(Connect());
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    auto execDirect = getDriverFunc<SQLExecDirect_t>("SQLExecDirect");
+    auto getAttr = getDriverFunc<SQLGetStmtAttr_t>("SQLGetStmtAttr");
+    auto getRec = getDriverFunc<SQLGetDescRec_t>("SQLGetDescRec");
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    ASSERT_TRUE(alloc && execDirect && getAttr && getRec && disconnect);
+
+    SQLHSTMT stmt = nullptr;
+    ASSERT_EQ(alloc(SQL_HANDLE_STMT, dbc, &stmt), SQL_SUCCESS);
+    ASSERT_EQ(execDirect(stmt, (SQLCHAR*)"SELECT 1 AS A_REALLY_LONG_COLUMN_NAME FROM RDB$DATABASE",
+                         SQL_NTS), SQL_SUCCESS);
+
+    SQLHDESC ird = nullptr;
+    ASSERT_EQ(getAttr(stmt, SQL_ATTR_IMP_ROW_DESC, &ird, 0, nullptr), SQL_SUCCESS);
+
+    SQLCHAR name[4] = {};
+    SQLSMALLINT nameLen = 0, type = 0, subtype = 0, precision = 0, scale = 0, nullable = 0;
+    SQLLEN length = 0;
+    // name buffer is too small (01004) but type/subtype/etc. must still be written.
+    SQLRETURN rc = getRec(ird, 1, name, sizeof(name), &nameLen,
+                          &type, &subtype, &length, &precision, &scale, &nullable);
+    EXPECT_EQ(rc, SQL_SUCCESS_WITH_INFO);
+    EXPECT_GT(nameLen, 3);
+    EXPECT_NE(type, 0);
+    EXPECT_GT(length, 0);
+
+    release(SQL_HANDLE_STMT, stmt);
+    EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
+}
+
+// 2. Negative descriptor indices return SQL_ERROR with SQLSTATE 07009; header
+//    fields keep ignoring RecNumber.
+TEST_F(DirectDriverTest, NegativeDescriptorIndexRejected)
+{
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    auto getField = getDriverFunc<SQLGetDescField_t>("SQLGetDescField");
+    auto setField = getDriverFunc<SQLSetDescField_t>("SQLSetDescField");
+    auto getRec = getDriverFunc<SQLGetDescRec_t>("SQLGetDescRec");
+    auto setRec = getDriverFunc<SQLSetDescRec_t>("SQLSetDescRec");
+    auto diag = getDriverFunc<SQLGetDiagRec_t>("SQLGetDiagRec");
+    ASSERT_TRUE(alloc && getField && setField && getRec && setRec && diag);
+
+    ASSERT_EQ(alloc(SQL_HANDLE_DESC, dbc, &desc), SQL_SUCCESS);
+    ASSERT_EQ(setField(desc, 0, SQL_DESC_COUNT, (SQLPOINTER)1, 0), SQL_SUCCESS);
+
+    auto expect07009 = [&]() {
+        SQLCHAR state[6] = {};
+        SQLINTEGER code = 0;
+        SQLSMALLINT len = 0;
+        ASSERT_TRUE(SQL_SUCCEEDED(diag(SQL_HANDLE_DESC, desc, 1, state, &code,
+                                       nullptr, 0, &len)));
+        EXPECT_STREQ((char*)state, "07009");
+    };
+
+    SQLSMALLINT type = 0;
+    EXPECT_EQ(setField(desc, -1, SQL_DESC_TYPE, (SQLPOINTER)SQL_C_SLONG, 0), SQL_ERROR);
+    expect07009();
+    EXPECT_EQ(getField(desc, -1, SQL_DESC_TYPE, &type, 0, nullptr), SQL_ERROR);
+    expect07009();
+    EXPECT_EQ(setRec(desc, -1, SQL_INTEGER, 0, 4, 0, 0, nullptr, nullptr, nullptr), SQL_ERROR);
+    expect07009();
+
+    SQLCHAR name[32];
+    SQLSMALLINT nameLen;
+    EXPECT_EQ(getRec(desc, -1, name, sizeof(name), &nameLen, &type, nullptr,
+                     nullptr, nullptr, nullptr, nullptr), SQL_ERROR);
+    expect07009();
+
+    // Header fields ignore RecNumber (even a negative one).
+    EXPECT_EQ(setField(desc, -1, SQL_DESC_COUNT, (SQLPOINTER)2, 0), SQL_SUCCESS);
+    SQLSMALLINT count = 0;
+    EXPECT_EQ(getField(desc, -1, SQL_DESC_COUNT, &count, 0, nullptr), SQL_SUCCESS);
+    EXPECT_EQ(count, 2);
+}
+
+// 3. SQLCopyDesc with a target that is not a descriptor returns SQL_INVALID_HANDLE.
+TEST_F(DirectDriverTest, SQLCopyDescInvalidTarget)
+{
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    ASSERT_TRUE(alloc);
+
+    ASSERT_EQ(alloc(SQL_HANDLE_DESC, dbc, &desc), SQL_SUCCESS);
+    // Target is a connection handle, not a descriptor.
+    EXPECT_EQ(copy(desc, (SQLHDESC)dbc), SQL_INVALID_HANDLE);
+}
+
+// 4. NULL output pointers: SQLRowCount / SQLGetFunctions / SQLGetInfo (numeric)
+//    return SQL_ERROR with HY009.
+TEST_F(DirectDriverTest, NullOutputPointersRejected)
+{
+    ASSERT_NO_FATAL_FAILURE(Connect());
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    auto rowCount = getDriverFunc<SQLRowCount_t>("SQLRowCount");
+    auto getFunctions = getDriverFunc<SQLGetFunctions_t>("SQLGetFunctions");
+    auto getInfo = getDriverFunc<SQLGetInfo_t>("SQLGetInfo");
+    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
+    ASSERT_TRUE(alloc && rowCount && getFunctions && getInfo && disconnect);
+
+    SQLHSTMT stmt = nullptr;
+    ASSERT_EQ(alloc(SQL_HANDLE_STMT, dbc, &stmt), SQL_SUCCESS);
+
+    EXPECT_EQ(rowCount(stmt, nullptr), SQL_ERROR);
+    EXPECT_EQ(getFunctions(dbc, SQL_API_SQLBINDCOL, nullptr), SQL_ERROR);
+    EXPECT_EQ(getInfo(dbc, SQL_CATALOG_LOCATION, nullptr, 0, nullptr), SQL_ERROR);
+
+    release(SQL_HANDLE_STMT, stmt);
+    EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
+}
+
+// 5. Allocating a statement on an unconnected connection returns 08003 without
+//    dereferencing the NULL inner connection. SQL_HANDLE_DESC still succeeds.
+TEST_F(DirectDriverTest, AllocStmtOnUnconnectedDbc)
+{
+    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
+    auto allocStmt = getDriverFunc<SQLAllocStmt_t>("SQLAllocStmt");
+    auto diag = getDriverFunc<SQLGetDiagRec_t>("SQLGetDiagRec");
+    ASSERT_TRUE(alloc && allocStmt && diag);
+
+    auto expect08003 = [&]() {
+        SQLCHAR state[6] = {};
+        SQLINTEGER code = 0;
+        SQLSMALLINT len = 0;
+        ASSERT_TRUE(SQL_SUCCEEDED(diag(SQL_HANDLE_DBC, dbc, 1, state, &code,
+                                       nullptr, 0, &len)));
+        EXPECT_STREQ((char*)state, "08003");
+    };
+
+    SQLHSTMT stmt = nullptr;
+    EXPECT_EQ(alloc(SQL_HANDLE_STMT, dbc, &stmt), SQL_ERROR);
+    expect08003();
+
+    SQLHSTMT stmt2 = nullptr;
+    EXPECT_EQ(allocStmt(dbc, &stmt2), SQL_ERROR);
+    expect08003();
+
+    // Descriptors don't touch the inner connection: allocation still succeeds.
+    EXPECT_EQ(alloc(SQL_HANDLE_DESC, dbc, &desc), SQL_SUCCESS);
+}
