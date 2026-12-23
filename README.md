@@ -99,6 +99,9 @@ Without `CLIENT`, the driver tries `gds32.dll` and then `fbclient.dll` (on Linux
 `libgds.so` and then `libfbclient.so`). With embedded Firebird, set `CLIENT` so that
 an installed Firebird is not picked up instead.
 
+The library runs inside the application, so do not accept connection strings or
+file DSNs from untrusted sources.
+
 #### DIALECT
 SQL dialect controls parsing behavior:
 - `3` - Modern Firebird/InterBase 6+ mode (recommended)
