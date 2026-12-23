@@ -709,7 +709,20 @@ SQLRETURN OdbcConnection::sqlDriverConnect(SQLHWND hWnd, const SQLCHAR * connect
 		else if ( attribute.matches(KEY_DSN_UID) || attribute.matches(SETUP_USER) )
 			account = value;
 		else if ( attribute.matches(KEY_DSN_PWD)	|| attribute.matches(SETUP_PASSWORD) )
+		{
+			// Earlier versions returned the password encoded, and applications
+			// may have saved that connection string.
+			const int length = (int)strlen( value );
 			password = value;
+			if ( length > 40 )
+			{
+				JString decoded;
+				char *buffer = decoded.getBuffer( length / 2 );
+				CSecurityPassword security;
+				if ( security.decode( value, buffer, length / 2 + 1 ) )
+					password = buffer;
+			}
+		}
 		else if ( attribute.matches(SETUP_ROLE) )
 			role = value;
 		else if ( attribute.matches(KEY_DSN_CHARSET) || attribute.matches(SETUP_CHARSET) )
