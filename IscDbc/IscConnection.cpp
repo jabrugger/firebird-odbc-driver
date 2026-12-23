@@ -1770,7 +1770,9 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 				}
 				else
 				{
-					ptIn += 2; // 'fn'
+					// skip 'fn', without stepping over the terminator of a cut-off escape
+					for ( int i = 0; i < 2 && *ptIn; ++i )
+						++ptIn;
 //
 // select "FIRST_NAME" from "EMPLOYEE" where { fn UCASE("FIRST_NAME") } = { fn UCASE('robert') }
 // to

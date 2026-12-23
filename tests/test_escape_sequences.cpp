@@ -378,7 +378,7 @@ INSTANTIATE_TEST_SUITE_P(OdbcContract, EscapeFunctionTest,
 
 // Each input is an exact-size allocation, so a read past it is visible to AddressSanitizer.
 TEST_F(EscapeSequenceTest, NativeSqlStaysInsideUnterminatedInput) {
-    for (const std::string query : {"    ", "CREATE", "CALL", "{", "SELECT A", "(SELECT 1"}) {
+    for (const std::string query : {"    ", "CREATE", "CALL", "{", "{ ", "{f", "SELECT {", "SELECT A", "(SELECT 1"}) {
         std::vector<SQLCHAR> input(query.begin(), query.end());
         SQLCHAR output[256] = {};
         SQLINTEGER length = -1;
