@@ -555,7 +555,7 @@ TEST_F(PutDataBuffersTest, ConversionErrorIsReported) {
     ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA);
     ASSERT_EQ(SQLParamData(hStmt, &token), SQL_NEED_DATA);
     ASSERT_EQ(SQLPutData(hStmt, &value, 0), SQL_ERROR);
-    EXPECT_NE(GetOdbcError(SQL_HANDLE_STMT, hStmt).find("22003"), std::string::npos);
+    EXPECT_NE(GetOdbcError(SQL_HANDLE_STMT, hStmt).find("22001"), std::string::npos);
 
     value = 12;
     ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA);

@@ -977,6 +977,7 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 	SQLULEN *rowCountPt =	implementationRowDescriptor->headRowsProcessedPtr ? implementationRowDescriptor->headRowsProcessedPtr
 							: &rowCount;
 
+	*rowCountPt = 0;	// for every early return of SQL_NO_DATA below
 	rowNumber = resultSet->getPosRowInSet();
 
 	switch(orientation) 
@@ -2111,7 +2112,7 @@ SQLRETURN OdbcStatement::sqlExecute()
 		parameterNeedData = 0;
 		putState = PutState::Idle;
 		ActiveOperation operation(*this);
-		retcode = (this->*execute)();
+		retcode = executeParamSet();
 	}
 	catch (const SQLException &ex)
 	{
@@ -2141,7 +2142,7 @@ SQLRETURN OdbcStatement::sqlExecDirect(SQLCHAR * sql, int sqlLength)
 		parameterNeedData = 0;
 		putState = PutState::Idle;
 		ActiveOperation operation(*this);
-		retcode = (this->*execute)();
+		retcode = executeParamSet();
 	}
 	catch (const SQLException &ex)
 	{
@@ -2767,6 +2768,41 @@ SQLRETURN OdbcStatement::sqlGetStmtAttr(int attribute, SQLPOINTER ptr, int buffe
 			TRACE02(SQL_ATTR_ROW_STATUS_PTR,value);
 			break;
 
+		case SQL_ATTR_ROW_BIND_OFFSET_PTR:
+			value = (intptr_t) applicationRowDescriptor->headBindOffsetPtr;
+			TRACE02(SQL_ATTR_ROW_BIND_OFFSET_PTR,value);
+			break;
+
+		case SQL_ATTR_ROW_OPERATION_PTR:
+			value = (intptr_t) applicationRowDescriptor->headArrayStatusPtr;
+			TRACE02(SQL_ATTR_ROW_OPERATION_PTR,value);
+			break;
+
+		case SQL_ATTR_PARAMS_PROCESSED_PTR:
+			value = (intptr_t) implementationParamDescriptor->headRowsProcessedPtr;
+			TRACE02(SQL_ATTR_PARAMS_PROCESSED_PTR,value);
+			break;
+
+		case SQL_ATTR_PARAM_BIND_OFFSET_PTR:
+			value = (intptr_t) applicationParamDescriptor->headBindOffsetPtr;
+			TRACE02(SQL_ATTR_PARAM_BIND_OFFSET_PTR,value);
+			break;
+
+		case SQL_ATTR_PARAM_OPERATION_PTR:
+			value = (intptr_t) applicationParamDescriptor->headArrayStatusPtr;
+			TRACE02(SQL_ATTR_PARAM_OPERATION_PTR,value);
+			break;
+
+		case SQL_ATTR_PARAM_STATUS_PTR:
+			value = (intptr_t) implementationParamDescriptor->headArrayStatusPtr;
+			TRACE02(SQL_ATTR_PARAM_STATUS_PTR,value);
+			break;
+
+		case SQL_ATTR_CURSOR_SCROLLABLE:
+			value = cursorScrollable;
+			TRACE02(SQL_ATTR_CURSOR_SCROLLABLE,value);
+			break;
+
 		case SQL_ATTR_USE_BOOKMARKS:
 			value = useBookmarks;
 			TRACE02(SQL_ATTR_USE_BOOKMARKS,value);
@@ -2879,7 +2915,15 @@ void OdbcStatement::bindInputOutputParam(int param, DescRecord * recordApp)
 	if ( record->parameterType != SQL_PARAM_OUTPUT && param <= metaDataIn->getColumnCount() )
 	{
 		if ( !record->isDefined )
+		{
+			// A string transfer leaves sqldata pointing at the application's buffer.
+			// Take the parameter's own buffer back before describing it again, or
+			// the next converter writes into memory that is not the driver's.
+			if ( record->headSqlVarPtr )
+				record->headSqlVarPtr->restoreOrgPtrSqlData();
+
 			ipd->defFromMetaDataIn( param, record );
+		}
 		
 		if( recordApp->conciseType == SQL_C_DEFAULT )
 		{
@@ -3335,6 +3379,63 @@ SQLRETURN OdbcStatement::executeCreateDatabase()
 	return SQL_SUCCESS;
 }
 
+// Runs a statement that takes one set of parameters and reports that set in
+// SQL_ATTR_PARAMS_PROCESSED_PTR and SQL_ATTR_PARAM_STATUS_PTR.
+SQLRETURN OdbcStatement::executeParamSet()
+{
+	// an array of sets does its own reporting; a query runs with the first set only
+	if ( applicationParamDescriptor->headArraySize > 1
+		&& ( statement->isActiveModify() || statement->isActiveProcedure() ) )
+		return (this->*execute)();
+
+	SQLULEN *processedPtr = implementationParamDescriptor->headRowsProcessedPtr;
+	SQLUSMALLINT *statusPtr = implementationParamDescriptor->headArrayStatusPtr;
+
+	if ( processedPtr )
+		*processedPtr = 0;
+
+	if ( statusPtr )
+		for ( SQLUINTEGER n = 0; n < applicationParamDescriptor->headArraySize; ++n )
+			statusPtr[n] = SQL_PARAM_UNUSED;
+
+	auto report = [&]( SQLUSMALLINT status )
+	{
+		if ( processedPtr )
+			*processedPtr = 1;
+		if ( statusPtr )
+			*statusPtr = status;
+	};
+
+	SQLRETURN ret;
+
+	try
+	{
+		ret = (this->*execute)();
+	}
+	catch ( ... )
+	{
+		report( SQL_PARAM_ERROR );
+		throw;
+	}
+
+	switch ( ret )
+	{
+	case SQL_NEED_DATA:
+		break;	// not processed yet, SQLParamData comes back here
+	case SQL_SUCCESS:
+	case SQL_NO_DATA:
+		report( SQL_PARAM_SUCCESS );
+		break;
+	case SQL_SUCCESS_WITH_INFO:
+		report( SQL_PARAM_SUCCESS_WITH_INFO );
+		break;
+	default:
+		report( SQL_PARAM_ERROR );
+	}
+
+	return ret;
+}
+
 SQLRETURN OdbcStatement::sqlGetTypeInfo(int dataType)
 {
 	clearErrors();
@@ -3377,7 +3478,7 @@ SQLRETURN OdbcStatement::sqlParamData(SQLPOINTER* ptr) try
 	if (putState != PutState::Token)
 	{
 		ActiveOperation operation(*this);
-		const SQLRETURN rc = (this->*execute)();
+		const SQLRETURN rc = executeParamSet();
 		if (rc != SQL_NEED_DATA)
 		{
 			putState = PutState::Idle;
