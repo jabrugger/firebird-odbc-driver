@@ -105,6 +105,9 @@ public:
 	bool isIdentity(){ return bIdentity; }
 	SQLLEN &getBindOffsetPtrTo() { return *bindOffsetPtrTo; }
 	int notYetImplemented(DescRecord * from, DescRecord * to);
+	bool isWidenedParam(DescRecord * from, DescRecord * to);
+	ADRESS_FUNCTION getBigintParamFunction(DescRecord * from, DescRecord * to);
+	int convIntegerParam(DescRecord * from, DescRecord * to);
 
 // Guid
 	int convGuidToString(DescRecord * from, DescRecord * to);
