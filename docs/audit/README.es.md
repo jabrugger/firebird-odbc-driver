@@ -6,6 +6,7 @@ Una entrada por pasada, la más nueva primero. Los informes detallados están en
 
 | Fecha | Pasada | Resultado | Detalle |
 |---|---|---|---|
+| 2026-12-22 | Segunda pasada sobre los 32 issues sin verificar | Cinco bloqueantes de la rc1 reproducidos (#12, #16, #23, #27, #39); 18 limitaciones conocidas; 9 sin verificar. Sin cambios de código. | [informe](reports/2026-12-22/second-pass.es.md) |
 | 2026-12-22 | Correcciones de los cinco bloqueantes de la rc1 (#5, #7, #12, #39, #40) | Reproducidos con pruebas y después corregidos. Windows x64: 659 aprobados en Firebird 3.0.14, 666 en 4.0.7 y 5.0.4. Revisado por DeepSeek. | `tests/test_rc1_blockers.cpp` |
 | 2026-12-22 | Clasificación de los 40 issues abiertos | 2 cerrados, 5 bloquean la v4.0.0-rc1, 4 limitaciones conocidas, 28 sin verificar. | [Informe](reports/2026-12-22/triage.es.md) |
 | 2026-12-22 | Límites del parser de SQL nativo | Seis errores de memoria corregidos: lectura más allá de una entrada sin terminador, expansión de TINYINT, nombres de procedimiento largos o vacíos, espacios alrededor de CALL, un punto inicial y bytes no ASCII. Windows x64: 643 aprobados en Firebird 3.0.14, 650 en 4.0.7 y 5.0.4. Revisado por DeepSeek. | `tests/test_escape_sequences.cpp` |
