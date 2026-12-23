@@ -429,6 +429,8 @@ SQLRETURN OdbcConnection::sqlSetConnectAttr( SQLINTEGER attribute, SQLPOINTER va
 {
 	clearErrors();
 
+	try
+	{
 	switch ( attribute )
 	{
 #ifdef _WINDOWS
@@ -472,9 +474,13 @@ SQLRETURN OdbcConnection::sqlSetConnectAttr( SQLINTEGER attribute, SQLPOINTER va
 		break;
 
 	case SQL_ATTR_AUTOCOMMIT:
-		autoCommit = (intptr_t) value == SQL_AUTOCOMMIT_ON;
-		if (connection)
-			connection->setAutoCommit (autoCommit);
+		{
+			// Enabling commits the open transaction, which the server may refuse.
+			const bool enable = (intptr_t) value == SQL_AUTOCOMMIT_ON;
+			if (connection)
+				connection->setAutoCommit (enable);
+			autoCommit = enable;
+		}
 		break;
 
 	case SQL_ATTR_ODBC_CURSORS:
@@ -537,6 +543,12 @@ SQLRETURN OdbcConnection::sqlSetConnectAttr( SQLINTEGER attribute, SQLPOINTER va
 
 		requeueEvents();
 		break;
+	}
+	}
+	catch ( const SQLException &ex )
+	{
+		postError ( "HY000", ex );
+		return SQL_ERROR;
 	}
 
 	return sqlSuccess();

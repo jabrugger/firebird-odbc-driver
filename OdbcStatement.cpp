@@ -2709,6 +2709,10 @@ SQLRETURN OdbcStatement::sqlGetStmtAttr(int attribute, SQLPOINTER ptr, int buffe
 			TRACE02(SQL_ATTR_ROW_ARRAY_SIZE,value);
 			break;
 
+		case SQL_ATTR_KEYSET_SIZE:
+			value = 0;
+			break;
+
 		case SQL_ROWSET_SIZE:
 			value = applicationRowDescriptor->headArraySize;
 			TRACE02(SQL_ROWSET_SIZE,value);
@@ -3681,6 +3685,11 @@ SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int lengt
 			break;
 
 		case SQL_ATTR_KEYSET_SIZE:           // 8
+			// Keyset cursors are not supported: the value stays 0.
+			if (ptr)
+				return sqlReturn(SQL_SUCCESS_WITH_INFO, "01S02", "Option value changed");
+			break;
+
 		case SQL_ROWSET_SIZE:                // 9
 			applicationRowDescriptor->headArraySize = (intptr_t) ptr;
 			TRACE02(SQL_ROWSET_SIZE,(intptr_t) ptr);

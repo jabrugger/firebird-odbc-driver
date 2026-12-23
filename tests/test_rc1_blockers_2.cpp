@@ -10,6 +10,9 @@ protected:
             SQLFreeStmt(hStmt, SQL_CLOSE);
             SQLFreeStmt(hStmt, SQL_RESET_PARAMS);
             SQLSetConnectAttr(hDbc, SQL_ATTR_AUTOCOMMIT, (SQLPOINTER)SQL_AUTOCOMMIT_ON, 0);
+            // A fresh statement releases the metadata the last query holds.
+            SQLFreeHandle(SQL_HANDLE_STMT, hStmt);
+            SQLAllocHandle(SQL_HANDLE_STMT, hDbc, &hStmt);
             ExecIgnoreError("DROP TRIGGER RC1B_TR");
             ExecIgnoreError("DROP EXCEPTION RC1B_EX");
             ExecIgnoreError("DROP TABLE RC1B_T");
@@ -26,10 +29,11 @@ protected:
     std::string FirstColumn(const char* sql) {
         EXPECT_TRUE(SQL_SUCCEEDED(Run(sql))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
         EXPECT_EQ(SQLFetch(hStmt), SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
-        static char text[200000];
+        static char text[500000];     // UTF8 array elements take 4 bytes per character
         SQLLEN length = 0;
         text[0] = 0;
-        EXPECT_EQ(SQLGetData(hStmt, 1, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+        EXPECT_EQ(SQLGetData(hStmt, 1, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS)
+            << GetOdbcError(SQL_HANDLE_STMT, hStmt) << " length " << length;
         SQLFreeStmt(hStmt, SQL_CLOSE);
         return text;
     }
@@ -145,11 +149,12 @@ TEST_F(Rc1Blockers2Test, FailedCommitOnEnablingAutocommitIsReported) {
 TEST_F(Rc1Blockers2Test, SharedConnectionCommitsAndRollsBack) {
     const SQLINTEGER share = 4000;      // SQL_ATTR_HANDLE_DBC_SHARE
     ExecDirect("CREATE TABLE RC1B_T (ID INTEGER)");
+    ASSERT_EQ(SQLSetConnectAttr(hDbc, SQL_ATTR_AUTOCOMMIT, (SQLPOINTER)SQL_AUTOCOMMIT_OFF, 0), SQL_SUCCESS);
     ASSERT_EQ(SQLSetConnectAttr(hDbc, share, (SQLPOINTER)1, 0), SQL_SUCCESS);
     for (int round = 0; round < 2; ++round) {
         ASSERT_TRUE(SQL_SUCCEEDED(Run("INSERT INTO RC1B_T VALUES (1)"))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
         SQLFreeStmt(hStmt, SQL_CLOSE);
-        EXPECT_EQ(SQLEndTran(SQL_HANDLE_ENV, hEnv, round ? SQL_ROLLBACK : SQL_COMMIT), SQL_SUCCESS);
+        EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, hDbc, round ? SQL_ROLLBACK : SQL_COMMIT), SQL_SUCCESS);
     }
     ASSERT_EQ(SQLSetConnectAttr(hDbc, share, (SQLPOINTER)0, 0), SQL_SUCCESS);
     EXPECT_EQ(FirstColumn("SELECT COUNT(*) FROM RC1B_T"), "1");
@@ -158,9 +163,20 @@ TEST_F(Rc1Blockers2Test, SharedConnectionCommitsAndRollsBack) {
 TEST_F(Rc1Blockers2Test, LeavingASharedTransactionRollsItBack) {
     const SQLINTEGER share = 4000;
     ExecDirect("CREATE TABLE RC1B_T (ID INTEGER)");
+    ASSERT_EQ(SQLSetConnectAttr(hDbc, SQL_ATTR_AUTOCOMMIT, (SQLPOINTER)SQL_AUTOCOMMIT_OFF, 0), SQL_SUCCESS);
     ASSERT_EQ(SQLSetConnectAttr(hDbc, share, (SQLPOINTER)1, 0), SQL_SUCCESS);
     ASSERT_TRUE(SQL_SUCCEEDED(Run("INSERT INTO RC1B_T VALUES (1)")));
     SQLFreeStmt(hStmt, SQL_CLOSE);
     ASSERT_EQ(SQLSetConnectAttr(hDbc, share, (SQLPOINTER)0, 0), SQL_SUCCESS);
     EXPECT_EQ(FirstColumn("SELECT COUNT(*) FROM RC1B_T"), "0");
+}
+
+TEST_F(Rc1Blockers2Test, SharedConnectionHonoursAutocommit) {
+    const SQLINTEGER share = 4000;
+    ExecDirect("CREATE TABLE RC1B_T (ID INTEGER)");
+    ASSERT_EQ(SQLSetConnectAttr(hDbc, share, (SQLPOINTER)1, 0), SQL_SUCCESS);
+    ASSERT_TRUE(SQL_SUCCEEDED(Run("INSERT INTO RC1B_T VALUES (1)")));
+    SQLFreeStmt(hStmt, SQL_CLOSE);
+    ASSERT_EQ(SQLSetConnectAttr(hDbc, share, (SQLPOINTER)0, 0), SQL_SUCCESS);
+    EXPECT_EQ(FirstColumn("SELECT COUNT(*) FROM RC1B_T"), "1");
 }

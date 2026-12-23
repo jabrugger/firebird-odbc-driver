@@ -40,6 +40,9 @@ public:
 	EnvShare();
 	~EnvShare();
 
+	void endTransaction();
+	void commitRetaining();
+	void rollbackRetaining();
 	void	startTransaction();
 	int		getCountConnection () { return countConnection; }
 	void	sqlEndTran(int operation);
