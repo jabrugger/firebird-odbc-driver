@@ -23,13 +23,13 @@ jobs:
           # ── Windows x64 native ──────────────────────────────────────────────
           - os: windows-2022
             artifact-name: windows-x64-binaries
-            firebird-version: '5.0.3'
+            firebird-version: '5.0.4'
 
           # ── Windows x86 native (WoW64) ──────────────────────────────────────
           - os: windows-2022
             artifact-name: windows-x86-binaries
             arch: Win32
-            firebird-version: '5.0.3'
+            firebird-version: '5.0.4'
 
           # ── Windows ARM64 native ─────────────────────────────────────────────
           # Build only: Firebird has no official win-arm64 release to test against.
@@ -40,18 +40,18 @@ jobs:
           # ── Linux x64 native ─────────────────────────────────────────────────
           - os: ubuntu-22.04
             artifact-name: linux-x64-binaries
-            firebird-version: '5.0.3'
+            firebird-version: '5.0.4'
 
           # ── Linux ARM64 native ──────────────────────────────────────────────
           - os: ubuntu-22.04-arm
             artifact-name: linux-arm64-binaries
-            firebird-version: '5.0.3'
+            firebird-version: '5.0.4'
 
-          # ── Linux x64 sanitizers (Debug, Firebird 5.0.3) ─────────────────────
+          # ── Linux x64 sanitizers (Debug, Firebird 5.0.4) ─────────────────────
           # ASan and UBSan run separately in linux-sanitizers.yml.
           - os: ubuntu-22.04
             sanitizer: Valgrind
-            firebird-version: '5.0.3'
+            firebird-version: '5.0.4'
 
     runs-on: ${{ matrix.os }}
 

@@ -29,8 +29,8 @@ endif()
 
 include(FetchContent)
 
-# Pin to Firebird 5.0.2 – bump when upgrading the target engine version.
-set(FIREBIRD_VERSION "5.0.2" CACHE STRING "Firebird version to fetch headers for")
+# Pin to Firebird 5.0.4 – bump when upgrading the target engine version.
+set(FIREBIRD_VERSION "5.0.4" CACHE STRING "Firebird version to fetch headers for")
 set(FIREBIRD_TAG     "v${FIREBIRD_VERSION}")
 
 FetchContent_Declare(
