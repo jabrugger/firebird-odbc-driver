@@ -1186,6 +1186,15 @@ SQLLEN * OdbcConvert::getAdressBindIndTo(char * pointer)
 	return pointer ? (SQLLEN *)(pointer + *bindOffsetPtrIndTo) : NULL;
 }
 
+// Date and time values are 8 bytes that need not be aligned in a message buffer
+// or in the application's rows.
+static inline QUAD loadQuad( const void * source )
+{
+	QUAD value;
+	memcpy(&value, source, sizeof(value));
+	return value;
+}
+
 #define ODBCCONVERT_CHECKNULL(pointerTo)					\
 	if( checkIndicatorPtr( indicatorFrom, SQL_NULL_DATA, from ) ) \
 	{														\
@@ -1365,7 +1374,7 @@ int OdbcConvert::convBigintTo##TYPE_TO(DescRecord * from, DescRecord * to)						
 																								\
 	ODBCCONVERT_CHECKNULL_COMMON(C_TYPE_TO);													\
 																								\
-	QUAD val = *(QUAD*)getAdressBindDataFrom( (char*)from->dataPtr );							\
+	QUAD val = loadQuad(getAdressBindDataFrom( (char*)from->dataPtr ));							\
 																								\
 	if ( to->scale != from->scale )																\
 	{																							\
@@ -1425,7 +1434,7 @@ int OdbcConvert::convTagNumericTo##TYPE_TO(DescRecord * from, DescRecord * to)		
 	tagSQL_NUMERIC_STRUCT * nm =																\
 					(tagSQL_NUMERIC_STRUCT *)getAdressBindDataFrom((char*)from->dataPtr);		\
 																								\
-	val = *(QUAD*)nm->val;																		\
+	val = loadQuad(nm->val);																		\
 	if ( val < 0 && !( val == (std::numeric_limits<QUAD>::min)() && !nm->sign ) )	\
 		return parentStmt->sqlReturn(SQL_ERROR, "22003", "Numeric value out of range");	\
 	for ( int i = sizeof(val); i < SQL_MAX_NUMERIC_LEN; ++i )	\
@@ -1454,7 +1463,7 @@ int OdbcConvert::convTagNumericTo##TYPE_TO(DescRecord * from, DescRecord * to)		
 	tagSQL_NUMERIC_STRUCT * nm =																\
 					(tagSQL_NUMERIC_STRUCT *)getAdressBindDataFrom((char*)from->dataPtr);		\
 																								\
-	val = *(QUAD*)nm->val;																		\
+	val = loadQuad(nm->val);																		\
 																								\
 	if ( !nm->sign )																			\
 		val = -val;																				\
@@ -2395,7 +2404,8 @@ int OdbcConvert::transferTagDateToDateTime(DescRecord * from, DescRecord * to)
 
 	int nday = encode_sql_date ( tagDt->day, tagDt->month, tagDt->year );
 
-	*(QUAD*)pointer = MAKEQUAD( nday, 0 );
+	const QUAD stamp = MAKEQUAD( nday, 0 );
+	memcpy(pointer, &stamp, sizeof(stamp));	// the address may not be aligned
 
 	return SQL_SUCCESS;
 }
@@ -2596,7 +2606,8 @@ int OdbcConvert::transferTagTimeToDateTime(DescRecord * from, DescRecord * to)
 	int ntime = encode_sql_time ( tagTm->hour, tagTm->minute, tagTm->second );
 	int nday = encode_sql_date ( 1, 1, 100 ); // min validate date for server
 
-	*(QUAD*)pointer = MAKEQUAD( nday, ntime );
+	const QUAD stamp = MAKEQUAD( nday, ntime );
+	memcpy(pointer, &stamp, sizeof(stamp));	// the address may not be aligned
 
 	return SQL_SUCCESS;
 }
@@ -2655,7 +2666,7 @@ int OdbcConvert::convDateTimeToString(DescRecord * from, DescRecord * to)
 	}
 	else
 	{
-		QUAD pointerFrom = *(QUAD*)source;
+		QUAD pointerFrom = loadQuad(source);
 		int ndate = LO_LONG(pointerFrom);
 		int ntime = HI_LONG(pointerFrom);
 		nnano = ntime % ISC_TIME_SECONDS_PRECISION;
@@ -2695,7 +2706,7 @@ int OdbcConvert::convDateTimeToStringW(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULLW( pointer );
 
-	QUAD pointerFrom = *(QUAD*)getAdressBindDataFrom((char*)from->dataPtr);
+	QUAD pointerFrom = loadQuad(getAdressBindDataFrom((char*)from->dataPtr));
 	int ndate = LO_LONG(pointerFrom);
 	int ntime = HI_LONG(pointerFrom);
 	int nnano = ntime % ISC_TIME_SECONDS_PRECISION;
@@ -2723,7 +2734,7 @@ int OdbcConvert::convDateTimeToTagDate(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULL( tagDt );
 
-	int nday = LO_LONG ( *(QUAD*)getAdressBindDataFrom((char*)from->dataPtr) );
+	int nday = LO_LONG ( loadQuad(getAdressBindDataFrom((char*)from->dataPtr)) );
 
 	decode_sql_date(nday, tagDt->day, tagDt->month, tagDt->year);
 
@@ -2741,7 +2752,7 @@ int OdbcConvert::convDateTimeToTagTime(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULL( tagTm );
 
-	int ntime = HI_LONG ( *(QUAD*)getAdressBindDataFrom((char*)from->dataPtr) );
+	int ntime = HI_LONG ( loadQuad(getAdressBindDataFrom((char*)from->dataPtr)) );
 
 	decode_sql_time(ntime, tagTm->hour, tagTm->minute, tagTm->second);
 
@@ -2759,7 +2770,7 @@ int OdbcConvert::convDateTimeToTagDateTime(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULL( tagTs );
 
-	QUAD &number = *(QUAD*)getAdressBindDataFrom((char*)from->dataPtr);
+	const QUAD number = loadQuad(getAdressBindDataFrom((char*)from->dataPtr));
 
 	int nday = LO_LONG(number);
 	int ntime = HI_LONG(number);
@@ -2785,7 +2796,7 @@ int OdbcConvert::convDateTimeToBinary(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULL( pointer );
 
-	QUAD &number = *(QUAD*)getAdressBindDataFrom((char*)from->dataPtr);
+	const QUAD number = loadQuad(getAdressBindDataFrom((char*)from->dataPtr));
 
 	int nday = LO_LONG(number);
 	int ntime = HI_LONG(number);
@@ -2885,7 +2896,8 @@ int OdbcConvert::transferTagDateTimeToDateTime(DescRecord * from, DescRecord * t
 
 	ntime += tagTs->fraction / STD_TIME_SECONDS_PRECISION;
 
-	*(QUAD*)pointer = MAKEQUAD( nday, ntime );
+	const QUAD stamp = MAKEQUAD( nday, ntime );
+	memcpy(pointer, &stamp, sizeof(stamp));	// the address may not be aligned
 
 	return SQL_SUCCESS;
 }
