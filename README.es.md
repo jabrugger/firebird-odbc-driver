@@ -73,6 +73,11 @@ Indica la ubicación de la base de datos. Admite varios formatos:
 - **Puerto propio**: `servidor/3051:/ruta/a/db.fdb`
 - **Alias**: `myalias` (definido en el `databases.conf` de Firebird)
 
+#### CLIENT
+
+La biblioteca indicada se ejecuta dentro de la aplicación: no acepte cadenas de
+conexión ni DSN de archivo de origen no confiable.
+
 #### CHARSET
 Define la codificación de caracteres de la conexión. Valores habituales:
 - `UTF8` - Unicode (recomendado)

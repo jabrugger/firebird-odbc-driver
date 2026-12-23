@@ -75,15 +75,6 @@ Specifies the database location. Supports multiple formats:
 - **Custom port**: `servername/3051:/path/to/db.fdb`
 - **Alias**: `myalias` (defined in Firebird's `databases.conf`)
 
-#### CLIENT
-Names the Firebird client library to load:
-
-- **Absolute path** (recommended): `C:\Firebird\fbclient.dll` or `/opt/firebird/lib/libfbclient.so`
-- **Library name**: searched for by the operating system
-- **Relative path**: looked for in the folder of the application first. If it is not there, it is loaded as written, which can find it in the current directory.
-
-The library runs inside the application, so do not accept connection strings or file DSNs from untrusted sources.
-
 #### CHARSET
 Sets the character encoding for the connection. Common values:
 - `UTF8` - Unicode (recommended)
@@ -107,6 +98,9 @@ Selects the Firebird client library to load. It can be:
 Without `CLIENT`, the driver tries `gds32.dll` and then `fbclient.dll` (on Linux,
 `libgds.so` and then `libfbclient.so`). With embedded Firebird, set `CLIENT` so that
 an installed Firebird is not picked up instead.
+
+The library runs inside the application, so do not accept connection strings or
+file DSNs from untrusted sources.
 
 #### DIALECT
 SQL dialect controls parsing behavior:
