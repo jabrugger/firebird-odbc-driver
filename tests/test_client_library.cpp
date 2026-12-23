@@ -219,6 +219,16 @@ TEST_F(ClientLibraryTest, RelativePathIsStillLoadedFromTheCurrentDirectory)
     EXPECT_EQ(a.message.find("relative path"), std::string::npos) << a.message;
 }
 
+TEST_F(ClientLibraryTest, DriveWithoutFolderIsRejected)
+{
+#ifndef _WIN32
+    GTEST_SKIP() << "Windows drive letters";
+#endif
+    const Attempt a = AttemptConnect(ConnString(baseConnStr).WithClient("C:fbclient.dll"));
+    EXPECT_FALSE(SQL_SUCCEEDED(a.ret));
+    EXPECT_NE(a.message.find("no folder"), std::string::npos) << a.message;
+}
+
 TEST_F(ClientLibraryTest, NetworkPathIsNotTreatedAsRelative)
 {
 #ifndef _WIN32

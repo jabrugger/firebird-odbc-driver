@@ -93,6 +93,7 @@ Selects the Firebird client library to load. It can be:
 - A **relative path**, e.g. `firebird\fbclient.dll`. It is looked for in the folder
   of the application first. If it is not there, it is loaded as written, so the
   system search applies, which includes the current folder.
+  A drive letter without a folder (`C:fbclient.dll`) is refused: Windows cannot load it.
 
 Without `CLIENT`, the driver tries `gds32.dll` and then `fbclient.dll` (on Linux,
 `libgds.so` and then `libfbclient.so`). With embedded Firebird, set `CLIENT` so that

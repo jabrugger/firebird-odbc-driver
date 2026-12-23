@@ -127,6 +127,13 @@ bool CFbDll::LoadDll (const char * client, const char * clientDef)
 	std::string resolved;
 	if (client && *client && !isAbsoluteClientPath(client) && !isBareClientName(client))
 	{
+#ifdef _WINDOWS
+		// Windows never loads "C:name.dll", so say why.
+		if (client[1] == ':' && !strpbrk(client + 2, "\\/"))
+			throw SQLEXCEPTION( SQLError::Format, RUNTIME_ERROR,
+				"Unable to connect to data source: client library path '%s' has a drive letter but no folder; add the folder, or remove the drive letter",
+				client );
+#endif
 		resolved = inApplicationFolder(client);
 		if (!resolved.empty())
 			client = resolved.c_str();
