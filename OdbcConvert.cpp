@@ -1570,8 +1570,13 @@ int OdbcConvert::putNumberText(DescRecord* to, SQLLEN* indicator, const Characte
 		setIndicatorPtr(indicator, (SQLLEN)required, to);
 	}
 	if (!output) return SQL_SUCCESS;
-	if (capacity < whole)
-		return parentStmt->sqlReturn(SQL_ERROR, "22003", "Numeric value out of range");
+	// A parameter is a whole value: it must fit the column or fail outright. An
+	// application buffer may truncate fractional digits instead (01004).
+	const size_t mustFit = to->isIndicatorSqlDa ? count : whole;
+	if (capacity < mustFit)
+		return parentStmt->sqlReturn(SQL_ERROR,
+			to->isIndicatorSqlDa ? "22001" : "22003",
+			to->isIndicatorSqlDa ? "String data, right truncation" : "Numeric value out of range");
 
 	const size_t copied = count < capacity ? count : capacity;
 	memcpy(output, start, copied * sizeof(Character));
@@ -2204,6 +2209,20 @@ ODBCCONVERT_CONV(Date,int,Float,float);
 ODBCCONVERT_CONV(Date,int,Double,double);
 ODBCCONVERT_CONV(Date,int,Bigint,QUAD);
 
+// Store converted text in a character parameter. The converters write it to a
+// local buffer first: the parameter's own buffer has no room for a terminating
+// NUL, and a value that does not fit has to fail instead of being cut.
+int OdbcConvert::setParamText(DescRecord * to, char * pointer, const char * text, int len)
+{
+	if (len < 0 || (SQLULEN)len > (SQLULEN)to->length)
+		return parentStmt->sqlReturn(SQL_ERROR, "22001", "String data, right truncation");
+
+	memcpy(pointer, text, len);
+	to->headSqlVarPtr->setSqlLen((short)len);
+
+	return SQL_SUCCESS;
+}
+
 int OdbcConvert::convDateToString(DescRecord * from, DescRecord * to)
 {
 	char* pointer = (char*)getAdressBindDataTo((char*)to->dataPtr);
@@ -2225,15 +2244,20 @@ int OdbcConvert::convDateToString(DescRecord * from, DescRecord * to)
 	}
 	else
 		decode_sql_date(*(int*)source, mday, month, year);
+
+	if ( to->isIndicatorSqlDa )
+	{
+		char text[64];
+		int len = snprintf(text, sizeof(text), "%04d-%02d-%02d",year,month,mday);
+		return setParamText(to, pointer, text, len);
+	}
+
 	int len, outlen = to->length;
 
 	len = snprintf(pointer, outlen, "%04d-%02d-%02d",year,month,mday);
 
 	if ( len == -1 ) len = outlen;
 
-	if ( to->isIndicatorSqlDa ) {
-		to->headSqlVarPtr->setSqlLen(len);
-	} else
 	if ( indicatorTo )
 		setIndicatorPtr(indicatorTo, len, to);
 
@@ -2430,18 +2454,22 @@ int OdbcConvert::convTimeToString(DescRecord * from, DescRecord * to)
 		decode_sql_time(ntime, hour, minute, second);
 	}
 
+	if ( to->isIndicatorSqlDa )
+	{
+		char text[64];
+		int len = snprintf(text, sizeof(text), "%02d:%02d:%02d", hour, minute, second);
+		return setParamText(to, pointer, text, len);
+	}
+
 	int len, outlen = to->length;
 
 	if ( nnano )
-		len = snprintf(pointer, outlen, "%02d:%02d:%02d.%04lu",hour, minute, second, nnano);
+		len = snprintf(pointer, outlen, "%02d:%02d:%02d.%04d",hour, minute, second, nnano);
 	else
 		len = snprintf(pointer, outlen, "%02d:%02d:%02d",hour, minute, second);
 
 	if ( len == -1 ) len = outlen;
 
-	if ( to->isIndicatorSqlDa ) {
-		to->headSqlVarPtr->setSqlLen(len);
-	} else
 	if ( indicatorTo )
 		setIndicatorPtr(indicatorTo, len, to);
 
@@ -2636,16 +2664,23 @@ int OdbcConvert::convDateTimeToString(DescRecord * from, DescRecord * to)
 	}
 	int len, outlen = to->length;
 
+	if ( to->isIndicatorSqlDa )
+	{
+		char text[64];
+		if ( nnano )
+			len = snprintf(text, sizeof(text), "%04d-%02d-%02d %02d:%02d:%02d.%04d",year,month,mday,hour, minute, second, nnano);
+		else
+			len = snprintf(text, sizeof(text), "%04d-%02d-%02d %02d:%02d:%02d",year,month,mday,hour, minute, second);
+		return setParamText(to, pointer, text, len);
+	}
+
 	if ( nnano )
-		len = snprintf(pointer, outlen, "%04d-%02d-%02d %02d:%02d:%02d.%04lu",year,month,mday,hour, minute, second, nnano);
+		len = snprintf(pointer, outlen, "%04d-%02d-%02d %02d:%02d:%02d.%04d",year,month,mday,hour, minute, second, nnano);
 	else
 		len = snprintf(pointer, outlen, "%04d-%02d-%02d %02d:%02d:%02d",year,month,mday,hour, minute, second);
 
 	if ( len == -1 ) len = outlen;
 
-	if ( to->isIndicatorSqlDa ) {
-		to->headSqlVarPtr->setSqlLen(len);
-	} else
 	if ( indicatorTo )
 		setIndicatorPtr(indicatorTo, len, to);
 

@@ -1805,3 +1805,115 @@ TEST_F(ParamConversionsTest, SmallAndUnsignedIntegersKeepTheirValue) {
     EXPECT_EQ(roundTrip(SQL_C_STINYINT, &st, true), "-5|-5|-5|-5.00|-5");
     EXPECT_EQ(roundTrip(SQL_C_SSHORT, &ss, true), "-7|-7|-7|-7.00|-7");
 }
+
+// ===== rebinding a parameter from a string to another C type =====
+
+// The string is sent straight from the application's buffer. After a rebind the
+// driver must neither write into that buffer nor size the parameter by the
+// length of the value it held.
+TEST_F(ParamConversionsTest, RebindFromStringLeavesTheOldBufferAlone) {
+    SKIP_ON_FIREBIRD6();
+    SQLRETURN ret = SQLPrepare(hStmt,
+        (SQLCHAR*)"INSERT INTO ODBC_TEST_PCONV (ID, VAL_VARCHAR) VALUES (?, ?)", SQL_NTS);
+    ASSERT_TRUE(SQL_SUCCEEDED(ret)) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+
+    SQLINTEGER id = 1;
+    char text[16] = "abc";
+    SQLLEN textInd = SQL_NTS;
+    SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, &id, 0, NULL);
+    SQLBindParameter(hStmt, 2, SQL_PARAM_INPUT, SQL_C_CHAR, SQL_VARCHAR, 200, 0,
+                     text, sizeof(text), &textInd);
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLExecute(hStmt))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+
+    id = 2;
+    SQLINTEGER value = 1234567;
+    SQLBindParameter(hStmt, 2, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, &value, 0, NULL);
+    SQLExecute(hStmt);
+    EXPECT_STREQ(text, "abc") << "the driver wrote into the previously bound buffer";
+
+    // Back to a string longer than the first one.
+    id = 3;
+    char longText[] = "a longer string";
+    SQLLEN longInd = SQL_NTS;
+    SQLBindParameter(hStmt, 2, SQL_PARAM_INPUT, SQL_C_CHAR, SQL_VARCHAR, 200, 0,
+                     longText, sizeof(longText), &longInd);
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLExecute(hStmt))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    Commit();
+    ReallocStmt();
+    EXPECT_EQ(readBack("VAL_VARCHAR", 1), "abc");
+    EXPECT_EQ(readBack("VAL_VARCHAR", 3), "a longer string");
+}
+
+// ===== values converted to text for a character parameter =====
+
+// A number that does not fit the column is an error, never a shorter number.
+TEST_F(ParamConversionsTest, NumberTooLongForVarcharIsAnError) {
+    SKIP_ON_FIREBIRD6();
+    ExecIgnoreError("DROP TABLE ODBC_TEST_PCONV_SHORT");
+    Commit();
+    ReallocStmt();
+    TempTable shortTable(this, "ODBC_TEST_PCONV_SHORT", "V VARCHAR(3), C CHAR(3), D VARCHAR(10)");
+
+    const auto insert = [&](const char* sql, SQLSMALLINT cType, SQLSMALLINT sqlType, SQLPOINTER value) {
+        ReallocStmt();
+        SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, cType, sqlType, 0, 0, value, 0, NULL);
+        SQLRETURN ret = SQLExecDirect(hStmt, (SQLCHAR*)sql, SQL_NTS);
+        return SQL_SUCCEEDED(ret) ? std::string("ok") : GetOdbcError(SQL_HANDLE_STMT, hStmt).substr(0, 7);
+    };
+    const char* intoV = "INSERT INTO ODBC_TEST_PCONV_SHORT (V) VALUES (?)";
+    const char* intoC = "INSERT INTO ODBC_TEST_PCONV_SHORT (C) VALUES (?)";
+    const char* intoD = "INSERT INTO ODBC_TEST_PCONV_SHORT (D) VALUES (?)";
+
+    SQLINTEGER tooLong = 123456, negative = -123, fits = 123;
+    double dbl = 1.25;
+    SQL_DATE_STRUCT date = {2024, 2, 29};
+    SQL_TIMESTAMP_STRUCT stamp = {2024, 2, 29, 1, 2, 3, 0};
+
+    EXPECT_EQ(insert(intoV, SQL_C_SLONG, SQL_INTEGER, &tooLong), "[22001]");
+    EXPECT_EQ(insert(intoC, SQL_C_SLONG, SQL_INTEGER, &tooLong), "[22001]");
+    EXPECT_EQ(insert(intoV, SQL_C_SLONG, SQL_INTEGER, &negative), "[22001]");
+    EXPECT_EQ(insert(intoV, SQL_C_DOUBLE, SQL_DOUBLE, &dbl), "[22001]");
+    EXPECT_EQ(insert(intoD, SQL_C_TYPE_TIMESTAMP, SQL_TYPE_TIMESTAMP, &stamp), "[22001]");
+
+    // Exactly as long as the column.
+    EXPECT_EQ(insert(intoV, SQL_C_SLONG, SQL_INTEGER, &fits), "ok");
+    EXPECT_EQ(insert(intoC, SQL_C_SLONG, SQL_INTEGER, &fits), "ok");
+    EXPECT_EQ(insert(intoD, SQL_C_TYPE_DATE, SQL_TYPE_DATE, &date), "ok");
+    Commit();
+    ReallocStmt();
+
+    ExecDirect("SELECT COALESCE(V, C, D) FROM ODBC_TEST_PCONV_SHORT ORDER BY 1");
+    std::string stored;
+    char buf[32];
+    SQLLEN ind;
+    while (SQL_SUCCEEDED(SQLFetch(hStmt))) {
+        SQLGetData(hStmt, 1, SQL_C_CHAR, buf, sizeof(buf), &ind);
+        stored += std::string(buf) + ";";
+    }
+    // COALESCE makes the CHAR value a VARCHAR(10).
+    EXPECT_EQ(stored, "123;123;2024-02-29;");
+    ReallocStmt();
+}
+
+// After a string, a longer number must neither be limited to the string's length
+// nor be written into the application's buffer.
+TEST_F(ParamConversionsTest, RebindFromStringToLongerNumber) {
+    SKIP_ON_FIREBIRD6();
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLPrepare(hStmt,
+        (SQLCHAR*)"INSERT INTO ODBC_TEST_PCONV (ID, VAL_VARCHAR) VALUES (?, ?)", SQL_NTS)));
+    SQLINTEGER id = 1, value = 1234567;
+    char text[16] = "abc";
+    SQLLEN textInd = SQL_NTS;
+    SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, &id, 0, NULL);
+    SQLBindParameter(hStmt, 2, SQL_PARAM_INPUT, SQL_C_CHAR, SQL_VARCHAR, 200, 0,
+                     text, sizeof(text), &textInd);
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLExecute(hStmt))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    id = 2;
+    SQLBindParameter(hStmt, 2, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, &value, 0, NULL);
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLExecute(hStmt))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_STREQ(text, "abc");
+    Commit();
+    ReallocStmt();
+    EXPECT_EQ(readBack("VAL_VARCHAR", 1), "abc");
+    EXPECT_EQ(readBack("VAL_VARCHAR", 2), "1234567");
+}
