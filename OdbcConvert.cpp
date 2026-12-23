@@ -2395,7 +2395,8 @@ int OdbcConvert::transferTagDateToDateTime(DescRecord * from, DescRecord * to)
 
 	int nday = encode_sql_date ( tagDt->day, tagDt->month, tagDt->year );
 
-	*(QUAD*)pointer = MAKEQUAD( nday, 0 );
+	const QUAD stamp = MAKEQUAD( nday, 0 );
+	memcpy(pointer, &stamp, sizeof(stamp));	// the address may not be aligned
 
 	return SQL_SUCCESS;
 }
@@ -2596,7 +2597,8 @@ int OdbcConvert::transferTagTimeToDateTime(DescRecord * from, DescRecord * to)
 	int ntime = encode_sql_time ( tagTm->hour, tagTm->minute, tagTm->second );
 	int nday = encode_sql_date ( 1, 1, 100 ); // min validate date for server
 
-	*(QUAD*)pointer = MAKEQUAD( nday, ntime );
+	const QUAD stamp = MAKEQUAD( nday, ntime );
+	memcpy(pointer, &stamp, sizeof(stamp));	// the address may not be aligned
 
 	return SQL_SUCCESS;
 }
@@ -2885,7 +2887,8 @@ int OdbcConvert::transferTagDateTimeToDateTime(DescRecord * from, DescRecord * t
 
 	ntime += tagTs->fraction / STD_TIME_SECONDS_PRECISION;
 
-	*(QUAD*)pointer = MAKEQUAD( nday, ntime );
+	const QUAD stamp = MAKEQUAD( nday, ntime );
+	memcpy(pointer, &stamp, sizeof(stamp));	// the address may not be aligned
 
 	return SQL_SUCCESS;
 }
