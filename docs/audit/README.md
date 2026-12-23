@@ -6,6 +6,7 @@ One entry per pass, newest first. Detailed reports are under `reports/`; raw res
 
 | Date | Pass | Result | Detail |
 |---|---|---|---|
+| 2026-12-22 | Fixes for the second set of rc1 blockers (#12, #16, #23, #27, #39) | Reproduced with tests first, then fixed. Windows x64: 671 passed on Firebird 3.0.14, 678 on 4.0.7 and 5.0.4. Reviewed by DeepSeek. | `tests/test_rc1_blockers_2.cpp` |
 | 2026-12-22 | Second triage pass over the 32 unverified issues | Five rc1 blockers reproduced (#12, #16, #23, #27, #39); 18 known limitations; 9 still unverified. No code changes. | [report](reports/2026-12-22/second-pass.md) |
 | 2026-12-22 | Fixes for the five rc1 blockers (#5, #7, #12, #39, #40) | Reproduced with tests first, then fixed. Windows x64: 659 passed on Firebird 3.0.14, 666 on 4.0.7 and 5.0.4. Reviewed by DeepSeek. | `tests/test_rc1_blockers.cpp` |
 | 2026-12-22 | Triage of the 40 open issues | 2 closed, 5 block v4.0.0-rc1, 4 known limitations, 28 still to verify. | [Report](reports/2026-12-22/triage.md) |

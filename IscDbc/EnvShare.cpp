@@ -69,6 +69,10 @@ bool EnvShare::addConnection (IscConnection * connect)
 		if ( connections[n] == connect )
 			return true;
 
+	// A started distributed transaction cannot take another attachment.
+	if ( transactionHandle )
+		throw SQLEXCEPTION( RUNTIME_ERROR, "a shared transaction is already active" );
+
 	connections[countConnection++] = connect;
 	return true;
 }
@@ -78,11 +82,33 @@ void EnvShare::removeConnection (IscConnection * connect)
 	for (int i = 0; i < countConnection; i++ )
 		if ( connections[i] == connect )
 		{
+			// The shared transaction cannot outlive one of its members.
+			try
+			{
+				rollback();
+			}
+			catch ( const SQLException& )
+			{
+			}
+
 			if ( i < countConnection - 1 )
 				memmove (&connections[i], &connections[i+1], sizeof(connections[0]) * (countConnection - i - 1) );
 			countConnection--;
 			break;
 		}
+}
+
+// Forgets the finished transaction in every connection that joined it.
+void EnvShare::endTransaction()
+{
+	transactionHandle = nullptr;
+
+	for (int i = 0; i < countConnection; i++ )
+	{
+		if ( connections[i]->attachment )
+			connections[i]->attachment->transactionHandle = nullptr;
+		connections[i]->transactionInfo.transactionPending = false;
+	}
 }
 
 void EnvShare::startTransaction()
@@ -109,10 +135,12 @@ void EnvShare::startTransaction()
 			transactionHandle = dtcBuilder->start( &status );
 
 			for ( i = 0; i < countConnection; i++ )
+			{
 				connections[i]->attachment->transactionHandle = transactionHandle;
+				connections[i]->transactionInfo.transactionPending = true;
+			}
 
-			dtcBuilder->dispose();
-			dtcBuilder = nullptr;
+			dtcBuilder = nullptr;		// start() disposes the builder
 		}
 		catch( const FbException& error )
 		{
@@ -145,8 +173,7 @@ void EnvShare::commit()
 		try
 		{
 			transactionHandle->commit( &status );
-			transactionHandle = nullptr;
-			connections[0]->transactionInfo.transactionPending = false;
+			endTransaction();
 		}
 		catch( const FbException& error )
 		{
@@ -166,15 +193,50 @@ void EnvShare::rollback()
 		try
 		{
 			transactionHandle->rollback( &status );
-			transactionHandle = nullptr;
-			connections[0]->transactionInfo.transactionPending = false;
+			endTransaction();
 		}
 		catch( const FbException& error )
 		{
 			if( transactionHandle ) {
 				transactionHandle->release();
-				transactionHandle = nullptr;
+				endTransaction();
 			}
+			const ISC_STATUS * statusVector = error.getStatus()->getErrors();
+			throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector [1], GDS->getIscStatusText( error.getStatus() ) );
+		}
+	}
+}
+
+void EnvShare::commitRetaining()
+{
+	if ( transactionHandle && countConnection )
+	{
+		CFbDll *GDS = connections[0]->GDS;
+		ThrowStatusWrapper status( GDS->_status );
+		try
+		{
+			transactionHandle->commitRetaining( &status );
+		}
+		catch( const FbException& error )
+		{
+			const ISC_STATUS * statusVector = error.getStatus()->getErrors();
+			throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector [1], GDS->getIscStatusText( error.getStatus() ) );
+		}
+	}
+}
+
+void EnvShare::rollbackRetaining()
+{
+	if ( transactionHandle && countConnection )
+	{
+		CFbDll *GDS = connections[0]->GDS;
+		ThrowStatusWrapper status( GDS->_status );
+		try
+		{
+			transactionHandle->rollbackRetaining( &status );
+		}
+		catch( const FbException& error )
+		{
 			const ISC_STATUS * statusVector = error.getStatus()->getErrors();
 			throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector [1], GDS->getIscStatusText( error.getStatus() ) );
 		}

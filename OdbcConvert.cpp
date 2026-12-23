@@ -1184,6 +1184,75 @@ SQLLEN * OdbcConvert::getAdressBindIndTo(char * pointer)
 	else									\
 		len = (int)sqlWcsLen( pointerFrom );	\
 
+// Signedness of an integer buffer. Server buffers are signed; application ones
+// follow their C type.
+static bool isUnsignedBuffer(const DescRecord* record)
+{
+	return !record->isIndicatorSqlDa &&
+		(record->conciseType == SQL_C_UTINYINT || record->conciseType == SQL_C_USHORT ||
+		 record->conciseType == SQL_C_ULONG || record->conciseType == SQL_C_UBIGINT);
+}
+
+template<typename Source>
+static double numberAsDouble(const DescRecord* from, Source value)
+{
+	if constexpr (std::is_integral_v<Source> && !std::is_same_v<Source, bool>)
+		if (isUnsignedBuffer(from))
+			return (double)static_cast<std::make_unsigned_t<Source>>(value);
+	return (double)value;
+}
+
+// Stores a number, failing with 22003 when an integer target cannot hold it.
+template<typename Target, typename Source>
+int OdbcConvert::storeNumber(DescRecord* from, DescRecord* to, Target* target, Source value)
+{
+	if constexpr (std::is_integral_v<Target> && !std::is_same_v<Target, bool>)
+	{
+		using Unsigned = std::make_unsigned_t<Target>;
+		const bool toUnsigned = isUnsignedBuffer(to);
+		const UQUAD signBit = (UQUAD)1 << (sizeof(Target) * 8 - 1);
+		const UQUAD highest = toUnsigned ? signBit - 1 + signBit : signBit - 1;
+		bool fits;
+		UQUAD bits = 0;
+
+		if constexpr (std::is_floating_point_v<Source>)
+		{
+			const double whole = std::trunc((double)value);
+			const double limit = (double)highest + 1.0;
+			fits = whole < limit && whole >= (toUnsigned ? 0.0 : -(double)signBit);	// NaN fails
+			if (fits)
+				bits = whole < 0 ? (UQUAD)0 - (UQUAD)(-whole) : (UQUAD)whole;
+		}
+		else
+		{
+			bool negative = false;
+			if constexpr (std::is_same_v<Source, bool>)
+				bits = value;
+			else if (isUnsignedBuffer(from))
+				bits = static_cast<std::make_unsigned_t<Source>>(value);
+			else
+			{
+				const QUAD number = static_cast<std::make_signed_t<Source>>(value);
+				negative = number < 0;
+				bits = (UQUAD)number;
+			}
+			fits = negative ? !toUnsigned && (UQUAD)0 - bits <= signBit : bits <= highest;
+		}
+
+		if (!fits)
+			return parentStmt->sqlReturn(SQL_ERROR, "22003", "Numeric value out of range");
+		*target = (Target)(Unsigned)bits;
+	}
+	else if constexpr (std::is_integral_v<Source> && !std::is_same_v<Source, bool>)
+		*target = isUnsignedBuffer(from)
+			? (Target)static_cast<std::make_unsigned_t<Source>>(value)
+			: (Target)static_cast<std::make_signed_t<Source>>(value);
+	else
+		*target = (Target)value;
+
+	return SQL_SUCCESS;
+}
+
 #define ODBCCONVERT_CONV(TYPE_FROM,C_TYPE_FROM,TYPE_TO,C_TYPE_TO)								\
 int OdbcConvert::conv##TYPE_FROM##To##TYPE_TO(DescRecord * from, DescRecord * to)				\
 {																								\
@@ -1193,9 +1262,8 @@ int OdbcConvert::conv##TYPE_FROM##To##TYPE_TO(DescRecord * from, DescRecord * to
 																								\
 	ODBCCONVERT_CHECKNULL_COMMON(C_TYPE_TO);													\
 																								\
-	*(C_TYPE_TO*)pointer=(C_TYPE_TO)*(C_TYPE_FROM*)getAdressBindDataFrom((char*)from->dataPtr);	\
-																								\
-	return SQL_SUCCESS;																			\
+	return storeNumber(from, to, (C_TYPE_TO*)pointer,	\
+					   *(C_TYPE_FROM*)getAdressBindDataFrom((char*)from->dataPtr));	\
 }																								\
 
 #define ODBCCONVERT_BIGINT_CONV( TYPE_TO, C_TYPE_TO )											\
@@ -1212,25 +1280,26 @@ int OdbcConvert::convBigintTo##TYPE_TO(DescRecord * from, DescRecord * to)						
 	if ( to->scale != from->scale )																\
 	{																							\
 		if ( to->scale > from->scale )															\
-			val *= listScale[to->scale-from->scale];											\
+		{	\
+			const QUAD factor = listScale[to->scale-from->scale];	\
+			if ( val > (std::numeric_limits<QUAD>::max)() / factor ||	\
+				 val < (std::numeric_limits<QUAD>::min)() / factor )	\
+				return parentStmt->sqlReturn(SQL_ERROR, "22003", "Numeric value out of range");	\
+			val *= factor;	\
+		}	\
 		else /* if ( to->scale < from->scale )	*/												\
 		{																						\
-			if ( to->scale )																	\
-			{																					\
-				QUAD round = 5 * listScale[from->scale - to->scale - 1];						\
-																								\
-				if ( val < 0 )																	\
-					val -= round;																\
-				else if ( val > 0 )																\
-					val += round;																\
-			}																					\
-			val /= listScale[from->scale - to->scale];											\
+			const QUAD divisor = listScale[from->scale - to->scale];	\
+			const QUAD remainder = val % divisor;	\
+			val /= divisor;	\
+			if ( to->scale && remainder >= divisor / 2 )	\
+				++val;	\
+			else if ( to->scale && remainder <= -(divisor / 2) )	\
+				--val;	\
 		}																						\
 	}																							\
 																								\
-	*(C_TYPE_TO*)pointer = (C_TYPE_TO)val;														\
-																								\
-	return SQL_SUCCESS;																			\
+	return storeNumber(from, to, (C_TYPE_TO*)pointer, val);	\
 }																								\
 
 #define ODBCCONVERT_WITH_SCALE_CONV(TYPE_FROM,C_TYPE_FROM,TYPE_TO,C_TYPE_TO)					\
@@ -1242,7 +1311,7 @@ int OdbcConvert::conv##TYPE_FROM##To##TYPE_TO##WithScale(DescRecord * from, Desc
 																								\
 	ODBCCONVERT_CHECKNULL_COMMON(C_TYPE_TO);													\
 																								\
-	double val = (double)*(C_TYPE_FROM*)getAdressBindDataFrom( (char*)from->dataPtr);			\
+	double val = numberAsDouble(from, *(C_TYPE_FROM*)getAdressBindDataFrom( (char*)from->dataPtr));			\
 																								\
 	if ( to->scale )																			\
 		val *= (QUAD)listScale[to->scale];														\
@@ -1250,9 +1319,7 @@ int OdbcConvert::conv##TYPE_FROM##To##TYPE_TO##WithScale(DescRecord * from, Desc
 	if ( from->scale )																			\
 		val /= (QUAD)listScale[from->scale];													\
 																								\
-	*(C_TYPE_TO*)pointer =	(C_TYPE_TO)val;														\
-																								\
-	return SQL_SUCCESS;																			\
+	return storeNumber(from, to, (C_TYPE_TO*)pointer, val);	\
 }																								\
 
 #define ODBCCONVERTTAG_NUMERIC_CONV(TYPE_TO,C_TYPE_TO)											\
@@ -1269,6 +1336,11 @@ int OdbcConvert::convTagNumericTo##TYPE_TO(DescRecord * from, DescRecord * to)		
 					(tagSQL_NUMERIC_STRUCT *)getAdressBindDataFrom((char*)from->dataPtr);		\
 																								\
 	val = *(QUAD*)nm->val;																		\
+	if ( val < 0 && !( val == (std::numeric_limits<QUAD>::min)() && !nm->sign ) )	\
+		return parentStmt->sqlReturn(SQL_ERROR, "22003", "Numeric value out of range");	\
+	for ( int i = sizeof(val); i < SQL_MAX_NUMERIC_LEN; ++i )	\
+		if ( nm->val[i] )	\
+			return parentStmt->sqlReturn(SQL_ERROR, "22003", "Numeric value out of range");	\
 																								\
 	if ( to->scale != nm->scale )																\
 		val = ( val * listScale[to->scale] ) / listScale[nm->scale];							\
@@ -1276,9 +1348,7 @@ int OdbcConvert::convTagNumericTo##TYPE_TO(DescRecord * from, DescRecord * to)		
 	if ( !nm->sign )																			\
 		val = -val;																				\
 																								\
-	*pointer = (C_TYPE_TO)val;																	\
-																								\
-	return SQL_SUCCESS;																			\
+	return storeNumber(from, to, pointer, val);	\
 }																								\
 
 #define ODBCCONVERTTAG_NUMERIC_CONV_FLOAT(TYPE_TO,C_TYPE_TO)									\
@@ -1345,9 +1415,7 @@ int OdbcConvert::conv##TYPE_FROM##To##TYPE_TO(DescRecord * from, DescRecord * to
 	if ( valFrom < 0 )valFrom -= 0.5;															\
 	else valFrom += 0.5;																		\
 																								\
-	*(C_TYPE_TO*)pointer = (C_TYPE_TO)valFrom;													\
-																								\
-	return SQL_SUCCESS;																			\
+	return storeNumber(from, to, (C_TYPE_TO*)pointer, valFrom);	\
 }																								\
 
 // Exact integer and scaled-integer conversion. Format independently of

@@ -82,6 +82,8 @@ private:
 	int integerToText(DescRecord* from, DescRecord* to);
 	template<class Character> int putNumberText(DescRecord* to, SQLLEN* indicator, const Character* start, size_t count, size_t whole);
 	template<class Number, class Character> int floatToText(DescRecord* from, DescRecord* to);
+	template<typename Target, typename Source>
+	int storeNumber(DescRecord* from, DescRecord* to, Target* target, Source value);
 	template<class Target, class Unit> int textToNumber(DescRecord* to, Target* target, const Unit* text, size_t length);
 	int putWideText(DescRecord* to, SQLLEN* indicator, SQLWCHAR* out, const char* text);
 	void setHeadSqlVar ( DescRecord * to );

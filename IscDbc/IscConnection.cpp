@@ -202,6 +202,12 @@ UserEvents* IscConnection::prepareUserEvents( PropertiesEvents *context, callbac
 
 void IscConnection::commit()
 {
+	if ( shareConnected )
+	{
+		environmentShare.commit();
+		return;
+	}
+
 	InfoTransaction	&tr = transactionInfo;
 
 	if ( tr.transactionHandle )
@@ -223,6 +229,12 @@ void IscConnection::commit()
 
 void IscConnection::rollback()
 {
+	if ( shareConnected )
+	{
+		environmentShare.rollback();
+		return;
+	}
+
 	InfoTransaction	&tr = transactionInfo;
 
 	if ( tr.transactionHandle )
@@ -2238,6 +2250,12 @@ int IscConnection::getDatabaseDialect()
 
 void IscConnection::commitRetaining()
 {
+	if ( shareConnected )
+	{
+		environmentShare.commitRetaining();
+		return;
+	}
+
 	InfoTransaction	&tr = transactionInfo;
 
 	if ( tr.transactionHandle )
@@ -2258,6 +2276,12 @@ void IscConnection::commitRetaining()
 
 void IscConnection::rollbackRetaining()
 {
+	if ( shareConnected )
+	{
+		environmentShare.rollbackRetaining();
+		return;
+	}
+
 	InfoTransaction	&tr = transactionInfo;
 
 	if ( tr.transactionHandle )
