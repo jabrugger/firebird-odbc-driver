@@ -3549,7 +3549,15 @@ SQLRETURN OdbcStatement::sqlPutData(SQLPOINTER value, SQLLEN size) try
 		binding->dataPtr = bytes.data();
 		binding->indicatorPtr = binding->octetLengthPtr = &size;
 		rc = (convert->*conversion)(binding, target);
-		if (!SQL_SUCCEEDED(rc)) return rc;
+		if (!SQL_SUCCEEDED(rc))
+		{
+			// The value was not taken over: give up this execution so the
+			// statement can be executed again with a different value.
+			binding->startedTransfer = false;
+			binding->dataOffset = 0;
+			parameterNeedData = 0;
+			return rc;
+		}
 	}
 	binding->startedTransfer = true;
 	putState = PutState::Data;
