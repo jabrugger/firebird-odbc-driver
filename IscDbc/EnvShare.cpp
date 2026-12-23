@@ -69,6 +69,10 @@ bool EnvShare::addConnection (IscConnection * connect)
 		if ( connections[n] == connect )
 			return true;
 
+	// A started distributed transaction cannot take another attachment.
+	if ( transactionHandle )
+		throw SQLEXCEPTION( RUNTIME_ERROR, "a shared transaction is already active" );
+
 	connections[countConnection++] = connect;
 	return true;
 }
@@ -131,7 +135,10 @@ void EnvShare::startTransaction()
 			transactionHandle = dtcBuilder->start( &status );
 
 			for ( i = 0; i < countConnection; i++ )
+			{
 				connections[i]->attachment->transactionHandle = transactionHandle;
+				connections[i]->transactionInfo.transactionPending = true;
+			}
 
 			dtcBuilder = nullptr;		// start() disposes the builder
 		}

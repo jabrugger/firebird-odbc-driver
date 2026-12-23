@@ -426,6 +426,16 @@ void IscArray::fetchArrayToString()
 
 	const char * ptSrc = (const char*)arrBufData;
 	std::string text;
+	// An apostrophe inside a quoted element is written twice.
+	auto appendQuoted = [&text](const char* value, size_t length)
+	{
+		for (size_t n = 0; n < length; ++n)
+		{
+			text += value[n];
+			if (value[n] == '\'')
+				text += '\'';
+		}
+	};
 	char number [64];
 	const bool quoted = arrTypeElement == blr_text || arrTypeElement == blr_cstring ||
 						arrTypeElement == blr_varying;
@@ -451,10 +461,10 @@ void IscArray::fetchArrayToString()
 			{
 			case blr_text :
 			case blr_cstring :
-				text.append(ptSrc, arrSizeElement);
+				appendQuoted(ptSrc, arrSizeElement);
 				break;
 			case blr_varying :
-				text.append(ptSrc, strnlen(ptSrc, arrSizeElement - 2));
+				appendQuoted(ptSrc, strnlen(ptSrc, arrSizeElement - 2));
 				break;
 			case blr_short :
 				snprintf(number, sizeof(number), "%i", *(const short*)ptSrc);
@@ -603,7 +613,15 @@ void IscArray::convStringToArray( char *data, int length )
 			if ( *ptCh != ',' )
 				nextElement = true;
 
-			lenSrc = ptCh - ptSrc;
+			// Store one apostrophe for each pair.
+			char * out = ptSrc;
+			for (const char * in = ptSrc; in < ptCh; ++in)
+			{
+				*out++ = *in;
+				if (*in == delimiter && in + 1 < ptCh && in[1] == delimiter)
+					++in;
+			}
+			lenSrc = out - ptSrc;
 		}
 		else
 		{

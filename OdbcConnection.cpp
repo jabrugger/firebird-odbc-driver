@@ -550,6 +550,10 @@ SQLRETURN OdbcConnection::sqlSetConnectAttr( SQLINTEGER attribute, SQLPOINTER va
 		postError ( "HY000", ex );
 		return SQL_ERROR;
 	}
+	catch ( const std::exception &ex )
+	{
+		return sqlReturn( SQL_ERROR, "HY000", ex.what() );
+	}
 
 	return sqlSuccess();
 }

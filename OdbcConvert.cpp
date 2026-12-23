@@ -1243,6 +1243,10 @@ int OdbcConvert::storeNumber(DescRecord* from, DescRecord* to, Target* target, S
 			return parentStmt->sqlReturn(SQL_ERROR, "22003", "Numeric value out of range");
 		*target = (Target)(Unsigned)bits;
 	}
+	else if constexpr (std::is_integral_v<Source> && !std::is_same_v<Source, bool>)
+		*target = isUnsignedBuffer(from)
+			? (Target)static_cast<std::make_unsigned_t<Source>>(value)
+			: (Target)static_cast<std::make_signed_t<Source>>(value);
 	else
 		*target = (Target)value;
 
@@ -1285,16 +1289,13 @@ int OdbcConvert::convBigintTo##TYPE_TO(DescRecord * from, DescRecord * to)						
 		}	\
 		else /* if ( to->scale < from->scale )	*/												\
 		{																						\
-			if ( to->scale )																	\
-			{																					\
-				QUAD round = 5 * listScale[from->scale - to->scale - 1];						\
-																								\
-				if ( val < 0 )																	\
-					val -= round;																\
-				else if ( val > 0 )																\
-					val += round;																\
-			}																					\
-			val /= listScale[from->scale - to->scale];											\
+			const QUAD divisor = listScale[from->scale - to->scale];	\
+			const QUAD remainder = val % divisor;	\
+			val /= divisor;	\
+			if ( to->scale && remainder >= divisor / 2 )	\
+				++val;	\
+			else if ( to->scale && remainder <= -(divisor / 2) )	\
+				--val;	\
 		}																						\
 	}																							\
 																								\
@@ -1335,6 +1336,8 @@ int OdbcConvert::convTagNumericTo##TYPE_TO(DescRecord * from, DescRecord * to)		
 					(tagSQL_NUMERIC_STRUCT *)getAdressBindDataFrom((char*)from->dataPtr);		\
 																								\
 	val = *(QUAD*)nm->val;																		\
+	if ( val < 0 && !( val == (std::numeric_limits<QUAD>::min)() && !nm->sign ) )	\
+		return parentStmt->sqlReturn(SQL_ERROR, "22003", "Numeric value out of range");	\
 	for ( int i = sizeof(val); i < SQL_MAX_NUMERIC_LEN; ++i )	\
 		if ( nm->val[i] )	\
 			return parentStmt->sqlReturn(SQL_ERROR, "22003", "Numeric value out of range");	\

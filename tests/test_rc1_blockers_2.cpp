@@ -69,6 +69,13 @@ TEST_F(Rc1Blockers2Test, EmptyFirstElementAndBigintElements) {
     EXPECT_EQ(FirstColumn("SELECT A FROM RC1B_T"), "{5000000000,-5000000000}");
 }
 
+TEST_F(Rc1Blockers2Test, ApostrophesInArrayElementsRoundTrip) {
+    ExecDirect("CREATE TABLE RC1B_T (A VARCHAR(10)[2])");
+    ASSERT_TRUE(SQL_SUCCEEDED(InsertText("{'O''Brien','b'}"))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_EQ(FirstColumn("SELECT A[1] FROM RC1B_T"), "O'Brien");
+    EXPECT_EQ(FirstColumn("SELECT A FROM RC1B_T"), "{'O''Brien','b'}");
+}
+
 // ===== #12: KEYSET_SIZE =====
 
 TEST_F(Rc1Blockers2Test, KeysetSizeDoesNotChangeRowArraySize) {
@@ -131,6 +138,15 @@ TEST_F(Rc1Blockers2Test, NarrowingParametersAreRejected) {
     EXPECT_EQ(FirstColumn("SELECT COUNT(*) FROM RC1B_T"), "1");
 }
 
+TEST_F(Rc1Blockers2Test, TinyintParameterKeepsItsSign) {
+    ExecDirect("CREATE TABLE RC1B_T (V DOUBLE PRECISION)");
+    SQLSCHAR negative = -1;
+    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_STINYINT, SQL_DOUBLE, 0, 0, &negative, 0, NULL), SQL_SUCCESS);
+    ASSERT_EQ(Run("INSERT INTO RC1B_T VALUES (?)"), SQL_SUCCESS);
+    SQLFreeStmt(hStmt, SQL_RESET_PARAMS);
+    EXPECT_EQ(FirstColumn("SELECT CAST(V AS INTEGER) FROM RC1B_T"), "-1");
+}
+
 // ===== #27: exceptions =====
 
 TEST_F(Rc1Blockers2Test, FailedCommitOnEnablingAutocommitIsReported) {
@@ -179,4 +195,36 @@ TEST_F(Rc1Blockers2Test, SharedConnectionHonoursAutocommit) {
     SQLFreeStmt(hStmt, SQL_CLOSE);
     ASSERT_EQ(SQLSetConnectAttr(hDbc, share, (SQLPOINTER)0, 0), SQL_SUCCESS);
     EXPECT_EQ(FirstColumn("SELECT COUNT(*) FROM RC1B_T"), "1");
+}
+
+TEST_F(Rc1Blockers2Test, TwoConnectionsShareOneTransaction) {
+    const SQLINTEGER share = 4000;
+    ExecDirect("CREATE TABLE RC1B_T (ID INTEGER)");
+    SQLHDBC other = SQL_NULL_HDBC;
+    ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_DBC, hEnv, &other), SQL_SUCCESS);
+    const std::string text = GetConnectionString();
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLDriverConnect(other, NULL, (SQLCHAR*)text.c_str(), SQL_NTS,
+                                               NULL, 0, NULL, SQL_DRIVER_NOPROMPT)));
+    for (SQLHDBC dbc : {hDbc, other})
+        ASSERT_EQ(SQLSetConnectAttr(dbc, SQL_ATTR_AUTOCOMMIT, (SQLPOINTER)SQL_AUTOCOMMIT_OFF, 0), SQL_SUCCESS);
+
+    // Too late to join once the transaction runs.
+    ASSERT_EQ(SQLSetConnectAttr(hDbc, share, (SQLPOINTER)1, 0), SQL_SUCCESS);
+    ASSERT_TRUE(SQL_SUCCEEDED(Run("INSERT INTO RC1B_T VALUES (1)")));
+    EXPECT_EQ(SQLSetConnectAttr(other, share, (SQLPOINTER)1, 0), SQL_ERROR);
+    SQLFreeStmt(hStmt, SQL_CLOSE);
+    EXPECT_EQ(SQLEndTran(SQL_HANDLE_DBC, hDbc, SQL_ROLLBACK), SQL_SUCCESS);
+
+    // Either member ends the transaction, including by enabling autocommit.
+    ASSERT_EQ(SQLSetConnectAttr(other, share, (SQLPOINTER)1, 0), SQL_SUCCESS);
+    ASSERT_TRUE(SQL_SUCCEEDED(Run("INSERT INTO RC1B_T VALUES (2)")));
+    SQLFreeStmt(hStmt, SQL_CLOSE);
+    EXPECT_EQ(SQLSetConnectAttr(other, SQL_ATTR_AUTOCOMMIT, (SQLPOINTER)SQL_AUTOCOMMIT_ON, 0), SQL_SUCCESS);
+    EXPECT_EQ(SQLSetConnectAttr(other, share, (SQLPOINTER)0, 0), SQL_SUCCESS);
+    EXPECT_EQ(SQLSetConnectAttr(hDbc, share, (SQLPOINTER)0, 0), SQL_SUCCESS);
+    EXPECT_EQ(FirstColumn("SELECT COUNT(*) FROM RC1B_T"), "1");
+
+    SQLEndTran(SQL_HANDLE_DBC, hDbc, SQL_ROLLBACK);
+    EXPECT_EQ(SQLDisconnect(other), SQL_SUCCESS);
+    SQLFreeHandle(SQL_HANDLE_DBC, other);
 }
