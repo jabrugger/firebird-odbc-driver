@@ -55,7 +55,7 @@ $FirebirdRid = switch ($Architecture) {
 
 # Firebird version/branch for test databases.
 # Read from environment (set by CI matrix) or fall back to defaults.
-$FirebirdVersion = if ($env:FIREBIRD_VERSION) { $env:FIREBIRD_VERSION } else { '5.0.3' }
+$FirebirdVersion = if ($env:FIREBIRD_VERSION) { $env:FIREBIRD_VERSION } else { '5.0.4' }
 $FirebirdBranch  = if ($env:FIREBIRD_BRANCH)  { $env:FIREBIRD_BRANCH  } else { '' }
 
 # Synopsis: Remove the build directory.
