@@ -86,6 +86,14 @@ else()
     return()
 endif()
 
+# This fork numbers its releases from 4.0.0. Until a v4 tag exists, the newest
+# tag belongs to the 3.x line.
+if("${ODBC_VERSION_MAJOR}.${ODBC_VERSION_MINOR}.${ODBC_VERSION_PATCH}" VERSION_LESS "4.0.0")
+    set(ODBC_VERSION_MAJOR 4)
+    set(ODBC_VERSION_MINOR 0)
+    set(ODBC_VERSION_PATCH 0)
+endif()
+
 # Determine the 4th version component (tweak/build number):
 #   - Official releases (CI, triggered by a tag push): always 0
 #   - Local/dev builds: commits_since_tag + 1 (so that on-tag dev builds = 1, next commit = 2, etc.)

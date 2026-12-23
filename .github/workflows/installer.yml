@@ -42,7 +42,7 @@ jobs:
             "/DDriverPathX86=$PWD\build32\Release\FirebirdODBC.dll" `
             "/O$PWD\out" installer\FirebirdODBC.iss
           if ($LASTEXITCODE) { throw 'ISCC failed' }
-          & $iscc /DAppVersion=4.0.0-ci /DArch=x64 /DOutputName=setup `
+          & $iscc /DAppVersion=4.0.0-rc1 /DArch=x64 /DOutputName=setup `
             "/DDriverPath=$PWD\build64\Release\FirebirdODBC.dll" `
             "/DDriverPathX86=$PWD\build32\Release\FirebirdODBC.dll" `
             "/O$PWD\out" installer\FirebirdODBC.iss
@@ -56,6 +56,12 @@ jobs:
           ./tests/installer/Test-Installer.ps1 -Setup "$PWD\out\setup.exe" -PreviousSetup "$PWD\out\previous.exe" `
             -Driver64 "$PWD\build64\Release\FirebirdODBC.dll" `
             -Driver32 "$PWD\build32\Release\FirebirdODBC.dll"
+
+      - name: Upload the tested installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-x64-test
+          path: out/setup.exe
 
       - name: Upload installer log
         if: failure()

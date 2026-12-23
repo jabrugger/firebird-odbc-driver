@@ -14,6 +14,8 @@ en Windows x64 sobre Firebird 3.0.14, 4.0.7 y 5.0.4, la cobertura de pruebas y l
 
 ## Descargas
 
+Notas de versión: [4.0.0-rc1](docs/releases/v4.0.0-rc1.es.md) (todavía sin publicar).
+
 El último release se descarga desde la página de [GitHub Releases](https://github.com/jabrugger/firebird-odbc-driver/releases).
 
 | Plataforma | Archivos |
