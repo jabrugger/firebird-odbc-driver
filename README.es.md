@@ -25,6 +25,8 @@ El último release se descarga desde la página de [GitHub Releases](https://git
 
 ## Parámetros de la cadena de conexión
 
+Transacciones, hilos, cursores, procedimientos, arrays y Clarion están en [Uso del driver](docs/usage.es.md).
+
 ### Parámetros obligatorios
 
 | Parámetro | Alias | Descripción | Ejemplo |

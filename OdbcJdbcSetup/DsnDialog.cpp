@@ -97,8 +97,6 @@ void initCodePageTranslate( int userLCID )
 
 using namespace IscDbcLibrary;
 
-HINSTANCE instanceHtmlHelp = NULL;
-
 BOOL CALLBACK wndprocDsnDialog( HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam);
 void ProcessCDError(DWORD dwErrorCode, HWND hWnd);
 
@@ -109,7 +107,6 @@ CDsnDialog::CDsnDialog( HWND hDlgParent,
 {
 	m_hWndDlg = NULL;
 	m_hWndParent = hDlgParent;
-	hwndHtmlHelp = NULL;
 
 	m_database = "";
 	m_client = "";
@@ -136,12 +133,6 @@ CDsnDialog::CDsnDialog( HWND hDlgParent,
 	drivers = jdbcDrivers;
 	charsets = jdbcCharsets;
 	useshemas = useShemasIdentifier;
-}
-
-CDsnDialog::~CDsnDialog()
-{
-	if ( instanceHtmlHelp && hwndHtmlHelp )
-		PostMessage( hwndHtmlHelp, WM_DESTROY, (WPARAM)0, (LPARAM)0 );
 }
 
 void CDsnDialog::SetDisabledDlgItem(HWND hDlg, int ID, BOOL bDisabled)
@@ -547,49 +538,16 @@ BOOL CDsnDialog::OnInitDialog( HWND hDlg )
 
 #ifdef _WINDOWS
 
-#ifndef _WIN64
-#define DWORD_PTR DWORD
-#endif
-
-void CDsnDialog::WinHtmlHelp( HWND hDlg )
+void CDsnDialog::ShowHelp( HWND hDlg )
 {
-#ifdef UNICODE
-	#define HTMLHELP_PROC "HtmlHelpW"
-#else
-	#define HTMLHELP_PROC "HtmlHelpA"
-#endif
+	const bool spanish = currentCP >= 0 && translate[currentCP].userLCID == 0x040a;
+	const char *page = spanish
+		? "https://github.com/jabrugger/firebird-odbc-driver/blob/master/docs/usage.es.md"
+		: "https://github.com/jabrugger/firebird-odbc-driver/blob/master/docs/usage.md";
 
-	if ( !instanceHtmlHelp )
-	{
-		// Only System32 is searched, for the library and for those it needs.
-		instanceHtmlHelp = LoadLibraryExA("hhctrl.ocx", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-	
-		if ( !instanceHtmlHelp )
-			return;
-	}
-
-	typedef HWND (WINAPI *HtmlHelpProc)( HWND hwndCaller, LPCSTR pszFile, UINT uCommand, DWORD_PTR dwData);
-
-	HtmlHelpProc fn = (HtmlHelpProc)GetProcAddress( instanceHtmlHelp, HTMLHELP_PROC );
-
-	if ( !fn )
-	{
-		FreeLibrary( instanceHtmlHelp );
-		instanceHtmlHelp = NULL;
-		return;
-	}
-
-	char fileName [512];
-
-	GetModuleFileName( m_hInstance, fileName, sizeof ( fileName ) );
-
-	char *tail = strrchr( fileName, '\\' );
-	if ( !tail )
-		return;
-	++tail;
-	snprintf( tail, fileName + sizeof ( fileName ) - tail, "%s.chm", DRIVER_NAME );
-
-	hwndHtmlHelp = fn( hDlg, (LPCSTR)fileName, 0, 0 );
+	// Without a browser, show where the guide is.
+	if ( (INT_PTR)ShellExecuteA( hDlg, "open", page, NULL, NULL, SW_SHOWNORMAL ) <= 32 )
+		MessageBoxA( hDlg, page, _TR( IDS_BUTTON_HELP_ODBC, "Help" ), MB_ICONINFORMATION | MB_OK );
 }
 
 #endif
@@ -704,7 +662,7 @@ BOOL CALLBACK wndprocDsnDialog( HWND hDlg, UINT message, WPARAM wParam, LPARAM l
 			break;
 
         case IDC_HELP_ODBC:
-			dsnDialog->WinHtmlHelp( hDlg );
+			dsnDialog->ShowHelp( hDlg );
 			break;
 
         case IDOK:
