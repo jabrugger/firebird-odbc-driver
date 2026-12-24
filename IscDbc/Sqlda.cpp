@@ -844,6 +844,43 @@ int Sqlda::getPrecision(int index)
 	return var->sqllen;
 }
 
+int Sqlda::getOctetLength(int index)
+{
+	int realSqlType;
+
+	switch ( getColumnType( index, realSqlType ) )
+	{
+	case JDBC_CHAR:
+	case JDBC_VARCHAR:
+		return describedSqlProperties( index )->sqllen;
+	case JDBC_WCHAR:
+	case JDBC_WVARCHAR:
+		return getPrecision( index ) * (int)sizeof ( SQLWCHAR );
+	case JDBC_NUMERIC:
+	case JDBC_DECIMAL:
+		return getPrecision( index ) + 2;	// as text: sign and decimal point
+	case JDBC_BOOLEAN:
+	case JDBC_TINYINT:
+		return 1;
+	case JDBC_SMALLINT:
+		return 2;
+	case JDBC_INTEGER:
+	case JDBC_REAL:
+		return 4;
+	case JDBC_BIGINT:
+	case JDBC_DOUBLE:
+		return 8;
+	case JDBC_DATE:
+		return sizeof ( tagDATE_STRUCT );
+	case JDBC_TIME:
+		return sizeof ( tagTIME_STRUCT );
+	case JDBC_TIMESTAMP:
+		return sizeof ( tagTIMESTAMP_STRUCT );
+	}
+
+	return getPrecision( index );
+}
+
 int Sqlda::getNumPrecRadix(int index)
 {
 	CAttrSqlVar *var = Var(index);

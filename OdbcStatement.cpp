@@ -319,15 +319,14 @@ SQLRETURN OdbcStatement::sqlTables(SQLCHAR * catalog, int catLength,
 		std::vector<char> typeStorage(typeStringText.size() + 1);
 		char* p = typeStorage.data();
 
-		const char *typeVector [16];
-		int numberTypes = 0;
+		std::vector<const char*> types;
 
-		for (const char *q = typeString; *q && numberTypes < 16;)
+		for (const char *q = typeString; *q;)
 			if (*q == ' ')
 				++q;
 			else
 			{
-				typeVector [numberTypes++] = p;
+				types.push_back (p);
 				if (*q == '\'')
 				{
 					for (++q; *q && *q++ != '\'';)
@@ -341,7 +340,7 @@ SQLRETURN OdbcStatement::sqlTables(SQLCHAR * catalog, int catLength,
 				*p++ = 0;
 			}
 		DatabaseMetaData *metaData = connection->getMetaData();
-		setResultSet (metaData->getTables (cat, scheme, tbl, numberTypes, typeVector));
+		setResultSet (metaData->getTables (cat, scheme, tbl, (int)types.size(), types.data()));
 	}
 	catch (const SQLException &ex)
 	{
@@ -556,11 +555,13 @@ SQLRETURN OdbcStatement::sqlPrepare(SQLCHAR * sql, int sqlLength)
 		return SQL_ERROR;
 	}
 
+	prepared = true;
 	return sqlSuccess();
 }
 
 void OdbcStatement::releaseStatement()
 {
+	prepared = false;
 	eof = false;
 	numberColumns = 0;
 	releaseResultSet();
@@ -744,6 +745,9 @@ SQLRETURN OdbcStatement::sqlBindCol(int column, int targetType, SQLPOINTER targe
 			}
 		}
 
+		if ( implementationRowDescriptor->isDefined() && column > implementationRowDescriptor->headCount )
+			return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
+
 		DescRecord *record = applicationRowDescriptor->getDescRecord (column);
 
 		record->parameterType = SQL_PARAM_OUTPUT;
@@ -760,9 +764,6 @@ SQLRETURN OdbcStatement::sqlBindCol(int column, int targetType, SQLPOINTER targe
 
 		if ( implementationRowDescriptor->isDefined() )
 		{
-			if ( column > implementationRowDescriptor->headCount )
-				return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
-
 			if ( !column )
 			{
 				DescRecord *imprec = implementationRowDescriptor->getDescRecord (column);
@@ -1562,7 +1563,7 @@ SQLRETURN OdbcStatement::sqlSetScrollOptions (SQLUSMALLINT fConcurrency, SQLLEN 
         if ( crowKeyset > crowRowset )
             InfoType = SQL_KEYSET_CURSOR_ATTRIBUTES2;
         else
-			return sqlReturn (SQL_ERROR, "S1107", "Row value out of range");
+			return sqlReturn (SQL_ERROR, "HY107", "Row value out of range");
         break;
     }
 
@@ -1589,11 +1590,11 @@ SQLRETURN OdbcStatement::sqlSetScrollOptions (SQLUSMALLINT fConcurrency, SQLLEN 
 			bOk = true;
 		break;
 	default:
-		return sqlReturn (SQL_ERROR, "S1108", "Concurrency option out of range");
+		return sqlReturn (SQL_ERROR, "HY108", "Concurrency option out of range");
 	}
 
 	if ( bOk == false )
-		return sqlReturn (SQL_ERROR, "S1C00", "Driver not capable");
+		return sqlReturn (SQL_ERROR, "HYC00", "Optional feature not implemented");
 
 	if ( crowKeyset > crowRowset )
 		sqlSetStmtAttr(SQL_ATTR_CURSOR_TYPE, (SQLPOINTER)SQL_CURSOR_KEYSET_DRIVEN, 0);
@@ -1670,6 +1671,16 @@ void OdbcStatement::descriptorDeleted( OdbcDesc *descriptor )
 	}
 }
 
+void OdbcStatement::closeCursor()
+{
+	setPreCursorName = false;
+	releaseResultSet();
+	statement->close();
+	implementationParamDescriptor->setDefined( false );
+	implementationParamDescriptor->clearPrepared();
+	applicationParamDescriptor->clearPrepared();
+}
+
 SQLRETURN OdbcStatement::sqlFreeStmt(int option)
 {
 	clearErrors();
@@ -1681,12 +1692,7 @@ SQLRETURN OdbcStatement::sqlFreeStmt(int option)
 		switch (option)
 		{
 		case SQL_CLOSE:
-			setPreCursorName = false;
-			releaseResultSet();
-			statement->close();
-			implementationParamDescriptor->setDefined( false );
-			implementationParamDescriptor->clearPrepared();
-			applicationParamDescriptor->clearPrepared();
+			closeCursor();
 			break;
 
 		case SQL_UNBIND:
@@ -1697,9 +1703,8 @@ SQLRETURN OdbcStatement::sqlFreeStmt(int option)
 			releaseParameters();
 			break;
 		
-		case SQL_DROP:
-			statement->release();
-			break;
+		default:	// SQL_DROP is done by the entry point
+			return sqlReturn (SQL_ERROR, "HY092", "Invalid attribute/option identifier");
 		}
 	}
 	catch (const SQLException &ex)
@@ -1883,6 +1888,9 @@ SQLRETURN OdbcStatement::sqlNumResultCols(SWORD * columns)
 SQLRETURN OdbcStatement::sqlNumParams(SWORD * params)
 {
 	clearErrors();
+
+	if ( !prepared )
+		return sqlReturn (SQL_ERROR, "HY010", "Function sequence error");
 	
 	if ( statement->isActive() )
 		try
@@ -1923,7 +1931,7 @@ SQLRETURN OdbcStatement::sqlDescribeCol(int col,
 		int realSqlType;
 		StatementMetaData *metaData = getStatementMetaDataIRD();
 
-		if ( col > metaData->getColumnCount() )
+		if ( col < 1 || col > metaData->getColumnCount() )
 			return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
 
 		const char *name = metaData->getColumnLabel (col);
@@ -2109,6 +2117,9 @@ SQLRETURN OdbcStatement::sqlExecute()
 	clearErrors();
 	int retcode;
 
+	if ( !prepared )
+		return sqlReturn (SQL_ERROR, "HY010", "Function sequence error");
+
 	try
 	{
 		enFetch = NoneFetch;
@@ -2228,8 +2239,11 @@ SQLRETURN OdbcStatement::sqlDescribeParam(int parameter, SWORD * sqlType, SQLULE
 	int paramCount = ipd->metaDataIn->getColumnCount();
 	int realSqlType;
 
-	if ( statement->isActiveProcedure() && parameter > paramCount )
+	if ( parameter > paramCount )
 	{
+		if ( !statement->isActiveProcedure() )
+			return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
+
 		metaData = implementationParamDescriptor->metaDataOut;
 		parameter -= paramCount;
 
@@ -2277,7 +2291,13 @@ SQLRETURN OdbcStatement::sqlBindParameter(int parameter, int type, int cType,
 	clearErrors();
 
 	if (parameter <= 0)
-		return sqlReturn (SQL_ERROR, "S1093", "Invalid parameter number");
+		return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
+
+	if (type != SQL_PARAM_INPUT && type != SQL_PARAM_OUTPUT && type != SQL_PARAM_INPUT_OUTPUT)
+		return sqlReturn (SQL_ERROR, "HY105", "Invalid parameter type");
+
+	if (bufferLength < 0 && bufferLength != SQL_SETPARAM_VALUE_MAX)
+		return sqlReturn (SQL_ERROR, "HY090", "Invalid string or buffer length");
 
 	int parametersNeeded = parameter;
 
@@ -2437,7 +2457,7 @@ SQLRETURN OdbcStatement::sqlBindParameter(int parameter, int type, int cType,
 			break;
 
 		default:
-			return sqlReturn (SQL_ERROR, "S1C00", "Driver not capable");
+			return sqlReturn (SQL_ERROR, "HY003", "Invalid application buffer type");
 		}
 
 		DescRecord *record = applicationParamDescriptor->getDescRecord (parameter);
@@ -2648,10 +2668,12 @@ SQLRETURN OdbcStatement::sqlCloseCursor()
 {
 	clearErrors();
 
+	if ( !resultSet )
+		return sqlReturn (SQL_ERROR, "24000", "Invalid cursor state");
+
 	try
 	{
-		setPreCursorName = false;
-		releaseResultSet();
+		closeCursor();
 	}
 	catch (const SQLException &ex)
 	{
@@ -3479,12 +3501,12 @@ SQLRETURN OdbcStatement::executeCommit()
 		}
 		catch (const SQLException &ex)
 		{
-			postError( "S1000", ex );
+			postError( "HY000", ex );
 			return SQL_ERROR;
 		}
 		catch (const std::exception &ex)
 		{
-			postError( "S1000", ex );
+			postError( "HY000", ex );
 			return SQL_ERROR;
 		}
 	}
@@ -3505,12 +3527,12 @@ SQLRETURN OdbcStatement::executeRollback()
 		}
 		catch (const SQLException &ex)
 		{
-			postError( "S1000", ex );
+			postError( "HY000", ex );
 			return SQL_ERROR;
 		}
 		catch (const std::exception &ex)
 		{
-			postError( "S1000", ex );
+			postError( "HY000", ex );
 			return SQL_ERROR;
 		}
 	}
@@ -3897,6 +3919,43 @@ SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int lengt
 {
 	clearErrors();
 
+	const uintptr_t number = (uintptr_t) ptr;
+	bool valid = true;
+	bool changesCursor = false;
+
+	switch (attribute)
+	{
+	case SQL_ATTR_PARAMSET_SIZE:
+	case SQL_ATTR_ROW_ARRAY_SIZE:
+	case SQL_ROWSET_SIZE:
+		valid = number != 0;
+		break;
+	case SQL_ATTR_RETRIEVE_DATA:
+		valid = number <= SQL_RD_ON;
+		break;
+	case SQL_ATTR_CONCURRENCY:
+		valid = number >= SQL_CONCUR_READ_ONLY && number <= SQL_CONCUR_VALUES;
+		changesCursor = (intptr_t) number != currency;
+		break;
+	case SQL_ATTR_CURSOR_TYPE:
+		valid = number <= SQL_CURSOR_STATIC;
+		changesCursor = (intptr_t) number != cursorType;
+		break;
+	case SQL_ATTR_CURSOR_SCROLLABLE:
+		valid = number <= SQL_SCROLLABLE;
+		changesCursor = (intptr_t) number != cursorScrollable;
+		break;
+	case SQL_ATTR_CURSOR_SENSITIVITY:
+		valid = number <= SQL_SENSITIVE;
+		changesCursor = (intptr_t) number != cursorSensitivity;
+		break;
+	}
+
+	if (!valid)
+		return sqlReturn (SQL_ERROR, "HY024", "Invalid attribute value");
+	if (changesCursor && resultSet)
+		return sqlReturn (SQL_ERROR, "24000", "Invalid cursor state");
+
 	try
 	{
 		switch (attribute)
@@ -4096,33 +4155,45 @@ SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int lengt
 		    break;
 
 		case SQL_ATTR_APP_ROW_DESC:
-			applicationRowDescriptor = (OdbcDesc *)ptr;
-			if ( !applicationRowDescriptor )
-				applicationRowDescriptor = saveApplicationRowDescriptor;
-			if ( applicationRowDescriptor != saveApplicationRowDescriptor
-				&& applicationRowDescriptor->headAllocType == SQL_DESC_ALLOC_AUTO )
 			{
-				applicationRowDescriptor = saveApplicationRowDescriptor;
-				return sqlReturn (SQL_ERROR, "HY017", "Invalid use of an automatically allocated descriptor handle");
+				OdbcDesc *descriptor = ptr ? (OdbcDesc *)ptr : saveApplicationRowDescriptor;
+				if ( descriptor != saveApplicationRowDescriptor )
+				{
+					if ( !descriptor->matchesHandleType (SQL_HANDLE_DESC) || descriptor->getConnection() != connection )
+						return sqlReturn (SQL_ERROR, "HY024", "The descriptor belongs to another connection");
+					if ( descriptor->headAllocType == SQL_DESC_ALLOC_AUTO )
+						return sqlReturn (SQL_ERROR, "HY017", "Invalid use of an automatically allocated descriptor handle");
+				}
+				applicationRowDescriptor = descriptor;
 			}
 			TRACE02(SQL_ATTR_APP_ROW_DESC,(intptr_t) applicationRowDescriptor);
 			break;
 
 		case SQL_ATTR_APP_PARAM_DESC:
-			applicationParamDescriptor = (OdbcDesc *)ptr;
-			if ( !applicationParamDescriptor )
-				applicationParamDescriptor = saveApplicationParamDescriptor;
-			if ( applicationParamDescriptor != saveApplicationParamDescriptor
-				&& applicationParamDescriptor->headAllocType == SQL_DESC_ALLOC_AUTO )
 			{
-				applicationParamDescriptor = saveApplicationParamDescriptor;
-				return sqlReturn (SQL_ERROR, "HY017", "Invalid use of an automatically allocated descriptor handle");
+				OdbcDesc *descriptor = ptr ? (OdbcDesc *)ptr : saveApplicationParamDescriptor;
+				if ( descriptor != saveApplicationParamDescriptor )
+				{
+					if ( !descriptor->matchesHandleType (SQL_HANDLE_DESC) || descriptor->getConnection() != connection )
+						return sqlReturn (SQL_ERROR, "HY024", "The descriptor belongs to another connection");
+					if ( descriptor->headAllocType == SQL_DESC_ALLOC_AUTO )
+						return sqlReturn (SQL_ERROR, "HY017", "Invalid use of an automatically allocated descriptor handle");
+				}
+				applicationParamDescriptor = descriptor;
 			}
 			TRACE02(SQL_ATTR_APP_PARAM_DESC,(intptr_t) applicationParamDescriptor);
 			break;
 
-		default:
+		case SQL_ATTR_METADATA_ID:				// 10014
+			if (ptr)
+				return sqlReturn (SQL_ERROR, "HYC00", "Optional feature not implemented");
+			break;
+
+		case SQL_ATTR_SIMULATE_CURSOR:			// 10
 			return sqlReturn (SQL_ERROR, "HYC00", "Optional feature not implemented");
+
+		default:
+			return sqlReturn (SQL_ERROR, "HY092", "Invalid attribute/option identifier");
 		}
 	}
 	catch (const SQLException &ex)
@@ -4192,6 +4263,11 @@ SQLRETURN OdbcStatement::sqlColAttribute( int column, int fieldId, SQLPOINTER at
 	try
 	{
 		StatementMetaData *metaData = getStatementMetaDataIRD();
+
+		if ( fieldId != SQL_COLUMN_COUNT && fieldId != SQL_DESC_COUNT
+			&& ( column < 1 || column > metaData->getColumnCount() ) )
+			return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
+
 		switch (fieldId)
 		{
 		case SQL_DESC_LABEL:
@@ -4205,7 +4281,9 @@ SQLRETURN OdbcStatement::sqlColAttribute( int column, int fieldId, SQLPOINTER at
 			break;
 
 		case SQL_DESC_UNNAMED:
-			value = (metaData->getColumnLabel (column)) ? SQL_NAMED : SQL_UNNAMED;
+			string = metaData->getColumnLabel (column);
+			value = ( string && *string ) ? SQL_NAMED : SQL_UNNAMED;
+			string = NULL;
 			break;
 
 		case SQL_DESC_UNSIGNED:
@@ -4229,14 +4307,17 @@ SQLRETURN OdbcStatement::sqlColAttribute( int column, int fieldId, SQLPOINTER at
 			value = metaData->getColumnType (column, realSqlType);
 			break;
 
-		case SQL_COLUMN_LENGTH:
+		case SQL_COLUMN_LENGTH:		// ODBC 2: the size of the transferred data
+		case SQL_DESC_OCTET_LENGTH:
+			value = metaData->getOctetLength (column);
+			break;
+
 		case SQL_DESC_LENGTH:
 			value = metaData->getColumnDisplaySize (column);
 			break;
 
 		case SQL_COLUMN_PRECISION:
 		case SQL_DESC_PRECISION:
-		case SQL_DESC_OCTET_LENGTH:
 			value = metaData->getPrecision (column);
 			break;
 

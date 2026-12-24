@@ -59,6 +59,11 @@ int IscStatementMetaData::getPrecision(int index)
 	return sqlda->getPrecision (index);
 }
 
+int IscStatementMetaData::getOctetLength(int index)
+{
+	return sqlda->getOctetLength (index);
+}
+
 int IscStatementMetaData::getNumPrecRadix(int index)
 {
 	return sqlda->getNumPrecRadix (index);

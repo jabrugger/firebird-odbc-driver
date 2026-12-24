@@ -93,7 +93,9 @@ public:
 	SQLRETURN sqlGetDescRec(SQLSMALLINT recNumber, SQLCHAR *Name, SQLSMALLINT BufferLength, SQLSMALLINT *StringLengthPtr, 
 							SQLSMALLINT *TypePtr, SQLSMALLINT *SubTypePtr, SQLLEN *LengthPtr, SQLSMALLINT *PrecisionPtr, 
 							SQLSMALLINT *ScalePtr, SQLSMALLINT *NullablePtr);
-	SQLRETURN sqlSetDescRec( SQLSMALLINT recNumber, SQLSMALLINT type, SQLSMALLINT subType, SQLINTEGER length,
+	DescRecord* getDescribedRecord( int recNumber );
+	SQLLEN getOctetLength( int recNumber, DescRecord *record );
+	SQLRETURN sqlSetDescRec( SQLSMALLINT recNumber, SQLSMALLINT type, SQLSMALLINT subType, SQLLEN length,
 							SQLSMALLINT	precision, SQLSMALLINT scale, SQLPOINTER dataPtr, 
 							SQLLEN *stringLengthPtr, SQLLEN *indicatorPtr);
 

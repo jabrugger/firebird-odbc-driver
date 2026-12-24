@@ -73,6 +73,7 @@
 //
 //////////////////////////////////////////////////////////////////////
 
+#include <exception>
 #include <string>
 #include <vector>
 #include <stdio.h>
@@ -345,7 +346,13 @@ OdbcConnection::OdbcConnection(OdbcEnv *parent)
 
 OdbcConnection::~OdbcConnection()
 {
-	releaseObjects();
+	try
+	{
+		releaseObjects();
+	}
+	catch (...)		// nobody is left to be told
+	{
+	}
 
 	// Unlink from the environment's connection list. The caller of the
 	// destructor (SQLFreeConnect / SQLFreeHandle(DBC)) holds the environment
@@ -402,11 +409,22 @@ void OdbcConnection::releaseObjects()
 		delete descriptor;
 	}
 
-	if ( connection )
-		connection->close();
+	std::exception_ptr failure;
+	try
+	{
+		if ( connection )
+			connection->close();
+	}
+	catch (...)
+	{
+		failure = std::current_exception();
+	}
 
 	if ( share )
 		share->unlockShare();
+
+	if ( failure )
+		std::rethrow_exception( failure );
 }
 
 OdbcConnection* OdbcConnection::getConnection()
@@ -519,6 +537,17 @@ SQLRETURN OdbcConnection::sqlSetConnectAttr( SQLINTEGER attribute, SQLPOINTER va
 
 		//Added by CA
 	case SQL_ATTR_TXN_ISOLATION:
+		switch ( (intptr_t)value )
+		{
+		case SQL_TXN_READ_UNCOMMITTED:
+		case SQL_TXN_READ_COMMITTED:
+		case SQL_TXN_REPEATABLE_READ:
+		case SQL_TXN_SERIALIZABLE:
+		case 0x10:	// SQL_TXN_VERSIONING of ODBC 2
+			break;
+		default:
+			return sqlReturn (SQL_ERROR, "HY024", "Invalid attribute value");
+		}
 		transactionIsolation = (intptr_t)value;
 		if ( connection )
 			connection->setTransactionIsolation( (intptr_t) value );
@@ -536,6 +565,8 @@ SQLRETURN OdbcConnection::sqlSetConnectAttr( SQLINTEGER attribute, SQLPOINTER va
 		break;
 
 	case SQL_ATTR_ACCESS_MODE:
+		if ( (uintptr_t)value > SQL_MODE_READ_ONLY )
+			return sqlReturn (SQL_ERROR, "HY024", "Invalid attribute value");
 		accessMode = (intptr_t)value;
 		break;
 
@@ -1155,34 +1186,48 @@ SQLRETURN OdbcConnection::sqlDisconnect()
 	if (connection->getTransactionPending())
 		return sqlReturn (SQL_ERROR, "25000", "Invalid transaction state");
 
-	auto handle_error = [&](const char* state, auto& ex) ->  SQLRETURN
+	// The connection is always freed. What goes wrong meanwhile is a warning.
+	auto warn = [&](auto& ex)
 	{
-		postError("01002", ex);
-		connection = NULL;
-		connected = false;
-		return SQL_SUCCESS_WITH_INFO;
+		postError ("01002", ex);
+	};
+	auto attempt = [&](auto&& action) -> bool
+	{
+		try
+		{
+			action();
+			return true;
+		}
+		catch (const SQLException &ex)
+		{
+			warn (ex);
+		}
+		catch (const std::exception &ex)
+		{
+			warn (ex);
+		}
+		return false;
 	};
 
-	try
+	// Commit the autocommit transaction, but retain it if a cursor is still
+	// open: commit() would end the transaction right under the open cursor
+	// and closing it later (in releaseObjects) throws on Firebird 3. The
+	// statement teardown in releaseObjects() closes the cursor and commits
+	// the retained transaction for good.
+	if ( !attempt( [&] { connection->commitAuto(); } ) && !connection->isSharedTransaction() )
 	{
-		// Commit the autocommit transaction, but retain it if a cursor is still
-		// open: commit() would end the transaction right under the open cursor
-		// and closing it later (in releaseObjects) throws on Firebird 3. The
-		// statement teardown in releaseObjects() closes the cursor and commits
-		// the retained transaction for good.
-		connection->commitAuto();
-		releaseObjects();
-		connection = NULL;
-		connected = false;
+		try
+		{
+			connection->rollbackAuto();
+		}
+		catch (...)
+		{
+		}
 	}
-	catch (const SQLException &ex)
-	{
-		return handle_error("01002", ex);
-	}
-	catch (const std::exception &ex)
-	{
-		return handle_error("01002", ex);
-	}
+
+	attempt( [&] { releaseObjects(); } );
+	connection = NULL;
+	connected = false;
 
 	return sqlSuccess();
 }
@@ -1204,6 +1249,7 @@ SQLRETURN OdbcConnection::sqlGetInfo( SQLUSMALLINT type, SQLPOINTER ptr, SQLSMAL
 	const char *string = item->value;
 	uintptr_t value = (uintptr_t) item->value;
 	DatabaseMetaData *metaData = NULL;
+	SQLSMALLINT unusedLength;
 
 	if (connection)
 		metaData = connection->getMetaData();
@@ -1222,16 +1268,19 @@ SQLRETURN OdbcConnection::sqlGetInfo( SQLUSMALLINT type, SQLPOINTER ptr, SQLSMAL
 	switch (type)
 	{
 	case SQL_FBGETPAGEDB:
-		metaData->getSqlStrPageSizeBd(ptr,maxLength,actualLength);
-		return SQL_SUCCESS;
+		if ( metaData->getSqlStrPageSizeBd(ptr,maxLength,actualLength ? actualLength : &unusedLength) < 0 )
+			return sqlReturn (SQL_ERROR, "HY000", "Unable to read the database information");
+		return sqlSuccess();
 
 	case SQL_FBGETWALDB:
-		metaData->getSqlStrWalInfoBd(ptr,maxLength,actualLength);
-		return SQL_SUCCESS;
+		if ( metaData->getSqlStrWalInfoBd(ptr,maxLength,actualLength ? actualLength : &unusedLength) < 0 )
+			return sqlReturn (SQL_ERROR, "HY000", "Unable to read the database information");
+		return sqlSuccess();
 
 	case SQL_FBGETSTATINFODB:
-		metaData->getStrStatInfoBd(ptr,maxLength,actualLength);
-		return SQL_SUCCESS;
+		if ( metaData->getStrStatInfoBd(ptr,maxLength,actualLength ? actualLength : &unusedLength) < 0 )
+			return sqlReturn (SQL_ERROR, "HY000", "Unable to read the database information");
+		return sqlSuccess();
 
 	case SQL_CURSOR_COMMIT_BEHAVIOR:
 		if (metaData->supportsOpenCursorsAcrossCommit())
@@ -1304,7 +1353,7 @@ SQLRETURN OdbcConnection::sqlGetInfo( SQLUSMALLINT type, SQLPOINTER ptr, SQLSMAL
 			value |= SQL_SU_PROCEDURE_INVOCATION;
 		if (metaData->supportsSchemasInTableDefinitions())
 			value |= SQL_SU_TABLE_DEFINITION;
-		if (metaData->supportsCatalogsInIndexDefinitions())
+		if (metaData->supportsSchemasInIndexDefinitions())
 			value |= SQL_SU_INDEX_DEFINITION;
 		if (metaData->supportsSchemasInPrivilegeDefinitions())
 			value |= SQL_SU_PRIVILEGE_DEFINITION;
@@ -1341,12 +1390,12 @@ SQLRETURN OdbcConnection::sqlGetInfo( SQLUSMALLINT type, SQLPOINTER ptr, SQLSMAL
 		break;
 
 	case SQL_DRIVER_HDBC:
-		value = (uintptr_t) this;
-		break;
-
 	case SQL_DRIVER_HENV:
-		value = (uintptr_t) env;
-		break;
+		if (ptr)
+			*(SQLHANDLE*) ptr = type == SQL_DRIVER_HDBC ? (SQLHANDLE) this : (SQLHANDLE) env;
+		if (actualLength)
+			*actualLength = sizeof (SQLHANDLE);
+		return sqlSuccess();
 
 	case SQL_USER_NAME:
 		string = account;
@@ -1790,6 +1839,9 @@ SQLRETURN OdbcConnection::sqlEndTran(int operation)
 {
 	clearErrors();
 
+	if (operation != SQL_COMMIT && operation != SQL_ROLLBACK)
+		return sqlReturn (SQL_ERROR, "HY012", "Invalid transaction operation code");
+
 	if (connection)
 		try
 		{
@@ -1805,12 +1857,12 @@ SQLRETURN OdbcConnection::sqlEndTran(int operation)
 		}
 		catch (const SQLException &ex)
 		{
-			postError ("S1000", ex);
+			postError ("HY000", ex);
 			return SQL_ERROR;
 		}
 		catch (const std::exception &ex)
 		{
-			postError ("S1000", ex);
+			postError ("HY000", ex);
 			return SQL_ERROR;
 		}
 
@@ -2067,7 +2119,7 @@ void OdbcConnection::expandConnectParameters()
 
 		if ( !(defOptions & DEF_SAFETHREAD) )
 		{
-			options = readAttribute(SETUP_SAFETHREAD);
+			options = readAttributeFileDSN (SETUP_SAFETHREAD);
 
 			if(*(const char *)options == 'N')
 				safeThread = false;
@@ -2083,7 +2135,7 @@ void OdbcConnection::expandConnectParameters()
 
 		if ( !(defOptions & DEF_SENSITIVE) )
 		{
-			options = readAttribute(SETUP_SENSITIVE);
+			options = readAttributeFileDSN (SETUP_SENSITIVE);
 
 			if(*(const char *)options == 'Y')
 				sensitiveIdentifier = true;
@@ -2091,7 +2143,7 @@ void OdbcConnection::expandConnectParameters()
 
 		if ( !(defOptions & DEF_AUTOQUOTED) )
 		{
-			options = readAttribute(SETUP_AUTOQUOTED);
+			options = readAttributeFileDSN (SETUP_AUTOQUOTED);
 
 			if(*(const char *)options == 'Y')
 				autoQuotedIdentifier = true;
@@ -2224,22 +2276,26 @@ SQLRETURN OdbcConnection::sqlGetConnectAttr(int attribute, SQLPOINTER ptr, int b
 	if (string)
 		return returnStringInfo (ptr, bufferLength, lengthPtr, string);
 
-	if (ptr)
-		*(int*) ptr = value;
+	const bool isLong = attribute == SQL_ATTR_ASYNC_ENABLE || attribute == SQL_ATTR_ODBC_CURSORS;
+
+	if (ptr && isLong)
+		*(SQLULEN*) ptr = (SQLULEN) value;
+	else if (ptr)
+		*(SQLINTEGER*) ptr = value;
 
 	if (lengthPtr)
-		*lengthPtr = sizeof (int);
+		*lengthPtr = isLong ? sizeof (SQLULEN) : sizeof (SQLINTEGER);
 
 	return sqlSuccess();
 }
 
 void OdbcConnection::initUserEvents( PODBC_EVENTS_BLOCK_INFO infoEvents )
 {
+	PropertiesEvents *propertiesEvents = connection->allocPropertiesEvents();
+	PODBC_EVENT_INFO nextNameEvent = infoEvents->events;
+
 	try
 	{
-		PropertiesEvents *propertiesEvents = connection->allocPropertiesEvents();
-		PODBC_EVENT_INFO nextNameEvent = infoEvents->events;
-
 		for ( int i = 0; i < infoEvents->count; i++, nextNameEvent++ )
 		{
 			propertiesEvents->putNameEvent( nextNameEvent->nameEvent );
@@ -2248,22 +2304,19 @@ void OdbcConnection::initUserEvents( PODBC_EVENTS_BLOCK_INFO infoEvents )
 		}
 
 		userEvents = connection->prepareUserEvents( propertiesEvents, infoEvents->lpAstProc );
+	}
+	catch (...)
+	{
 		propertiesEvents->release();
+		throw;
+	}
+	propertiesEvents->release();
 
-		userEventsInterfase = new ODBC_USER_EVENTS_INTERFASE;
-		userEventsInterfase->userData = infoEvents->userData;
-		userEventsInterfase->hdbc = infoEvents->hdbc;
-		userEventsInterfase->events = infoEvents->events;
-		userEventsInterfase->count = infoEvents->count;
-	}
-	catch (const SQLException &ex)
-	{
-		postError( "HY000", ex );
-	}
-	catch (const std::exception &ex)
-	{
-		postError( "HY000", ex );
-	}
+	userEventsInterfase = new ODBC_USER_EVENTS_INTERFASE;
+	userEventsInterfase->userData = infoEvents->userData;
+	userEventsInterfase->hdbc = infoEvents->hdbc;
+	userEventsInterfase->events = infoEvents->events;
+	userEventsInterfase->count = infoEvents->count;
 }
 
 void OdbcConnection::updateResultEvents( char *updated )

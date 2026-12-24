@@ -563,6 +563,7 @@ public:
 	virtual int			getColumnType (int index, int &realSqlType) = 0;
 	virtual int			getPrecision(int index) = 0;
 	virtual int			getNumPrecRadix(int index) = 0;
+	virtual int			getOctetLength(int index) = 0;	// bytes in the default C type
 	virtual int			getScale(int index) = 0;
 	virtual bool		isNullable (int index) = 0;
 	virtual int			getColumnDisplaySize(int index) = 0;
@@ -784,6 +785,7 @@ public:
 	virtual int			getColumnCount() = 0;
 	virtual int			getPrecision(int index) = 0;
 	virtual int			getNumPrecRadix(int index) = 0;
+	virtual int			getOctetLength(int index) = 0;	// bytes in the default C type
 	virtual int			getScale(int index) = 0;
 	virtual bool		isNullable (int index) = 0;
 	virtual int			objectVersion() = 0;

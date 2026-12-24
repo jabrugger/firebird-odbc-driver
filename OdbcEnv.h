@@ -43,6 +43,7 @@ public:
 	SQLRETURN sqlSetEnvAttr (int attribute, SQLPOINTER value, int length);
 	void connectionClosed (OdbcConnection *connection);
 	SQLRETURN sqlEndTran(int operation);
+	void returnName(SQLCHAR *buffer, int bufferLength, SQLSMALLINT *lengthPtr, const char *name);
 	SQLRETURN sqlDrivers( SQLUSMALLINT direction,	SQLCHAR * serverName, SQLSMALLINT	bufferLength1, SQLSMALLINT * nameLength1Ptr, SQLCHAR * description, SQLSMALLINT bufferLength2, SQLSMALLINT * nameLength2Ptr);
 	SQLRETURN sqlDataSources( SQLUSMALLINT direction,	SQLCHAR * serverName, SQLSMALLINT	bufferLength1, SQLSMALLINT * nameLength1Ptr, SQLCHAR * description, SQLSMALLINT bufferLength2, SQLSMALLINT * nameLength2Ptr);
 #ifdef _WINDOWS

@@ -212,13 +212,23 @@ SQLRETURN OdbcDesc::operator =(OdbcDesc &sour)
 	for ( int n = 0 ; n <= headCount ; n++ )
 	{
 		// sour.records is NULL for an empty source — guard like the other loops in this file.
-		DescRecord *srcrec = n < sour.recordSlots ? sour.records[n] : NULL;
+		DescRecord *srcrec = n && sour.headType == odtImplementationRow ? sour.getDescribedRecord ( n )
+						   : n < sour.recordSlots ? sour.records[n] : NULL;
 		DescRecord &rec = *getDescRecord ( n );
 
 		if ( srcrec )
 		{
 			rec = srcrec;
 			rec.sizeColumnExtendedFetch = srcrec->sizeColumnExtendedFetch;
+			rec.name = srcrec->name;
+
+			// These point to the buffers of the driver, not of the application
+			if ( sour.headType == odtImplementationRow || sour.headType == odtImplementationParameter )
+			{
+				rec.dataPtr = NULL;
+				rec.indicatorPtr = NULL;
+				rec.octetLengthPtr = NULL;
+			}
 		}
 
 		rec.isDefined = true;
@@ -329,6 +339,24 @@ OdbcObjectType OdbcDesc::getType()
 	return odbcTypeDescriptor;
 }
 
+// The columns of the implementation row descriptor are only filled in when they
+// are bound, so do it here for those that are not.
+DescRecord* OdbcDesc::getDescribedRecord(int recNumber)
+{
+	DescRecord *record = getDescRecord (recNumber);
+	if ( headType == odtImplementationRow && metaDataOut && recNumber > 0 && !record->isDefined )
+		defFromMetaDataOut (recNumber, record);
+	return record;
+}
+
+// The implementation row descriptor keeps the size as text for its own use.
+SQLLEN OdbcDesc::getOctetLength(int recNumber, DescRecord *record)
+{
+	if ( headType == odtImplementationRow && metaDataOut && recNumber > 0 )
+		return metaDataOut->getOctetLength (recNumber);
+	return record->octetLength;
+}
+
 SQLRETURN OdbcDesc::sqlGetDescField(int recNumber, int fieldId, SQLPOINTER ptr, int bufferLength, SQLINTEGER *lengthPtr)
 {
     clearErrors();
@@ -358,7 +386,7 @@ SQLRETURN OdbcDesc::sqlGetDescField(int recNumber, int fieldId, SQLPOINTER ptr, 
 				return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
 			if ( !recNumber && headType == odtImplementationParameter )
 					return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
-			record = getDescRecord (recNumber);
+			record = getDescribedRecord (recNumber);
 	}
 
 	try
@@ -398,8 +426,8 @@ SQLRETURN OdbcDesc::sqlGetDescField(int recNumber, int fieldId, SQLPOINTER ptr, 
 			case odtApplicationParameter:
 			case odtApplicationRow:
 				if (ptr)
-					*(SQLUINTEGER*) ptr = headArraySize,
-					size = sizeof (SQLUINTEGER);
+					*(SQLULEN*) ptr = headArraySize,
+					size = sizeof (SQLULEN);
 				break;
 			default:
 				return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
@@ -539,8 +567,8 @@ SQLRETURN OdbcDesc::sqlGetDescField(int recNumber, int fieldId, SQLPOINTER ptr, 
 			if(headType ==  odtImplementationRow)
 			{
 				if (record && ptr)
-					*(SQLINTEGER*) ptr = record->displaySize,
-					size = sizeof (SQLINTEGER);
+					*(SQLLEN*) ptr = record->displaySize,
+					size = sizeof (SQLLEN);
 			}
 			else
 				return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
@@ -602,8 +630,8 @@ SQLRETURN OdbcDesc::sqlGetDescField(int recNumber, int fieldId, SQLPOINTER ptr, 
 
 		case SQL_DESC_LENGTH:
 			if (record && ptr)
-				*(SQLUINTEGER*) ptr = record->length,
-				size = sizeof (SQLUINTEGER);
+				*(SQLULEN*) ptr = (SQLUINTEGER) record->length,
+				size = sizeof (SQLULEN);
 			break;
 
 		case SQL_DESC_NAME:
@@ -641,7 +669,7 @@ SQLRETURN OdbcDesc::sqlGetDescField(int recNumber, int fieldId, SQLPOINTER ptr, 
 			
 		case SQL_DESC_OCTET_LENGTH:
 			if (record && ptr)
-				*(SQLLEN*) ptr = record->octetLength,
+				*(SQLLEN*) ptr = getOctetLength (recNumber, record),
 				size = sizeof (SQLLEN);
 			break;
 			
@@ -869,6 +897,10 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 	clearErrors();
 	DescRecord *record = NULL;
 
+	if ( headType == odtImplementationRow
+		&& fieldId != SQL_DESC_ARRAY_STATUS_PTR && fieldId != SQL_DESC_ROWS_PROCESSED_PTR )
+		return sqlReturn (SQL_ERROR, "HY016", "Cannot modify an implementation row descriptor");
+
 	switch (fieldId)
 		{
 // Head — these fields ignore RecNumber, so do not validate it here.
@@ -1057,8 +1089,15 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 		case SQL_DESC_NAME:
 			if(headType == odtImplementationParameter)
 			{
+				if (!value || length == SQL_NTS)
+					length = value ? (int)strlen ((const char*)value) : 0;
+				if (length < 0)
+					return sqlReturn (SQL_ERROR, "HY090", "Invalid string or buffer length");
 				if (record)
-					record->name = (const char*)value;
+				{
+					record->name = JString ((const char*)value, length);
+					record->unNamed = length ? SQL_NAMED : SQL_UNNAMED;
+				}
 			}
 			else
 				return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
@@ -1238,7 +1277,7 @@ SQLRETURN OdbcDesc::sqlGetDescRec(	SQLSMALLINT recNumber,
 	if ( !recNumber && headType == odtImplementationParameter )
 			return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
 
-	record = getDescRecord (recNumber);
+	record = getDescribedRecord (recNumber);
 
 	try
 	{
@@ -1249,7 +1288,7 @@ SQLRETURN OdbcDesc::sqlGetDescRec(	SQLSMALLINT recNumber,
 		if (subTypePtr)
 			*subTypePtr = record->datetimeIntervalCode;
 		if (lengthPtr)
-			*lengthPtr = record->octetLength;
+			*lengthPtr = getOctetLength (recNumber, record);
 		if (precisionPtr)
 			*precisionPtr = record->precision;
 		if (scalePtr)
@@ -1277,7 +1316,7 @@ SQLRETURN OdbcDesc::sqlGetDescRec(	SQLSMALLINT recNumber,
 SQLRETURN OdbcDesc::sqlSetDescRec(	SQLSMALLINT	recNumber,
 									SQLSMALLINT	type,
 									SQLSMALLINT	subType,
-									SQLINTEGER	length,
+									SQLLEN		length,
 									SQLSMALLINT	precision,
 									SQLSMALLINT	scale,
 									SQLPOINTER	dataPtr,
@@ -1287,30 +1326,33 @@ SQLRETURN OdbcDesc::sqlSetDescRec(	SQLSMALLINT	recNumber,
     clearErrors();
 	DescRecord *record = NULL;
 
-	if(	headType == odtImplementationRow )
-		return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
-
-	if ( bDefined == false )
-		return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
+	if ( headType == odtImplementationRow )
+		return sqlReturn (SQL_ERROR, "HY016", "Cannot modify an implementation row descriptor");
 
 	if ( recNumber < 0 )
 		return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
-
-	if ( recNumber > headCount )
-		return sqlReturn (SQL_NO_DATA_FOUND, "HY021", "Inconsistent descriptor information");
 
 	record = getDescRecord (recNumber);
 
 	try
 	{
+		// The driver keeps the concise type in both fields
+		if ( type == SQL_DATETIME || type == SQL_INTERVAL )
+			type = type * 10 + subType;
+
 		record->type = type;
+		record->conciseType = type;
 		record->datetimeIntervalCode = subType;
 		record->octetLength = length;
+		record->length = (SQLINTEGER)length;
+		record->sizeColumnExtendedFetch = (SQLINTEGER)length;
 		record->precision = precision;
 		record->scale = scale;
 		record->dataPtr = dataPtr;
 		record->octetLengthPtr = stringLengthPtr;
 		record->indicatorPtr = indicatorPtr;
+		record->isDefined = true;
+		record->isPrepared = false;
 	}
 	catch (const SQLException &ex)
 	{

@@ -92,10 +92,8 @@ int OdbcObject::sqlReturn(int code, const char * state, const char *text, int na
 
 int OdbcObject::sqlSuccess()
 {
-	if (infoPosted)
-		return SQL_SUCCESS_WITH_INFO;
-
-	return SQL_SUCCESS;
+	sqlDiagReturnCode = infoPosted ? SQL_SUCCESS_WITH_INFO : SQL_SUCCESS;
+	return sqlDiagReturnCode;
 }
 
 SQLRETURN OdbcObject::allocHandle(int handleType, SQLHANDLE * outputHandle)
@@ -241,6 +239,7 @@ void OdbcObject::clearErrors()
 
 OdbcError* OdbcObject::postError(const char * sqlState, const SQLException &exception)
 {
+	sqlDiagReturnCode = SQL_ERROR;
 	return postError( new OdbcError( exception.getSqlcode(), exception.getFbcode(), sqlState, exception.getText() ) );
 }
 
@@ -250,6 +249,7 @@ OdbcError* OdbcObject::postError(const char * sqlState, const SQLException &exce
 // we can use what() directly without any runtime type check.
 OdbcError* OdbcObject::postError(const char * sqlState, const std::exception &ex)
 {
+	sqlDiagReturnCode = SQL_ERROR;
 	return postError( new OdbcError( 0, 0, sqlState, ex.what() ) );
 }
 

@@ -132,6 +132,7 @@ public:
 	SQLRETURN sqlTablePrivileges (SQLCHAR* catalog, int catLength, SQLCHAR* schema, int schemaLength, SQLCHAR*table, int tableLength);
 	SQLRETURN sqlColumnPrivileges (SQLCHAR* catalog, int catLength, SQLCHAR* schema, int schemaLength, SQLCHAR*table, int tableLength, SQLCHAR * column, int columnLength);
 	SQLRETURN sqlSpecialColumns(unsigned short rowId, SQLCHAR * catalog, int catLength, SQLCHAR * schema, int schemaLength, SQLCHAR * table, int tableLength, unsigned short scope, unsigned short nullable);
+	void closeCursor();
 	SQLRETURN sqlSetParam (int parameter, int cType, int sqlType, int precision, int scale, PTR ptr, SQLLEN * length);
 	void addBindColumn(int column, DescRecord * recordFrom, DescRecord * recordTo);
 	void delBindColumn(int column);
@@ -179,6 +180,7 @@ public:
 	enum class PutState { Idle, Token, Ready, Data, Null };
 	std::atomic<PutState> putState{PutState::Idle};
 	bool validDataParameter() const;
+	bool				prepared = false;	// the last SQLPrepare or SQLExecDirect succeeded
 	bool				eof;
 	std::mutex cancelMutex;
 	bool activeOperation = false;
