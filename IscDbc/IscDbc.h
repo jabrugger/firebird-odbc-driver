@@ -173,8 +173,6 @@ int getInfoCountRecordsStatement(IscConnection *connection, Firebird::IStatement
 int getPlanStatement(IscConnection *connection, Firebird::IStatement* statementHandle,const void * value, int bufferLength, int *lengthPtr);
 int getPageDatabase(IscConnection *connection, const void * info_buffer, int bufferLength,short *lengthPtr);
 int getWalDatabase(IscConnection *connection, const void * info_buffer, int bufferLength,short *lengthPtr);
-int strBuildStatInformations(const void * info_buffer, int bufferLength,short *lengthPtr);
-void getStatInformations(IscConnection *connection, char bVanCall);
 int getStatInformations(IscConnection *connection, const void * info_buffer, int bufferLength,short *lengthPtr);
 int findCharsetsCode( const char *charset );
 int getCharsetSize( int charsetCode );

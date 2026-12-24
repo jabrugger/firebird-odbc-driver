@@ -2079,36 +2079,6 @@ JString IscConnection::getIscStatusTextLegacy(ISC_STATUS * statusVector)
 	return text;
 }
 
-int IscConnection::getInfoItem(char * buffer, int infoItem, int defaultValue)
-{
-	for (char *p = buffer; *p != isc_info_end;)
-		{
-		char item = *p++;
-		int length = GDS->_vax_integer (p, 2);
-		p += 2;
-		if (item == infoItem)
-			return GDS->_vax_integer (p, length);
-		p += length;
-		}
-
-	return defaultValue;			
-}
-
-JString IscConnection::getInfoString(char * buffer, int infoItem, const char * defaultString)
-{
-	for (char *p = buffer; *p != isc_info_end;)
-		{
-		char item = *p++;
-		int length = GDS->_vax_integer (p, 2);
-		p += 2;
-		if (item == infoItem)
-			return JString (p, length);
-		p += length;
-		}
-
-	return defaultString;			
-}
-
 Properties* IscConnection::allocProperties()
 {
 	return new Parameters;

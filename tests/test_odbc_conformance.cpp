@@ -393,3 +393,25 @@ TEST_F(ConformanceTest, ShortBufferForDateText) {
         ReallocStmt();
     }
 }
+
+TEST_F(ConformanceTest, PlanAndStatisticsAreReturned) {
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLPrepare(hStmt, (SQLCHAR*)"SELECT RDB$RELATION_ID FROM RDB$DATABASE", SQL_NTS)));
+    const SQLINTEGER planAttribute = 11999;     // SQL_FBGETSTMT_PLAN
+    char plan[256];
+    memset(plan, '#', sizeof(plan));
+    SQLINTEGER length = 0;
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLGetStmtAttr(hStmt, planAttribute, plan, sizeof(plan), &length)))
+        << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_NE(std::string(plan).find("RDB$DATABASE"), std::string::npos) << plan;
+    EXPECT_EQ(length, (SQLINTEGER)strlen(plan));
+
+    memset(plan, '#', sizeof(plan));
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLGetStmtAttr(hStmt, planAttribute, plan, 10, &length)));
+    EXPECT_EQ(strnlen(plan, sizeof(plan)), 9u);
+    EXPECT_EQ(plan[10], '#');
+
+    char page[64] = {};
+    SQLSMALLINT pageLength = 0;
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLGetInfo(hDbc, 180, page, sizeof(page), &pageLength)));  // SQL_FBGETPAGEDB
+    EXPECT_EQ(std::string(page).rfind("PAGE_SIZE ", 0), 0u) << page;
+}
