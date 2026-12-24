@@ -266,9 +266,22 @@ void IscResultSet::close()
 
 	if (statement)
 	{
-		statement->deleteResultSet (this);
-		statement->release();
+		// detach and release the statement even if deleteResultSet() throws
+		// (e.g. closing a cursor whose transaction was already committed on
+		// Firebird 3): the reference must be dropped so the statement is not
+		// leaked, and this result set must not keep a dangling pointer.
+		IscStatement* stmt = statement;
 		statement = NULL;
+		try
+		{
+			stmt->deleteResultSet (this);
+			stmt->release();
+		}
+		catch (...)
+		{
+			stmt->release();
+			throw;
+		}
 	}
 }
 

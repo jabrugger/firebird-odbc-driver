@@ -1159,7 +1159,12 @@ SQLRETURN OdbcConnection::sqlDisconnect()
 
 	try
 	{
-		connection->commit();
+		// Commit the autocommit transaction, but retain it if a cursor is still
+		// open: commit() would end the transaction right under the open cursor
+		// and closing it later (in releaseObjects) throws on Firebird 3. The
+		// statement teardown in releaseObjects() closes the cursor and commits
+		// the retained transaction for good.
+		connection->commitAuto();
 		releaseObjects();
 		connection = NULL;
 		connected = false;

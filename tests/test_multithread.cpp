@@ -63,6 +63,51 @@ void JoinOrDetach(std::vector<std::thread>& threads, bool completed) {
     }
 }
 
+// Barrera que bloquea a cada worker hasta que todos llegaron, de modo que el
+// hilo de la prueba sepa que están por arrancar sin hacer una espera activa
+// (un spin sobre un atomic deja sin turno a los otros hilos bajo el scheduler
+// serializado de Valgrind y puede colgar la prueba).
+class StartGate {
+public:
+    explicit StartGate(int total) : total_(total) {}
+
+    void arrive() {
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            if (++arrived_ >= total_)
+                open_ = true;
+        }
+        cv_.notify_all();
+    }
+
+    void wait() {
+        std::unique_lock<std::mutex> lk(mu_);
+        cv_.wait(lk, [this] { return open_; });
+    }
+
+private:
+    int total_;
+    int arrived_ = 0;
+    bool open_ = false;
+    std::mutex mu_;
+    std::condition_variable cv_;
+};
+
+// Espera hasta que pred() sea verdadero o venza el plazo, durmiendo entre
+// chequeos para ceder la CPU. Un spin puro sobre un atomic no cede y, bajo el
+// scheduler no equitativo de Valgrind, puede dejar sin turno al hilo que debe
+// liberar el candado que se espera.
+template <typename Pred>
+bool WaitUntil(Pred pred, std::chrono::milliseconds timeout) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (!pred()) {
+        if (std::chrono::steady_clock::now() >= deadline)
+            return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return true;
+}
+
 // Conecta un entorno + conexión completamente independientes.
 bool ConnectStandalone(SQLHENV& env, SQLHDBC& dbc, const std::string& connStr) {
     env = SQL_NULL_HENV;
@@ -132,11 +177,26 @@ bool ExerciseStatement(SQLHDBC dbc) {
 
 // Query costosa (bucle PSQL) para que una única llamada a SQLExecDirect
 // mantenga la conexión ocupada el tiempo suficiente en las pruebas (c) y (d).
+// ~30M iteraciones: decenas de ms nativos, bastante para que la desconexión
+// (que se dispara con una variable de condición apenas el worker entra) caiga
+// siempre dentro de la llamada.
 constexpr const char* kBusyQuery =
     "EXECUTE BLOCK RETURNS (N INTEGER) AS "
     "DECLARE VARIABLE i INTEGER = 0; "
     "BEGIN "
-    "  WHILE (i < 5000000) DO i = i + 1; "
+    "  WHILE (i < 30000000) DO i = i + 1; "
+    "  N = i; "
+    "  SUSPEND; "
+    "END";
+
+// Variante más corta para los bucles de los workers: bastante para solapar una
+// operación concurrente (SQLEndTran, desconexión) sin que cada iteración sea
+// tan larga que el test tarde minutos bajo Valgrind.
+constexpr const char* kBusyLoopQuery =
+    "EXECUTE BLOCK RETURNS (N INTEGER) AS "
+    "DECLARE VARIABLE i INTEGER = 0; "
+    "BEGIN "
+    "  WHILE (i < 500000) DO i = i + 1; "
     "  N = i; "
     "  SUSPEND; "
     "END";
@@ -234,7 +294,7 @@ TEST(MultiThreadTest, EndTranOnEnvironmentWhileThreadsExecute) {
     }
 
     std::atomic<bool> stop{false};
-    std::atomic<int> started{0};
+    StartGate gate(kThreads);
     CompletionLatch latch(kThreads);
     std::vector<std::thread> threads;
 
@@ -243,11 +303,15 @@ TEST(MultiThreadTest, EndTranOnEnvironmentWhileThreadsExecute) {
             SQLHDBC dbc = dbcs[i];
             SQLHSTMT stmt = SQL_NULL_HSTMT;
             SQLAllocHandle(SQL_HANDLE_STMT, dbc, &stmt);
-            started.fetch_add(1);
-            while (!stop.load()) {
-                // La query costosa mantiene la conexión ocupada, solapándose
-                // con el SQLEndTran(ENV) del hilo principal.
-                SQLExecDirect(stmt, (SQLCHAR*)kBusyQuery, SQL_NTS);
+            gate.arrive();
+            gate.wait();
+            // Iteraciones acotadas con pausa: la query mantiene la conexión
+            // ocupada, solapándose con el SQLEndTran(ENV) del hilo principal,
+            // sin depender de la equidad del candado ni hacer espera activa.
+            constexpr int kIterations = 15;
+            for (int it = 0; it < kIterations && !stop.load(); ++it) {
+                SQLExecDirect(stmt, (SQLCHAR*)kBusyLoopQuery, SQL_NTS);
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
             if (stmt != SQL_NULL_HSTMT)
                 SQLFreeHandle(SQL_HANDLE_STMT, stmt);
@@ -255,11 +319,10 @@ TEST(MultiThreadTest, EndTranOnEnvironmentWhileThreadsExecute) {
         });
     }
 
-    // Esperar a que todos los workers estén ejecutando y luego hacer
-    // SQLEndTran sobre el entorno mientras ellos ejecutan en sus conexiones.
-    while (started.load() < kThreads)
-        std::this_thread::yield();
-    for (int i = 0; i < 50; ++i)
+    // Esperar (con barrera, sin spin) a que todos los workers arranquen y
+    // luego hacer SQLEndTran sobre el entorno mientras ellos ejecutan.
+    gate.wait();
+    for (int i = 0; i < 10; ++i)
         SQLEndTran(SQL_HANDLE_ENV, env, SQL_COMMIT);
 
     stop = true;
@@ -296,7 +359,9 @@ TEST(MultiThreadTest, DisconnectWhileAnotherThreadExecutes) {
     SQLHSTMT stmt = SQL_NULL_HSTMT;
     ASSERT_TRUE(SQL_SUCCEEDED(SQLAllocHandle(SQL_HANDLE_STMT, dbc, &stmt)));
 
-    std::atomic<bool> inCall{false};
+    std::mutex enteredMutex;
+    std::condition_variable enteredCv;
+    bool entered = false;
     std::atomic<bool> workerDone{false};
 
     std::thread worker([&] {
@@ -305,31 +370,35 @@ TEST(MultiThreadTest, DisconnectWhileAnotherThreadExecutes) {
         // el candado de la conexión) sin caer ni colgar. Después de esta
         // llamada el worker no vuelve a tocar la conexión, que es la
         // responsabilidad de la aplicación.
-        inCall = true;
+        {
+            std::lock_guard<std::mutex> lk(enteredMutex);
+            entered = true;
+        }
+        enteredCv.notify_one();
         SQLExecDirect(stmt, (SQLCHAR*)kBusyQuery, SQL_NTS);
-        inCall = false;
         workerDone = true;
     });
 
-    // Esperar a que el worker esté dentro de la llamada y darle margen para
-    // que ya haya tomado el candado de la conexión, luego desconectar.
-    while (!inCall.load())
-        std::this_thread::yield();
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-
+    // Esperar (con variable de condición, sin spin ni sondeo) a que el worker
+    // esté por entrar en la llamada, y desconectar de inmediato: la query es
+    // lo bastante larga para que la desconexión caiga dentro de la llamada en
+    // curso y bloquee en el candado de la conexión.
+    {
+        std::unique_lock<std::mutex> lk(enteredMutex);
+        enteredCv.wait(lk, [&] { return entered; });
+    }
     SQLDisconnect(dbc);
 
-    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
-    while (!workerDone.load() && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::yield();
+    const bool workerFinished =
+        WaitUntil([&] { return workerDone.load(); }, std::chrono::seconds(20));
 
     if (worker.joinable()) {
-        if (workerDone.load())
+        if (workerFinished)
             worker.join();
         else
             worker.detach();
     }
-    EXPECT_TRUE(workerDone.load()) << "El worker no terminó tras la desconexión";
+    EXPECT_TRUE(workerFinished) << "El worker no terminó tras la desconexión";
 
     // La desconexión ya liberó el statement; no lo volvemos a liberar.
     SQLFreeHandle(SQL_HANDLE_DBC, dbc);
@@ -517,40 +586,76 @@ TEST(DirectMultiThreadTest, DisconnectWhileAnotherThreadExecutes) {
     SQLHSTMT stmt = nullptr;
     ASSERT_TRUE(SQL_SUCCEEDED(api.allocHandle(SQL_HANDLE_STMT, dbc, &stmt)));
 
-    std::atomic<bool> inCall{false};
-    std::atomic<bool> stop{false};
+    std::mutex enteredMutex;
+    std::condition_variable enteredCv;
+    bool entered = false;
     std::atomic<bool> done{false};
 
     std::thread worker([&] {
-        while (!stop.load()) {
-            inCall = true;
-            api.execDirect(stmt, (SQLCHAR*)kBusyQuery, SQL_NTS);
-            inCall = false;
+        {
+            std::lock_guard<std::mutex> lk(enteredMutex);
+            entered = true;
         }
+        enteredCv.notify_one();
+        api.execDirect(stmt, (SQLCHAR*)kBusyQuery, SQL_NTS);
         done = true;
     });
 
-    // Wait until the worker is inside a call, then disconnect. On the fixed
-    // code SQLDisconnect waits for the in-flight call (connection lock); on
-    // the unfixed code it tears the connection down mid-call and crashes.
-    while (!inCall.load())
-        std::this_thread::yield();
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    stop = true;
+    // Wait until the worker is about to enter the call (condition variable, no
+    // polling), then disconnect immediately. On the fixed code SQLDisconnect
+    // waits for the in-flight call (connection lock); on the unfixed code it
+    // tears the connection down mid-call and crashes.
+    {
+        std::unique_lock<std::mutex> lk(enteredMutex);
+        enteredCv.wait(lk, [&] { return entered; });
+    }
     api.disconnect(dbc);
 
-    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
-    while (!done.load() && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::yield();
+    const bool workerFinished =
+        WaitUntil([&] { return done.load(); }, std::chrono::seconds(20));
     if (worker.joinable()) {
-        if (done.load())
+        if (workerFinished)
             worker.join();
         else
             worker.detach();
     }
-    EXPECT_TRUE(done.load()) << "Worker did not finish after disconnect";
+    EXPECT_TRUE(workerFinished) << "Worker did not finish after disconnect";
 
     // Disconnect already released the statement; do not free it again.
+    api.freeHandle(SQL_HANDLE_DBC, dbc);
+    api.freeHandle(SQL_HANDLE_ENV, env);
+}
+
+// ---------------------------------------------------------------------------
+// Direct: disconnect with an open cursor, single thread. Regression for
+// encargo 43: SQLDisconnect used to commit the transaction before closing the
+// cursor, which on Firebird 3 made IscResultSet::close() throw and skip
+// statement->release(), leaking the IscStatement and its buffers (caught by
+// LeakSanitizer). The cursor must be closed before the transaction ends and,
+// even if closing throws, the statement must still be released.
+// ---------------------------------------------------------------------------
+TEST(DirectMultiThreadTest, DisconnectWithOpenCursorSingleThread) {
+    DirectApi api;
+    if (!api.Load()) GTEST_SKIP() << api.skipReason;
+    const std::string connStr = GetConnectionString();
+    if (connStr.empty()) GTEST_SKIP() << "FIREBIRD_ODBC_CONNECTION not set";
+
+    SQLHENV env = nullptr;
+    SQLHDBC dbc = nullptr;
+    ASSERT_TRUE(api.Connect(env, dbc, connStr)) << "Direct connect failed";
+
+    SQLHSTMT stmt = nullptr;
+    ASSERT_TRUE(SQL_SUCCEEDED(api.allocHandle(SQL_HANDLE_STMT, dbc, &stmt)));
+
+    // Open a cursor (selectable statement) and leave it open without fetching
+    // it to the end, then disconnect. The teardown closes the cursor before
+    // committing, so no exception escapes and nothing leaks.
+    ASSERT_TRUE(SQL_SUCCEEDED(api.execDirect(
+        stmt, (SQLCHAR*)"SELECT RDB$RELATION_ID FROM RDB$RELATIONS", SQL_NTS)));
+
+    api.disconnect(dbc);
+
+    // Disconnect tore the statement down; free only the handles.
     api.freeHandle(SQL_HANDLE_DBC, dbc);
     api.freeHandle(SQL_HANDLE_ENV, env);
 }
@@ -582,26 +687,29 @@ TEST(DirectMultiThreadTest, EndTranOnEnvironmentWhileThreadsExecute) {
     }
 
     std::atomic<bool> stop{false};
-    std::atomic<int> started{0};
+    StartGate gate(kThreads);
     CompletionLatch latch(kThreads);
     std::vector<std::thread> threads;
 
     for (int i = 0; i < kThreads; ++i) {
         threads.emplace_back([&, i] {
             SQLHSTMT stmt = stmts[i];
-            started.fetch_add(1);
-            while (!stop.load()) {
-                // The busy query keeps the connection occupied, overlapping
-                // with the SQLEndTran(ENV) below.
-                api.execDirect(stmt, (SQLCHAR*)kBusyQuery, SQL_NTS);
+            gate.arrive();
+            gate.wait();
+            // Iteraciones acotadas con pausa: la query mantiene la conexión
+            // ocupada, solapándose con el SQLEndTran(ENV) de abajo, sin
+            // depender de la equidad del candado ni hacer espera activa.
+            constexpr int kIterations = 15;
+            for (int it = 0; it < kIterations && !stop.load(); ++it) {
+                api.execDirect(stmt, (SQLCHAR*)kBusyLoopQuery, SQL_NTS);
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
             latch.signal();
         });
     }
 
-    while (started.load() < kThreads)
-        std::this_thread::yield();
-    for (int i = 0; i < 50; ++i)
+    gate.wait();
+    for (int i = 0; i < 10; ++i)
         api.endTran(SQL_HANDLE_ENV, env, SQL_COMMIT);
 
     stop = true;
@@ -702,7 +810,8 @@ TEST(DirectMultiThreadTest, SharedConnectionManyThreadsWithCursors) {
         threads.emplace_back([&, i] {
             SQLHSTMT stmt = stmts[i];
             int it = 0;
-            while (!stop.load()) {
+            constexpr int kIterations = 200;
+            while (!stop.load() && it < kIterations) {
                 // Open a cursor and keep it open while committing/rolling back
                 // (the retaining path), then finish reading and close.
                 if (!SQL_SUCCEEDED(api.execDirect(stmt, (SQLCHAR*)"SELECT 1 FROM RDB$DATABASE", SQL_NTS)))
@@ -712,6 +821,7 @@ TEST(DirectMultiThreadTest, SharedConnectionManyThreadsWithCursors) {
                 SQLRETURN rc;
                 while ((rc = api.fetch(stmt)) == SQL_SUCCESS || rc == SQL_SUCCESS_WITH_INFO) {}
                 api.freeStmt(stmt, SQL_CLOSE);
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
             latch.signal();
         });
@@ -887,32 +997,34 @@ TEST(DirectMultiThreadTest, SharedTransactionOpenCursorManyThreads) {
     }
 
     std::atomic<bool> stop{false};
-    std::atomic<int> started{0};
+    StartGate gate(kThreads);
     CompletionLatch latch(kThreads);
     std::vector<std::thread> threads;
 
     for (int i = 0; i < kThreads; ++i) {
         threads.emplace_back([&, i] {
             SQLHSTMT stmt = stmts[i];
-            started.fetch_add(1);
-            while (!stop.load()) {
-                // Open a cursor and keep it open across the SQLEndTran(ENV)
-                // done by the main thread, then finish reading and close.
+            gate.arrive();
+            gate.wait();
+            // Iteraciones acotadas con pausa: cada worker abre un cursor y lo
+            // mantiene a través del SQLEndTran(ENV) del hilo principal, sin
+            // depender de la equidad del candado ni hacer espera activa.
+            constexpr int kIterations = 100;
+            for (int it = 0; it < kIterations && !stop.load(); ++it) {
                 if (SQL_SUCCEEDED(api.execDirect(stmt, (SQLCHAR*)kSelect, SQL_NTS))) {
                     api.fetch(stmt);
-                    std::this_thread::yield();
                     SQLRETURN rc;
                     while ((rc = api.fetch(stmt)) == SQL_SUCCESS || rc == SQL_SUCCESS_WITH_INFO) {}
                     api.freeStmt(stmt, SQL_CLOSE);
                 }
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
             latch.signal();
         });
     }
 
-    while (started.load() < kThreads)
-        std::this_thread::yield();
-    for (int i = 0; i < 200; ++i)
+    gate.wait();
+    for (int i = 0; i < 40; ++i)
         api.endTran(SQL_HANDLE_ENV, env, (i & 1) ? SQL_ROLLBACK : SQL_COMMIT);
 
     stop = true;

@@ -54,6 +54,10 @@ jobs:
             firebird-version: '5.0.4'
 
     runs-on: ${{ matrix.os }}
+    # Successful runs take ~6-11 minutes; the Valgrind job is the slowest.
+    # Cap a hang (previously ~6 hours) at a reasonable ceiling instead of the
+    # 6-hour default.
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v6
