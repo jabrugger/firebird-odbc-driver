@@ -785,11 +785,15 @@ ADRESS_FUNCTION OdbcConvert::getAdressFunction(DescRecord * from, DescRecord * t
 				return &OdbcConvert::convLongToLong;
 			return &OdbcConvert::convBlobToBlob;
 		case SQL_C_CHAR:
-			if ( to->isIndicatorSqlDa && to->isBlobOrArray )
-				return &OdbcConvert::convBinaryToBlob;
-			return &OdbcConvert::convBlobToString;
 		case SQL_C_WCHAR:
-			return &OdbcConvert::convBlobToStringW;
+			if ( to->isIndicatorSqlDa )
+			{
+				if ( to->isBlobOrArray )
+					return &OdbcConvert::convBinaryToBlob;
+				to->headSqlVarPtr->setTypeText();
+				return &OdbcConvert::transferBinaryToText;
+			}
+			return to->conciseType == SQL_C_CHAR ? &OdbcConvert::convBlobToString : &OdbcConvert::convBlobToStringW;
 		default:
 			return &OdbcConvert::notYetImplemented;
 		}
@@ -2295,7 +2299,7 @@ int OdbcConvert::putText(DescRecord* to, SQLLEN* indicator, char* out, const cha
 		setIndicatorPtr(indicator, (SQLLEN)count, to);
 
 	return copied < count
-		? parentStmt->sqlReturn(SQL_SUCCESS_WITH_INFO, "01004", "Data truncated")
+		? parentStmt->sqlReturn(SQL_SUCCESS_WITH_INFO, "01004", "String data, right truncated")
 		: SQL_SUCCESS;
 }
 
@@ -3400,7 +3404,14 @@ int OdbcConvert::convBinaryToBlob(DescRecord * from, DescRecord * to)
 ////////////////////////////////////////////////////////////////////////
 
 #define OFFSET_STRING  0
-#define CALC_LEN_STRING  (int)strlen((char*)p)
+#define CALC_LEN_STRING  charColumnLength(from, p)
+
+// A CHAR column has no terminator: the value ends with the column at the latest.
+static size_t charColumnLength(DescRecord* record, const char* text)
+{
+	const int multiple = record->headSqlVarPtr ? record->headSqlVarPtr->getSqlMultiple() : 1;
+	return strnlen(text, (size_t)record->length * multiple);
+}
 
 #define ODBCCONVERT_CONV_STRING_TO(TYPE_FROM,TYPE_TO,C_TYPE_TO)									\
 int OdbcConvert::conv##TYPE_FROM##To##TYPE_TO(DescRecord * from, DescRecord * to)				\
@@ -4099,6 +4110,47 @@ int OdbcConvert::transferStringToAllowedType(DescRecord * from, DescRecord * to)
 	}
 
 	return ret;
+}
+
+// The bytes of the application for a CHAR or VARCHAR parameter, unchanged. Too many
+// are refused, not cut. The server refuses what is not valid in the character set.
+int OdbcConvert::transferBinaryToText(DescRecord * from, DescRecord * to)
+{
+	SQLLEN * indicatorFrom = getAdressBindIndFrom((char*)from->indicatorPtr);
+	SQLLEN * indicatorTo = getAdressBindIndTo((char*)to->indicatorPtr);
+
+	ODBCCONVERT_CHECKNULL_SQLDA;
+
+	SQLLEN * octetLengthPtr = getAdressBindIndFrom((char*)from->octetLengthPtr);
+	char * pointerFrom = (char*)getAdressBindDataFrom((char*)from->dataPtr);
+	int len;
+
+	GET_LEN_FROM_OCTETLENGTHPTR;
+
+	const int dataOffset = from->data_at_exec ? (int)from->dataOffset : 0;	// pieces from SQLPutData
+
+	if ( len < 0 || len > (int)to->octetLength - dataOffset )
+	{
+		parentStmt->postError( new OdbcError( 0, "22001", "String data, right truncation" ) );
+		return SQL_ERROR;
+	}
+
+	if ( !from->data_at_exec )
+	{
+		to->headSqlVarPtr->setSqlLen( (short)len );
+		to->headSqlVarPtr->setSqlData( pointerFrom );
+		return SQL_SUCCESS;
+	}
+
+	if ( !to->isLocalDataPtr )
+		to->allocateLocalDataPtr( MAX( 1, (int)to->octetLength ) );
+	to->headSqlVarPtr->setSqlData( to->localDataPtr );
+
+	memcpy( to->localDataPtr + dataOffset, pointerFrom, len );
+	from->dataOffset = dataOffset + len;
+	to->headSqlVarPtr->setSqlLen( (short)from->dataOffset );
+
+	return SQL_SUCCESS;
 }
 
 // for use App to SqlDa
