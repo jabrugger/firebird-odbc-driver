@@ -192,10 +192,7 @@ protected:
     }
 
     static void TearDownTestSuite() {
-        // Don't dlclose the driver - it can cause "double free" crashes
-        // during process teardown when the driver's global destructors
-        // conflict with the test process cleanup. The OS will clean up
-        // when the process exits.
+        // Loaded with RTLD_NODELETE: it stays until the process ends.
         hDriver_ = nullptr;
     }
 

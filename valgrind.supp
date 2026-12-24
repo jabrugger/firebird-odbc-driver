@@ -34,3 +34,14 @@
    Memcheck:Cond
    obj:*/plugins/libEngine*.so*
 }
+
+# The engine writes a page with bytes that it never set. The origin is its own
+# stack: isql gives the same report for an empty CHAR(8000)[30000,10] column.
+{
+   firebird_engine_uninitialised_page
+   Memcheck:Param
+   pwrite64(buf)
+   fun:__libc_pwrite64
+   fun:pwrite
+   obj:*/plugins/libEngine*.so*
+}
