@@ -31,6 +31,12 @@ jobs:
             arch: Win32
             firebird-version: '5.0.4'
 
+          # ── Older supported engines ─────────────────────────────────────────
+          - os: windows-2022
+            firebird-version: '4.0.7'
+          - os: windows-2022
+            firebird-version: '3.0.14'
+
           # ── Windows ARM64 native ─────────────────────────────────────────────
           # Build only: Firebird has no official win-arm64 release to test against.
           - os: windows-11-arm
