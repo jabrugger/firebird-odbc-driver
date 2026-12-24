@@ -7,8 +7,8 @@ Firebird ODBC driver for Firebird 3.0 and later.
 This is a community fork maintained by [Jorge Andrés Brugger](https://github.com/jabrugger). It is not an
 official Firebird Foundation release. See [CREDITS.md](CREDITS.md) for the people who wrote the driver.
 
-See the [fork's compatibility matrix](docs/firebird-matrix.md) for Windows x64
-integration results on Firebird 3.0.14, 4.0.7 and 5.0.4, test coverage and known gaps.
+See the [fork's compatibility matrix](docs/firebird-matrix.md) for the test
+results on Firebird 3.0.14, 4.0.7 and 5.0.4, on Windows and Linux, and what is not covered.
 
 [![Build and Test](https://github.com/jabrugger/firebird-odbc-driver/actions/workflows/build-and-test.yml/badge.svg)](https://github.com/jabrugger/firebird-odbc-driver/actions/workflows/build-and-test.yml)
 

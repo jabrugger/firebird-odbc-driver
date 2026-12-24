@@ -167,8 +167,8 @@ failures inspect the failed step in the Actions log.
 
 ## Reading output
 
-See the [matrix](../docs/firebird-matrix.md) and [individual results](../docs/audit/evidence/2026-12-20/data/firebird-matrix-typeinfo-lists.json).
-The Windows run includes 550 cases. Five cases added after the 545-case integration run cover binding lists, transaction buffers and SQLGetTypeInfo across ODBC versions. Eight regressions cover Unicode input, encoding and fixed CHAR retrieval. Six direct diagnostic regressions cover records, fields, legacy reads and UTF8 engine messages. The runner supplies a unique path for
+The [matrix](../docs/firebird-matrix.md) has the results and the tests that are skipped on each system.
+The runner supplies a unique path for
 DirectDriverTest.CreateDatabaseWithQuotedPath via FIREBIRD_ODBC_CREATE_TEST.
 It leaves the additional UTF8 database alongside the main database under the
 run UUID. Outside this harness the creation case skips if that variable is absent.
@@ -176,8 +176,8 @@ The test uses the direct DLL and does not need a registered driver.
 DirectDriverTest creates a temporary file DSN,
 checks removal of dummy credentials, then deletes the file. Completed strings omit
 passwords. Reconnect with a separately supplied literal credential.
-Only the seven Fb4PlusTest cases on Firebird 3 should skip in the full Windows matrix.
-Without --auth-zip the embedded runner also skips BadPasswordReturnsValidDiagRec.
+On Windows with --auth-zip, only the tests that need Firebird 4 should skip, on Firebird 3.
+Without --auth-zip the embedded runner also skips the two tests that need a password.
 A valid login first proves that the database and the credentials work. The test then
 changes only the password and requires SQL_ERROR and SQLSTATE 28000.
 Outside the runner, use a password-authenticated test database with PWD, or explicitly

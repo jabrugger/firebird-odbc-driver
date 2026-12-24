@@ -167,8 +167,8 @@ preparación o la compilación, mirá el paso fallido en el log de Actions.
 
 ## Leer los resultados
 
-Ver la [matriz](../docs/firebird-matrix.es.md) y los [resultados individuales](../docs/audit/evidence/2026-12-20/data/firebird-matrix-typeinfo-lists.json).
-La ejecución en Windows incluye 550 casos. Cinco casos agregados tras la integración de 545 cubren listas de binding, buffers de transacciones y SQLGetTypeInfo en distintas versiones de ODBC. Ocho regresiones cubren entrada Unicode, codificación y lectura de CHAR fijo. Seis regresiones directas de diagnósticos cubren registros, campos, lecturas legacy y mensajes UTF8 del motor. El runner entrega una ruta única a
+La [matriz](../docs/firebird-matrix.es.md) tiene los resultados y las pruebas que se omiten en cada sistema.
+El runner entrega una ruta única a
 DirectDriverTest.CreateDatabaseWithQuotedPath mediante FIREBIRD_ODBC_CREATE_TEST.
 La base UTF8 adicional queda junto a la principal, bajo el UUID de la ejecución.
 Fuera de este arnés, el caso de creación se omite si falta esa variable.
@@ -176,8 +176,8 @@ La prueba usa la DLL directamente y no necesita un driver registrado.
 DirectDriverTest crea un file DSN temporal, verifica que se quiten las credenciales
 ficticias y luego borra el archivo. Las cadenas completadas omiten las contraseñas.
 Para reconectar hay que aportar la credencial por separado.
-En la matriz completa de Windows solo deben omitirse los siete casos Fb4PlusTest en Firebird 3.
-Sin --auth-zip, el runner embebido también omite BadPasswordReturnsValidDiagRec.
+En Windows con --auth-zip solo deben omitirse, en Firebird 3, las pruebas que necesitan Firebird 4.
+Sin --auth-zip, el runner embebido también omite las dos pruebas que necesitan contraseña.
 Primero un login válido demuestra que la base y las credenciales funcionan. Después la prueba
 cambia solo la contraseña y exige SQL_ERROR y SQLSTATE 28000.
 Fuera del runner, usar una base con autenticación por contraseña y PWD, o definir explícitamente
