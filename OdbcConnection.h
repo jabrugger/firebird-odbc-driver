@@ -90,6 +90,7 @@ public:
 	void updateResultEvents( char *updated );
 	void requeueEvents();
 	void releaseObjects();
+	void freeClosedObjects();
 
 	OdbcConnection(OdbcEnv *parent);
 	~OdbcConnection();
@@ -115,6 +116,9 @@ public:
 	Connection	*connection;
 	OdbcStatement*	statements;
 	OdbcDesc*	descriptors;
+	// Handles freed by the last SQLDisconnect
+	OdbcStatement*	closedStatements = NULL;
+	OdbcDesc*	closedDescriptors = NULL;
 	UserEvents	*userEvents;
 	// Serializes every operation performed through this connection handle
 	// (statements, connect/disconnect, end-tran). It lives in OdbcConnection

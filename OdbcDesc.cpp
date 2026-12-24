@@ -239,7 +239,7 @@ SQLRETURN OdbcDesc::operator =(OdbcDesc &sour)
 
 OdbcDesc::~OdbcDesc()
 {
-	if (connection)
+	if (connection && !closed)
 		connection->descriptorDeleted (this);
 
 	removeRecords();

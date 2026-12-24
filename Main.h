@@ -52,13 +52,15 @@ void trace (const char *msg);
 
 #define GUARD					SafeDllThread wt
 #define GUARD_ENV(arg)			SafeEnvThread wt((OdbcEnv*)arg)
-#define GUARD_HSTMT(arg)		SafeConnectThread wt(((OdbcStatement*)arg)->connection)
+// SQLDisconnect may have freed the handle while this thread waited.
+#define CHECK_OPEN(arg)			if (((OdbcObject*)arg)->closed) return SQL_INVALID_HANDLE
+#define GUARD_HSTMT(arg)		SafeConnectThread wt(((OdbcStatement*)arg)->connection); CHECK_OPEN(arg)
 #define GUARD_HDBC(arg) 		SafeConnectThread wt((OdbcConnection*)arg)
-#define GUARD_HDESC(arg)		SafeConnectThread wt(((OdbcDesc*)arg)->connection)
+#define GUARD_HDESC(arg)		SafeConnectThread wt(((OdbcDesc*)arg)->connection); CHECK_OPEN(arg)
 #define GUARD_HTYPE(arg,arg1)	SafeConnectThread wt(												\
 									arg1==SQL_HANDLE_DBC ? (OdbcConnection*)arg:					\
 									arg1==SQL_HANDLE_STMT ? ((OdbcStatement*)arg)->connection:		\
-									arg1==SQL_HANDLE_DESC ? ((OdbcDesc*)arg)->connection : NULL )
+									arg1==SQL_HANDLE_DESC ? ((OdbcDesc*)arg)->connection : NULL ); CHECK_OPEN(arg)
 
 #else
 

@@ -242,28 +242,42 @@ OdbcStatement::OdbcStatement(OdbcConnection *connect, int statementNumber)
 
 OdbcStatement::~OdbcStatement()
 {
+	if ( closed )
+		return;
+
+	OdbcDesc* own[] = { saveApplicationRowDescriptor, saveApplicationParamDescriptor,
+						implementationRowDescriptor, implementationParamDescriptor };
+	connection->statementDeleted (this);
+	close();
+	for ( OdbcDesc* descriptor : own )
+		delete descriptor;
+}
+
+// Frees everything but the descriptors, which the connection also keeps.
+void OdbcStatement::close()
+{
+	// SQLCancel does not take the lock of the connection
+	std::lock_guard<std::mutex> guard(cancelMutex);
+
 	// Explicit descriptors belong to the application: release only our own.
 	applicationRowDescriptor = saveApplicationRowDescriptor;
 	applicationParamDescriptor = saveApplicationParamDescriptor;
-	releaseBindings();
-	releaseParameters();
 	try
 	{
+		releaseBindings();
+		releaseParameters();
 		releaseStatement();
 	}
-	catch ( std::exception ) { }
+	catch ( ... ) { }
 	statement->release();
-	delete applicationRowDescriptor;
-	delete applicationParamDescriptor;
-	delete implementationRowDescriptor;
-	delete implementationParamDescriptor;
-	delete implementationGetDataDescriptor;
+	statement = NULL;
 	delete convert;
+	convert = NULL;
 	delete listBindIn;
+	listBindIn = NULL;
 	delete listBindOut;
-	delete listBindGetData;
-	connection->statementDeleted (this);
-	delete bulkInsert;
+	listBindOut = NULL;
+	closed = true;
 }
 
 OdbcConnection* OdbcStatement::getConnection()
@@ -2545,6 +2559,8 @@ SQLRETURN OdbcStatement::sqlBindParameter(int parameter, int type, int cType,
 SQLRETURN OdbcStatement::sqlCancel()
 {
 	std::lock_guard<std::mutex> guard(cancelMutex);
+	if (closed)
+		return SQL_INVALID_HANDLE;
 	try
 	{
 		if (activeOperation)
@@ -2700,13 +2716,18 @@ SQLRETURN OdbcStatement::sqlGetStmtAttr(int attribute, SQLPOINTER ptr, int buffe
 		switch (attribute)
 		{
 		case SQL_FBGETSTMT_PLAN:
-			return statement->getStmtPlan(ptr,bufferLength,(int*)lengthPtr);
-
 		case SQL_FBGETSTMT_TYPE:
-			return statement->getStmtType(ptr,bufferLength,(int*)lengthPtr);
-
 		case SQL_FBGETSTMT_INFO:
-			return statement->getStmtInfoCountRecords(ptr,bufferLength,(int*)lengthPtr);
+			{
+				int unused = 0;
+				int *length = lengthPtr ? (int*)lengthPtr : &unused;
+				const int rc = attribute == SQL_FBGETSTMT_PLAN ? statement->getStmtPlan (ptr, bufferLength, length)
+							 : attribute == SQL_FBGETSTMT_TYPE ? statement->getStmtType (ptr, bufferLength, length)
+							 : statement->getStmtInfoCountRecords (ptr, bufferLength, length);
+				if ( rc < 0 )
+					return sqlReturn (SQL_ERROR, "HY000", "Unable to read the statement information");
+				return sqlSuccess();
+			}
 
 		case SQL_ATTR_APP_ROW_DESC:
 			value = (intptr_t) applicationRowDescriptor;
