@@ -85,13 +85,13 @@ An array column is read and written as text: `{1,2,3}` or `{'a','b','c'}`. An ap
 
 Clarion can work with tables and fields whose names mix upper and lower case:
 
-1. Create the data source with the three identifier options checked: quoted, sensitive and autoquoted.
+1. Create the data source with the three options under *Identifiers* checked.
 2. Import the tables into the dictionary from the ODBC source. Do not open them in an application yet.
 3. In the *External Name* of every field, type its name between quotes, for example `"Order_Number"`.
 
 In the SQL you write yourself, put those names between double quotes.
 
-Leave *Safe thread* checked: Clarion applications use several threads.
+Leave *Safe with threads* checked: Clarion applications use several threads.
 
 ---
 

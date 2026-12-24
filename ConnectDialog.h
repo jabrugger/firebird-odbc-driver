@@ -40,13 +40,12 @@ public:
 	~CConnectDialog();
 
 // Dialog Data
-	enum { IDD = IDD_CON_PROPERTIES };
 	JString	m_user;
 	JString	m_password;
 	JString	m_role;
 
 public:
-	intptr_t DoModal();
+	intptr_t DoModal( HWND hWndParent );
 
 	void UpdateData(HWND hDlg, BOOL bSaveAndValidate = TRUE );
 	BOOL OnInitDialog(HWND hDlg);

@@ -26,6 +26,7 @@
 #include "OdbcEnv.h"
 #include "OdbcConnection.h"
 #include "ConnectDialog.h"
+#include "DialogText.h"
 
 extern HINSTANCE m_hInstance;
 
@@ -33,7 +34,7 @@ namespace OdbcJdbcLibrary {
 
 int currentCP;
 
-#define _TR( id, msg ) ( currentCP == -1 ? msg : translate[currentCP].table[id].string )
+#define _TR( id, msg ) ( currentCP == -1 ? msg : dialogText( translate[currentCP].table[id].string, msg ) )
 
 struct TranslateString 
 {
@@ -107,7 +108,7 @@ void initCodePageTranslate( int userLCID )
 
 CConnectDialog * m_ptConnectDialog = NULL;
 
-intptr_t DialogBoxDynamicConnect();
+intptr_t DialogBoxDynamicConnect( HWND hwnd );
 BOOL CALLBACK wndprocConnectDialog(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam);
 
 CConnectDialog::CConnectDialog()
@@ -143,11 +144,9 @@ void CConnectDialog::UpdateData(HWND hDlg, BOOL bSaveAndValidate)
 /////////////////////////////////////////////////////////////////////////////
 // CConnectDialog message handlers
 
-int DialogBoxDynamic();
-
-intptr_t CConnectDialog::DoModal()
+intptr_t CConnectDialog::DoModal( HWND hWndParent )
 {
-	return DialogBoxDynamicConnect();
+	return DialogBoxDynamicConnect( hWndParent );
 }
 
 BOOL CConnectDialog::OnInitDialog(HWND hDlg) 
@@ -254,14 +253,8 @@ LPWORD lpwAlign ( LPWORD lpIn)
 #define TMP_BUTTONCONTROL(STRTEXT,ID,NAME_CTRL,STYLE,X,Y,CX,CY) \
 	TMP_COMTROL(0x0080,STRTEXT,ID,X,Y,CX,CY, 0x50010003 )
 
-//IDD_DSN_PROPERTIES DIALOG DISCARDABLE  0, 0, 237, 186
-//STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
-//CAPTION "Firebird ODBC Setup"
-//FONT 8, "MS Sans Serif"
-
-intptr_t DialogBoxDynamicConnect()
+intptr_t DialogBoxDynamicConnect( HWND hwnd )
 {
-	HWND hwnd = NULL;
 	WORD  *p, *pdlgtemplate;
 	int   nchar;
 	DWORD lStyle;
@@ -278,8 +271,8 @@ intptr_t DialogBoxDynamicConnect()
 
 	*p++ = 0;          // x
 	*p++ = 0;          // y
-	*p++ = 142;        // cx
-	*p++ = 84;         // cy
+	*p++ = 190;        // cx
+	*p++ = 88;         // cy
 	*p++ = 0;          // Menu
 	*p++ = 0;          // Class
 
@@ -287,18 +280,18 @@ intptr_t DialogBoxDynamicConnect()
 	nchar = nCopyAnsiToWideChar ( p, TEXT( _TR( IDS_DLG_TITLE_CONNECT, "Firebird ODBC Connect" ) ) );
 	p += nchar;
 
-	*p++ = 8;          // FontSize
-	nchar = nCopyAnsiToWideChar (p, TEXT("MS Sans Serif"));
+	*p++ = 9;          // FontSize
+	nchar = nCopyAnsiToWideChar (p, TEXT("Segoe UI"));
 	p += nchar;
 
-    TMP_EDITTEXT      ( IDC_USER,60,10,70,12,ES_UPPERCASE | ES_AUTOHSCROLL )
-    TMP_EDITTEXT      ( IDC_PASSWORD,60,25,70,12,ES_PASSWORD | ES_AUTOHSCROLL )
-    TMP_EDITTEXT      ( IDC_ROLE,60,40,70,12,ES_AUTOHSCROLL )
-    TMP_DEFPUSHBUTTON ( _TR( IDS_BUTTON_OK, "OK" ), IDOK,16,64,50,14 )
-    TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_CANCEL, "Cancel" ), IDCANCEL,77,64,50,14 )
-    TMP_LTEXT         ( _TR( IDS_STATIC_ACCOUNT, "Account" ), IDC_STATIC,5,12,54,8 )
-    TMP_LTEXT         ( _TR( IDS_STATIC_PASSWORD, "Password" ), IDC_STATIC,5,26,54,8 )
-    TMP_LTEXT         ( _TR( IDS_STATIC_ROLE, "Role" ), IDC_STATIC,5,41,54,8 )
+    TMP_LTEXT         ( _TR( IDS_STATIC_ACCOUNT, "User" ), IDC_STATIC,8,11,52,9 )
+    TMP_EDITTEXT      ( IDC_USER,62,9,120,13,ES_AUTOHSCROLL )
+    TMP_LTEXT         ( _TR( IDS_STATIC_PASSWORD, "Password" ), IDC_STATIC,8,28,52,9 )
+    TMP_EDITTEXT      ( IDC_PASSWORD,62,26,120,13,ES_PASSWORD | ES_AUTOHSCROLL )
+    TMP_LTEXT         ( _TR( IDS_STATIC_ROLE, "Role" ), IDC_STATIC,8,45,52,9 )
+    TMP_EDITTEXT      ( IDC_ROLE,62,43,120,13,ES_AUTOHSCROLL )
+    TMP_DEFPUSHBUTTON ( _TR( IDS_BUTTON_OK, "OK" ), IDOK,78,66,50,15 )
+    TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_CANCEL, "Cancel" ), IDCANCEL,132,66,50,15 )
 
 	intptr_t nRet = DialogBoxIndirect(m_hInstance, (LPDLGTEMPLATE) pdlgtemplate, hwnd, (DLGPROC)wndprocConnectDialog);
 	LocalFree (LocalHandle (pdlgtemplate));

@@ -201,8 +201,8 @@ intptr_t CServiceTabCtrl::DoModal()
 	nchar = nCopyAnsiToWideChar( p, TEXT( _TR( IDS_DLG_TITLE_SETUP, "Firebird ODBC Service" ) ) );
 	p += nchar;
 
-	*p++ = 8;          // FontSize
-	nchar = nCopyAnsiToWideChar( p, TEXT("MS Sans Serif" ) );
+	*p++ = 9;          // FontSize
+	nchar = nCopyAnsiToWideChar( p, TEXT("Segoe UI" ) );
 	p += nchar;
 
     TMP_DEFPUSHBUTTON ( _TR( IDS_BUTTON_CLOSE, "Close" ), IDOK,144,216,60,14 )

@@ -1,20 +1,20 @@
  0x0422 ,
 {
 IDS_DLG_TITLE_CONNECT, // "Firebird ODBC Connect"
-	"Firebird ODBC З'єднання"
+	"Р—'С”РґРЅР°РЅРЅСЏ Firebird ODBC"
 ,
 IDS_BUTTON_OK, // "OK"
-	"Виконати"
+	"Р’РёРєРѕРЅР°С‚Рё"
 ,
 IDS_BUTTON_CANCEL, // "Cancel"
-	"Скинути"
+	"РЎРєРёРЅСѓС‚Рё"
 ,
 IDS_STATIC_ACCOUNT, // "Account"
-	"Користувач"
+	"РљРѕСЂРёСЃС‚СѓРІР°С‡"
 ,
 IDS_STATIC_PASSWORD, // "Password"
-	"Пароль"
+	"РџР°СЂРѕР»СЊ"
 ,
 IDS_STATIC_ROLE, // "Role"
-	"Роль"
+	"Р РѕР»СЊ"
 }

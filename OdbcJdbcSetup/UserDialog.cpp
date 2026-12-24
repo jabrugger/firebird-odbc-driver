@@ -210,11 +210,11 @@ intptr_t CUserDialog::DoModal()
 	nchar = nCopyAnsiToWideChar( p, bufHeader );
 	p += nchar;
 
-	*p++ = 8;          // FontSize
-	nchar = nCopyAnsiToWideChar( p, TEXT( "MS Sans Serif" ) );
+	*p++ = 9;          // FontSize
+	nchar = nCopyAnsiToWideChar( p, TEXT( "Segoe UI" ) );
 	p += nchar;
 
-    TMP_EDITTEXT      ( IDC_EDIT_USER_NAME,85,10,90,12,ES_UPPERCASE | ES_AUTOHSCROLL )
+    TMP_EDITTEXT      ( IDC_EDIT_USER_NAME,85,10,90,12,ES_AUTOHSCROLL )
     TMP_EDITTEXT      ( IDC_EDIT_PASSWORD,85,30,90,12,ES_PASSWORD | ES_AUTOHSCROLL )
     TMP_EDITTEXT      ( IDC_EDIT_CONF_PASSWORD,85,50,90,12,ES_PASSWORD | ES_AUTOHSCROLL )
     TMP_EDITTEXT      ( IDC_EDIT_USER_FIRST_NAME,85,70,140,12,ES_AUTOHSCROLL )

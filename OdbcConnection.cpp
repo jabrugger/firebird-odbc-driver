@@ -906,7 +906,7 @@ SQLRETURN OdbcConnection::sqlDriverConnect(SQLHWND hWnd, const SQLCHAR * connect
 		dlg.m_password = password;
 		dlg.m_role = role;
 
-		if ( IDOK != dlg.DoModal() )
+		if ( IDOK != dlg.DoModal( (HWND)hWnd ) )
 		{
 			postError ("28000", "Invalid authorization specification");
 			return SQL_ERROR;

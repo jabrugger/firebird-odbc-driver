@@ -104,7 +104,7 @@ void copyPath( char (&destination)[size], const char *source )
 
 //    GROUPBOX        "Options",IDC_STATIC,7,111,223,49
 #define TMP_GROUPBOX(STRTEXT,ID,X,Y,CX,CY) \
-	TMP_COMTROL(0x0080,STRTEXT,(short)ID,X,Y,CX,CY, (BS_GROUPBOX | WS_VISIBLE | WS_CHILD | WS_TABSTOP) )
+	TMP_COMTROL(0x0080,STRTEXT,(short)ID,X,Y,CX,CY, (BS_GROUPBOX | WS_VISIBLE | WS_CHILD | WS_GROUP) )
 
 //    CONTROL         "read (default write)",IDC_CHECK_READ,"Button", BS_AUTOCHECKBOX | WS_TABSTOP,18,129,69,10
 #define TMP_BUTTONCONTROL(STRTEXT,ID,NAME_CTRL,STYLE,X,Y,CX,CY) \
