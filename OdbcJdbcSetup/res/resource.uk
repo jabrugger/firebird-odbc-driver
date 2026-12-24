@@ -7,25 +7,25 @@ IDS_BUTTON_FIND_FILE, // "Browse"
 	"Вибрати"
 ,
 IDS_CHECK_READ, // "read (default write)"
-	"read (по замовчуванню write)"
+	"Лише читання"
 ,
 IDS_CHECK_NOWAIT, // "nowait (default wait)"
-	"nowait (по замовчуванню wait)"
+	"Не чекати блокувань"
 ,
 IDS_BUTTON_OK, // "OK"
 	"Зберегти"
 ,
 IDS_BUTTON_CANCEL, // "Cancel"
-	"Скинути"
+	"Скасувати"
 ,
 IDS_STATIC_DSN, // "Data Source Name (DSN)"
 	"Iм'я джерела даних (DSN)"
 ,
 IDS_STATIC_DESCRIPTION, // "Description"
-	"Примiтка - розширина назва джерела даних (DSN)"
+	"Примітка"
 ,
 IDS_STATIC_DATABASE, // "Database"
-	"Розмiщення бази даних"
+	"База даних"
 ,
 IDS_STATIC_ACCOUNT, // "Database Account"
 	"Користувач"
@@ -46,25 +46,25 @@ IDS_GROUPBOX_OPTIONS, // "Options"
 	"Опцiї"
 ,
 IDS_GROUPBOX_INIT_TRANSACTION, // "Initializing transaction"
-	"Iнiцiювання транзакцiї"
+	"Транзакції"
 ,
 IDS_STATIC_CLIENT, // "Client"
-	"Розмiщення клiєнтської бiблiотеки"
+	"Клієнтська бібліотека"
 ,
 IDS_GROUPBOX_DIALECT, // "Dialect"
 	"Дiалект"
 ,
 IDS_GROUPBOX_EXT_PROPERTY, // "Extended identifier properties"
-	"Властивостi iдентифiкатора"
+	"Ідентифікатори"
 ,
 IDS_CHECK_QUOTED, // "quoted identifiers"
-	"в лапках"
+	"Дозволити лапки"
 ,
 IDS_CHECK_SENSITIVE, // "sensitive identifier"
-	"регiстро-залежний"
+	"Враховувати регістр"
 ,
 IDS_CHECK_AUTOQUOTED, // "autoquoted identifier"
-	"автоцитування в лапки"
+	"Додавати лапки автоматично"
 ,
 IDS_BUTTON_TEST_CONNECTION, // "Test connection"
 	"Тест з'єднання"
@@ -157,17 +157,20 @@ IDS_USESCHEMA_FULL, // "Use full SCHEMA"
 	"Поле SCHEMA контролюе сервер"
 ,
 IDS_STATIC_LOCKTIMEOUT, // "lock timeout"
-	"час блокування"
+	"Очікування блокування, секунд"
 ,
 IDS_CHECK_SFTHREAD, // "safe thread"
-	"Потоко-безпечне джерело"
+	"Потокобезпечність (рекомендовано)"
 ,
 IDS_BUTTON_CLOSE,
 	""
 ,
 IDS_CHECK_COMPAT_MODE,
-	"Увімкнути режим сумістності FB4+"
+	"Сумісність із типами Firebird 4+"
 ,
 IDS_CHECK_WIRE_COMPRESSION,
-	"Увімкнути стискання"
+	"Стискати мережевий трафік"
+,
+IDS_CHECK_COMPAT_ON, // "Enabled"
+	"Увімкнено"
 }

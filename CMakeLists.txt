@@ -125,6 +125,9 @@ if(WIN32)
         # Control Flow Guard. ASLR, DEP and /GS are on by default.
         add_compile_options(/guard:cf)
         add_link_options(/guard:cf)
+        # The translated texts these files include are UTF-8
+        set_source_files_properties(ConnectDialog.cpp OdbcJdbcSetup/DsnDialog.cpp
+            PROPERTIES COMPILE_OPTIONS "/utf-8")
     endif()
 else()
     # Linux/Unix

@@ -85,13 +85,13 @@ Una columna de tipo array se lee y se escribe como texto: `{1,2,3}` o `{'a','b',
 
 Clarion puede trabajar con tablas y campos cuyos nombres mezclan mayúsculas y minúsculas:
 
-1. Creá el origen de datos con las tres opciones de identificadores marcadas: quoted, sensitive y autoquoted.
+1. Creá el origen de datos con las tres opciones de *Identificadores* marcadas.
 2. Importá las tablas al diccionario desde el origen ODBC. Todavía no las abras en una aplicación.
 3. En el *External Name* de cada campo, escribí su nombre entre comillas, por ejemplo `"Order_Number"`.
 
 En el SQL que escribas vos, poné esos nombres entre comillas dobles.
 
-Dejá marcada la opción de hilos (*Safe thread*): las aplicaciones Clarion usan varios hilos.
+Dejá marcada la opción *Seguro con hilos*: las aplicaciones Clarion usan varios hilos.
 
 ---
 

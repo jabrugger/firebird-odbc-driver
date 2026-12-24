@@ -284,7 +284,7 @@ bool CServiceTabBackup::buildDlgChild( HWND hWndParent )
 	DWORD lStyle;
 
 	parent = hWndParent;
-	resource = (LPDLGTEMPLATE)LocalAlloc( LPTR, 2048 );
+	resource = (LPDLGTEMPLATE)LocalAlloc( LPTR, 4096 );
 	p = (PWORD)resource;
 	lStyle = DS_SETFONT | WS_CHILD | WS_VISIBLE;
 	
@@ -306,15 +306,15 @@ bool CServiceTabBackup::buildDlgChild( HWND hWndParent )
 	nchar = nCopyAnsiToWideChar( p, TEXT( _TR( IDS_DLG_TITLE_SETUP, "Firebird ODBC Service" ) ) );
 	p += nchar;
 
-	*p++ = 8;          // FontSize
-	nchar = nCopyAnsiToWideChar( p, TEXT( "MS Sans Serif" ) );
+	*p++ = 9;          // FontSize
+	nchar = nCopyAnsiToWideChar( p, TEXT( "Segoe UI" ) );
 	p += nchar;
 
     TMP_EDITTEXT      ( IDC_DATABASE,7,10,246,12,ES_AUTOHSCROLL )
     TMP_PUSHBUTTON    ( "Browse",IDC_FIND_FILE,259,9,60,14 )
     TMP_EDITTEXT      ( IDC_BACKUP_FILE,7,35,246,12,ES_AUTOHSCROLL )
     TMP_PUSHBUTTON    ( "Browse",IDC_FIND_FILE_BACKUP,259,34,60,14 )
-    TMP_EDITTEXT      ( IDC_USER,7,60,107,12,ES_UPPERCASE | ES_AUTOHSCROLL )
+    TMP_EDITTEXT      ( IDC_USER,7,60,107,12,ES_AUTOHSCROLL )
     TMP_EDITTEXT      ( IDC_PASSWORD,125,60,74,12,ES_PASSWORD | ES_AUTOHSCROLL )
     TMP_EDITTEXT      ( IDC_ROLE,212,60,107,12,ES_AUTOHSCROLL )
     TMP_EDITTEXT      ( IDC_BLOCKING_FACTOR,125,77,73,12,ES_AUTOHSCROLL )
