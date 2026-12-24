@@ -225,6 +225,10 @@ task test build, build-test-databases, install, {
 				'--errors-for-leak-kinds=definite'
 				'--num-callers=25'
 				'--error-exitcode=1'
+				# Fair scheduling: without it Valgrind runs one thread at a time
+				# without fairness and a thread that keeps re-taking a lock can
+				# starve the thread that needs it (e.g. SQLEndTran(ENV)).
+				'--fair-sched=yes'
 				"--suppressions=$(Join-Path $BuildRoot 'valgrind.supp')"
 			)
 			$filter = if ($cfg.Filter) { $cfg.Filter } else { '*' }

@@ -344,11 +344,33 @@ OdbcConnection::OdbcConnection(OdbcEnv *parent)
 
 OdbcConnection::~OdbcConnection()
 {
-	releaseObjects();	
+	releaseObjects();
+
+	// Unlink from the environment's connection list. The caller of the
+	// destructor (SQLFreeConnect / SQLFreeHandle(DBC)) holds the environment
+	// lock, which protects env->connections. SQLDisconnect calls
+	// releaseObjects() too but must NOT unlink: the handle stays alive and can
+	// be reconnected, so it is only removed from the list here, when freed.
+	if ( env )
+		env->connectionClosed (this);
 }
 
 void OdbcConnection::releaseObjects()
 {
+	// When this connection joined the shared transaction, hold the common
+	// EnvShare lock across statement teardown and close() so a concurrent
+	// SQLEndTran or statement on another member cannot observe this connection
+	// mid-teardown (EnvShare::hasActiveCursor iterates every member's
+	// statements). SQLDisconnect already holds it (recursive); SQLFreeConnect
+	// releases the connection lock before delete and needs it here.
+	EnvironmentShare* share = NULL;
+	if ( connection && connection->isSharedTransaction() )
+	{
+		share = connection->getEnvironmentShare();
+		if ( share )
+			share->lockShare();
+	}
+
 	if ( userEvents )
 	{
 		userEvents->release();
@@ -378,8 +400,8 @@ void OdbcConnection::releaseObjects()
 	if ( connection )
 		connection->close();
 
-	if ( env )
-		env->connectionClosed (this);
+	if ( share )
+		share->unlockShare();
 }
 
 OdbcConnection* OdbcConnection::getConnection()
@@ -1137,7 +1159,12 @@ SQLRETURN OdbcConnection::sqlDisconnect()
 
 	try
 	{
-		connection->commit();
+		// Commit the autocommit transaction, but retain it if a cursor is still
+		// open: commit() would end the transaction right under the open cursor
+		// and closing it later (in releaseObjects) throws on Firebird 3. The
+		// statement teardown in releaseObjects() closes the cursor and commits
+		// the retained transaction for good.
+		connection->commitAuto();
 		releaseObjects();
 		connection = NULL;
 		connected = false;
@@ -1601,12 +1628,12 @@ DatabaseMetaData* OdbcConnection::getMetaData()
 
 void OdbcConnection::Lock()
 {
-	connection->getMetaData()->LockThread();
+	mutex.lock();
 }
 
 void OdbcConnection::UnLock()
 {
-	connection->getMetaData()->UnLockThread();
+	mutex.release();
 }
 
 SQLRETURN OdbcConnection::sqlConnect(const SQLCHAR *dataSetName, int dsnLength, SQLCHAR *uid, int uidLength, SQLCHAR * passwd, int passwdLength) try
@@ -1653,10 +1680,11 @@ SQLRETURN OdbcConnection::connect(const char *sharedLibrary, const char * databa
 
 	// Shared rollback for both catch handlers below. `connection` may be
 	// NULL if createConnection() itself threw before assignment, so it has
-	// to be checked before close().
+	// to be checked before close(). env->envShare always points to the global
+	// environmentShare and is cleaned up by connectionClosed() when the last
+	// connection is freed, so it is intentionally left untouched here: another
+	// connection on the same environment may still be using it.
 	auto rollbackPartialConnect = [&]() {
-		if ( env->envShare )
-			env->envShare = NULL;
 		if ( properties )
 			properties->release();
 		if ( connection )
@@ -1674,7 +1702,6 @@ SQLRETURN OdbcConnection::connect(const char *sharedLibrary, const char * databa
 		{
 			connection->close();
 			connection = NULL;
-			env->envShare = NULL;
 
 			JString text;
 			text.Format( " Unable to load %s Library : can't find ver. %s ", sharedLibrary, DRIVER_VERSION );

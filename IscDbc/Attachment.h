@@ -25,11 +25,7 @@
 #if !defined(_ATTACHMENT_H_)
 #define _ATTACHMENT_H_
 
-#include "Mutex.h"
-
 namespace IscDbcLibrary {
-
-using namespace classMutex;
 
 class Properties;
 
@@ -87,7 +83,6 @@ public:
 	int			useCount;
 	bool		admin;
 	bool		isRoles;
-	Mutex		mutex;
 };
 
 inline

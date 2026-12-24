@@ -243,9 +243,16 @@ SQLRETURN SQL_API SQLConnect( SQLHDBC hDbc,
 {
 	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLConnect");
-	GUARD_HDBC( hDbc );
 
-	SQLRETURN ret = ((OdbcConnection*) hDbc)->sqlConnect( serverName, nameLength1, userName,
+	// Connection lock only. Connecting may block for a long time (slow network
+	// or a login dialog), and holding the environment lock meanwhile would
+	// stall every other connection on the environment. env->envShare always
+	// points to the global environmentShare, so connect does not need the
+	// environment lock to write it.
+	OdbcConnection *connection = (OdbcConnection*) hDbc;
+	SafeConnectThread connectGuard (connection);
+
+	SQLRETURN ret = connection->sqlConnect( serverName, nameLength1, userName,
 												nameLength2, authentication, nameLength3 );
 	return ret;
 }
@@ -273,9 +280,16 @@ SQLRETURN SQL_API SQLDisconnect( SQLHDBC hDbc )
 {
 	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLDisconnect");
-	GUARD_ENV( ((OdbcConnection*) hDbc)->env );
 
-	return ((OdbcConnection*) hDbc)->sqlDisconnect();
+	// Connection lock only. Disconnecting must not hold the environment lock
+	// while it waits for a long-running statement to finish, or it would block
+	// other connections' connects/disconnects. The connection is not unlinked
+	// from the environment here (that happens on free, under the environment
+	// lock); disconnect only closes the IscConnection and its statements.
+	OdbcConnection *connection = (OdbcConnection*) hDbc;
+	SafeConnectThread connectGuard (connection);
+
+	return connection->sqlDisconnect();
 }
 
 ///// SQLError /////	ODBC 1.0	///// Deprecated
@@ -347,9 +361,23 @@ SQLRETURN SQL_API SQLFreeConnect( SQLHDBC hDbc )
 {
 	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLFreeconnect");
-	GUARD_HDBC( hDbc );
 
-	delete (OdbcConnection*) hDbc;
+	OdbcConnection *connection = (OdbcConnection*) hDbc;
+	OdbcEnv *env = connection->env;
+
+	// Environment lock protects the connection list (the destructor unlinks the
+	// connection via env->connectionClosed). The connection lock excludes any
+	// concurrent operation on this connection: we acquire it, then release only
+	// the connection lock before deleting, so no held mutex is destroyed. The
+	// environment lock stays held through the delete so the unlink happens
+	// under it.
+	{
+		SafeEnvThread envGuard (env);
+		connection->Lock();
+		connection->UnLock();
+		delete connection;
+	}
+
 	return SQL_SUCCESS;
 }
 
@@ -465,7 +493,10 @@ SQLRETURN SQL_API SQLTransact( SQLHENV hEnv, SQLHDBC hDbc,
 	if (!hEnv && !hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLTransact");
 
-	if ( hEnv == SQL_NULL_HENV )
+	// ODBC: when both hEnv and hDbc are supplied, SQLTransact acts only on the
+	// connection hDbc (hEnv is ignored except for validity). Only when hDbc is
+	// SQL_NULL_HDBC does it act on every connection under hEnv.
+	if ( hDbc )
 	{
 		GUARD_HDBC( hDbc );
 		return ((OdbcConnection*) hDbc)->sqlEndTran( completionType );
@@ -502,9 +533,12 @@ SQLRETURN SQL_API SQLDriverConnect( SQLHDBC hDbc, SQLHWND hWnd, SQLCHAR *szConnS
 {
 	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLDriverConnect");
-	GUARD_HDBC( hDbc );
 
-	SQLRETURN ret = ((OdbcConnection*) hDbc)->sqlDriverConnect( hWnd, szConnStrIn, cbConnStrIn,
+	// Connection lock only (see SQLConnect above).
+	OdbcConnection *connection = (OdbcConnection*) hDbc;
+	SafeConnectThread connectGuard (connection);
+
+	SQLRETURN ret = connection->sqlDriverConnect( hWnd, szConnStrIn, cbConnStrIn,
 													szConnStrOut, cbConnStrOutMax, pcbConnStrOut,
 													fDriverCompletion );
 
@@ -1130,8 +1164,18 @@ SQLRETURN SQL_API SQLFreeHandle( SQLSMALLINT handleType, SQLHANDLE handle )
 
 	case SQL_HANDLE_DBC:
 		{
-			GUARD_ENV( ((OdbcConnection*) handle)->env );
-			delete (OdbcConnection*) handle;
+			OdbcConnection *connection = (OdbcConnection*) handle;
+			OdbcEnv *env = connection->env;
+
+			// Same scheme as SQLFreeConnect: hold the environment lock through
+			// the delete (the destructor unlinks via env->connectionClosed),
+			// releasing only the connection lock before destroying the object.
+			{
+				SafeEnvThread envGuard (env);
+				connection->Lock();
+				connection->UnLock();
+				delete connection;
+			}
 		}
 		break;
 
@@ -1242,6 +1286,7 @@ SQLRETURN SQL_API SQLGetEnvAttr( SQLHENV hEnv,
 {
 	if (!hEnv) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetEnvAttr");
+	GUARD_ENV( hEnv );
 
 	return ((OdbcEnv*) hEnv)->sqlGetEnvAttr( attribute, value,
 											bufferLength, stringLength );
@@ -1319,6 +1364,7 @@ SQLRETURN SQL_API SQLSetEnvAttr( SQLHENV hEnv,
 {
 	if (!hEnv) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetEnvAttr");
+	GUARD_ENV( hEnv );
 
 	return ((OdbcEnv*) hEnv)->sqlSetEnvAttr( attribute, value, stringLength );
 }
