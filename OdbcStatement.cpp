@@ -1555,7 +1555,8 @@ SQLRETURN OdbcStatement::sqlBulkOperations( int operation )
 SQLRETURN OdbcStatement::sqlSetScrollOptions (SQLUSMALLINT fConcurrency, SQLLEN crowKeyset, SQLUSMALLINT crowRowset)
 {
 	bool bOk;
-    SQLUSMALLINT InfoType, InfoValuePtr;
+	SQLUSMALLINT InfoType;
+	SQLUINTEGER InfoValuePtr = 0;
 
     switch( crowKeyset )
     {
@@ -3990,7 +3991,7 @@ SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int lengt
 		break;
 	case SQL_ATTR_CURSOR_TYPE:
 		valid = number <= SQL_CURSOR_STATIC;
-		changesCursor = (intptr_t) number != cursorType;
+		changesCursor = (number == SQL_CURSOR_FORWARD_ONLY) != (cursorType == SQL_CURSOR_FORWARD_ONLY);
 		break;
 	case SQL_ATTR_CURSOR_SCROLLABLE:
 		valid = number <= SQL_SCROLLABLE;
@@ -4090,22 +4091,11 @@ SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int lengt
 			break;
 
 		case SQL_ATTR_CURSOR_TYPE:			// SQL_CURSOR_TYPE 6
-			cursorType = (intptr_t) ptr;
-			if ( cursorType == SQL_CURSOR_DYNAMIC )
-			{
-				cursorScrollable = SQL_SCROLLABLE;
-				if(currency != SQL_CONCUR_READ_ONLY)
-					cursorSensitivity = SQL_SENSITIVE;
-			}
-			else if ( cursorType == SQL_CURSOR_FORWARD_ONLY )
+			// Every scrollable cursor is a copy of the rows, a static one
+			cursorType = number == SQL_CURSOR_FORWARD_ONLY ? SQL_CURSOR_FORWARD_ONLY : SQL_CURSOR_STATIC;
+			if ( cursorType == SQL_CURSOR_FORWARD_ONLY )
 			{
 				cursorScrollable = SQL_NONSCROLLABLE;
-			}
-			else if ( cursorType == SQL_CURSOR_KEYSET_DRIVEN )
-			{
-				cursorScrollable = SQL_SCROLLABLE;
-				if(currency != SQL_CONCUR_READ_ONLY)
-					cursorSensitivity = SQL_UNSPECIFIED;
 			}
 			else if ( cursorType == SQL_CURSOR_STATIC )
 			{
@@ -4116,6 +4106,8 @@ SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int lengt
 					cursorSensitivity = SQL_INSENSITIVE;
 			}
 			TRACE02(SQL_ATTR_CURSOR_TYPE,(intptr_t) ptr);
+			if ( (intptr_t) number != cursorType )
+				return sqlReturn (SQL_SUCCESS_WITH_INFO, "01S02", "Option value changed: the cursor is static");
 			break;
 
 		case SQL_ATTR_CURSOR_SCROLLABLE:

@@ -95,6 +95,7 @@ public:
 							SQLSMALLINT *ScalePtr, SQLSMALLINT *NullablePtr);
 	DescRecord* getDescribedRecord( int recNumber );
 	SQLSMALLINT getConciseSqlType( DescRecord *record );
+	SQLSMALLINT getStoredType( DescRecord *record );
 	static SQLSMALLINT verboseSqlType( int conciseSqlType );
 	static SQLSMALLINT datetimeIntervalCodeOf( int conciseSqlType );
 	SQLLEN getOctetLength( int recNumber, DescRecord *record );
