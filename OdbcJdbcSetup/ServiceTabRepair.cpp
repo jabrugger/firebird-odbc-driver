@@ -213,7 +213,6 @@ void CServiceTabRepair::startRepairDatabase()
 
 	try
 	{
-		DWORD dwWritten;
 		int lengthOut;
 		int pos = 0;
 		char buffer[1024];
@@ -260,9 +259,8 @@ void CServiceTabRepair::startRepairDatabase()
 			case enFixListLimboTrans:
 				while ( services.nextQueryLimboTransactionInfo( buffer, sizeof ( buffer ), lengthOut ) )
 				{
-					strcpy( &buffer[lengthOut], "<br>" );
-					lengthOut += 4;
-					WriteFile( hTmpFile, buffer, lengthOut, &dwWritten, NULL );
+					writeTextToLogFile( buffer );
+					writeToLogFile( "<br>" );
 					++countRows;
 				}
 				break;
@@ -270,9 +268,8 @@ void CServiceTabRepair::startRepairDatabase()
 			default:
 				while ( services.nextQuery( buffer, sizeof ( buffer ), lengthOut, countError ) )
 				{
-					strcpy( &buffer[lengthOut], "<br>" );
-					lengthOut += 4;
-					WriteFile( hTmpFile, buffer, lengthOut, &dwWritten, NULL );
+					writeTextToLogFile( buffer );
+					writeToLogFile( "<br>" );
 					++countRows;
 				}
 			}
@@ -280,7 +277,6 @@ void CServiceTabRepair::startRepairDatabase()
 			if ( !countRows )
 			{
 				char *pt;
-				int lengthPt;
 
 				switch ( repairParameters )
 				{
@@ -301,8 +297,7 @@ void CServiceTabRepair::startRepairDatabase()
 					break;
 				}
 
-				lengthPt = (int)strlen( pt );
-				WriteFile( hTmpFile, pt, lengthPt, &dwWritten, NULL );
+				writeToLogFile( pt );
 			}
 
 			writeFooterToLogFile();

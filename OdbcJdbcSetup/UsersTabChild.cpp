@@ -121,12 +121,7 @@ bool CUsersTabChild::validateAccountFields()
 
 bool CUsersTabChild::isAdmin( const char *userName )
 {
-	QUAD adm1 = (QUAD)71752869960019.0;
-	QUAD adm2 = (QUAD)107075219978611.0;
-	QUAD user = (QUAD)0;
-	memcpy( (void *)&user, userName, 6 );
-
-	return user == adm1 || user == adm2;
+	return !strcasecmp( userName, "SYSDBA" );
 }
 
 bool CUsersTabChild::createDialogIndirect( CServiceTabUsers *parentTabCtrl )

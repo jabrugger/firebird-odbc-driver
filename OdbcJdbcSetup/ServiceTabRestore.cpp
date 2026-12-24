@@ -218,7 +218,6 @@ void CServiceTabRestore::onStartRestore()
 
 	try
 	{
-		DWORD dwWritten;
 		int lengthOut;
 		int pos = 0;
 		char bufferHead[80];
@@ -248,24 +247,19 @@ void CServiceTabRestore::onStartRestore()
 
 				if ( services.checkIncrementForRestore( pt, bufferHead ) )
 				{
-					int lengthPt = (int)strlen( bufferHead );
 					pos += 8;
 					SendMessage( hWndBar, PBM_SETPOS, (WPARAM)pos , (LPARAM)NULL );
-					WriteFile( hTmpFile, bufferHead, lengthPt, &dwWritten, NULL );
+					writeToLogFile( bufferHead );
 				}
 
-				strcpy( &buffer[lengthOut], "<br>" );
-				lengthOut += 4;
-				WriteFile( hTmpFile, buffer, lengthOut, &dwWritten, NULL );
+				writeTextToLogFile( buffer );
+				writeToLogFile( "<br>" );
 			}
 
 			services.exitRestoreDatabase();
 
 			if ( !noReadOnly )
-			{
-				char *pt = "<UL><B>Database is Read Only</UL></B>";
-				WriteFile( hTmpFile, pt, (DWORD)strlen( pt ), &dwWritten, NULL );
-			}
+				writeToLogFile( "<UL><B>Database is Read Only</UL></B>" );
 
 			writeFooterToLogFile();
 			EnableWindow( GetDlgItem( hDlg, IDOK ), TRUE );

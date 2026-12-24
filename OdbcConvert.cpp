@@ -4122,7 +4122,11 @@ int OdbcConvert::transferStringWToAllowedType(DescRecord * from, DescRecord * to
 		ret = SQL_SUCCESS_WITH_INFO;
 		do
 		{
-			len--;
+			if (--len <= 0)
+			{
+				cch = len = 0;
+				break;
+			}
 			if (!IS_LOW_SURROGATE(pointerFrom[len-1]))
 				cch--;
 		} while (cch + from->dataOffset > to->octetLength);
@@ -4153,6 +4157,8 @@ int OdbcConvert::transferStringWToAllowedType(DescRecord * from, DescRecord * to
 	return ret;
 }
 
+static const int MAX_PARAM_TEXT = 32765;	// the longest VARCHAR of the server
+
 // for use App to SqlDa
 int OdbcConvert::transferArrayStringToAllowedType(DescRecord * from, DescRecord * to)
 {
@@ -4169,15 +4175,15 @@ int OdbcConvert::transferArrayStringToAllowedType(DescRecord * from, DescRecord 
 	if ( !from->data_at_exec )
 	{
 		getFirstElementFromArrayString ( pointerFrom, firstChar, len);
+		len = MIN( len, MAX_PARAM_TEXT );
 		to->headSqlVarPtr->setSqlLen( (short)len );
 		to->headSqlVarPtr->setSqlData( firstChar );
 	}
 	else
 	{
-		if ( !to->isLocalDataPtr )
-			to->allocateLocalDataPtr();
-
 		getFirstElementFromArrayString ( pointerFrom, firstChar, len);
+		len = MIN( len, MAX_PARAM_TEXT );
+		to->allocateLocalDataPtr( len + 1 );
 		memcpy(to->localDataPtr, firstChar, len);
 		to->headSqlVarPtr->setSqlLen( (short)len );
 		to->headSqlVarPtr->setSqlData( to->localDataPtr );
@@ -4736,6 +4742,9 @@ void OdbcConvert::getFirstElementFromArrayString(char * string, char *& firstCha
 {
 	bool delimiter = false;
 	char * ptTmp = string;
+
+	firstChar = string;
+	len = 0;
 
 	if ( !ptTmp || !*ptTmp )
 		return;

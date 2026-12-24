@@ -76,6 +76,11 @@ jobs:
         if: matrix.sanitizer == 'Valgrind'
         run: sudo apt-get install -y valgrind
 
+      - name: Start the transaction coordinator for the DTC tests
+        if: ${{ runner.os == 'Windows' && !matrix.build-only }}
+        shell: pwsh
+        run: Start-Service MSDTC
+
       - name: Build (no tests)
         if: matrix.build-only
         shell: pwsh

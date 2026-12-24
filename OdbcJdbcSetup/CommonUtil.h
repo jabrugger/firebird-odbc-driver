@@ -45,6 +45,20 @@ typedef struct _TAG_DIALOG_HEADER
 int nCopyAnsiToWideChar( LPWORD lpWCStr, LPCSTR lpAnsiIn );
 LPWORD lpwAlign( LPWORD lpIn);
 
+// Room that CheckRemotehost needs to turn "server:path" into "\\server\path".
+const int PATH_MARGIN = 8;
+
+// Copies a path that the user typed. One that does not fit is left out,
+// because half a path would point to another file.
+template <size_t size>
+void copyPath( char (&destination)[size], const char *source )
+{
+	if ( source && strlen( source ) < size - PATH_MARGIN )
+		strcpy( destination, source );
+	else
+		*destination = '\0';
+}
+
 #define TMP_COMTROL(CONTROL,STRTEXT,CTRL_ID,X,Y,CX,CY,STYLE)	\
 	p = lpwAlign( p );											\
 																\

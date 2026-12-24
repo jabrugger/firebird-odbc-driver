@@ -358,7 +358,8 @@ void CDsnDialog::CheckRemotehost(char * fullPathFileName)
 		while( *ptCh && *ptCh != '\\' )
 			*ptStr++ = *ptCh++;
 
-		*ptCh++; //		*ptCh == '\\' alwaus
+		if ( *ptCh )	// "\\server" alone has nothing after the name
+			++ptCh;
 		*ptStr++ = ':';
 
 		// name disk
@@ -410,14 +411,14 @@ BOOL CDsnDialog::OnFindFile()
 {
 	int nSme;
 	BOOL bLocalhost;
-    OPENFILENAME ofn;
-    char strFullPathFileName[256];
+    OPENFILENAME ofn = { 0 };
+    char strFullPathFileName[1024];
     char achPathFileName[256];
 	char * szOpenFilter =	"Firebird Database Files (*.fdb;*.gdb)\0*.fdb;*.gdb\0"
 							"All files (*.*)\0*.*\0"
 							"\0";
 
-	strcpy(strFullPathFileName,(const char*)m_database);
+	copyPath( strFullPathFileName, m_database );
 
 	if ( (bLocalhost = IsLocalhost(strFullPathFileName,nSme)),bLocalhost )
 	{
@@ -434,7 +435,7 @@ BOOL CDsnDialog::OnFindFile()
     ofn.nMaxCustFilter = 0L;
     ofn.nFilterIndex = 1L;              // first filter pair in list
     ofn.lpstrFile = strFullPathFileName; // we need to get the full path to open
-    ofn.nMaxFile = sizeof(achPathFileName);
+    ofn.nMaxFile = sizeof(strFullPathFileName) - PATH_MARGIN;
     ofn.lpstrFileTitle = achPathFileName;    // return final elem of name here
     ofn.nMaxFileTitle = sizeof(achPathFileName);
     ofn.lpstrInitialDir = NULL;
@@ -480,14 +481,14 @@ BOOL CDsnDialog::OnFindFile()
 
 BOOL CDsnDialog::OnFindFileClient()
 {
-    OPENFILENAME ofn;
-    char strFullPathFileName[256];
+    OPENFILENAME ofn = { 0 };
+    char strFullPathFileName[1024];
     char achPathFileName[256];
 	char * szOpenFilter =	"Firebird Client Files (*.dll)\0*.dll\0"
 							"All files (*.*)\0*.*\0"
 							"\0";
 
-	strcpy(strFullPathFileName,(const char*)m_client);
+	copyPath( strFullPathFileName, m_client );
 
     ofn.lStructSize = sizeof(OPENFILENAME);
     ofn.hwndOwner = NULL;
@@ -497,7 +498,7 @@ BOOL CDsnDialog::OnFindFileClient()
     ofn.nMaxCustFilter = 0L;
     ofn.nFilterIndex = 1L;              // first filter pair in list
     ofn.lpstrFile = strFullPathFileName; // we need to get the full path to open
-    ofn.nMaxFile = sizeof(achPathFileName);
+    ofn.nMaxFile = sizeof(strFullPathFileName) - PATH_MARGIN;
     ofn.lpstrFileTitle = achPathFileName;    // return final elem of name here
     ofn.nMaxFileTitle = sizeof(achPathFileName);
     ofn.lpstrInitialDir = NULL;
@@ -582,8 +583,11 @@ void CDsnDialog::WinHtmlHelp( HWND hDlg )
 
 	GetModuleFileName( m_hInstance, fileName, sizeof ( fileName ) );
 
-	char *tail = strrchr( fileName, '\\' ) + 1;
-	sprintf( tail, "%s.chm", DRIVER_NAME );
+	char *tail = strrchr( fileName, '\\' );
+	if ( !tail )
+		return;
+	++tail;
+	snprintf( tail, fileName + sizeof ( fileName ) - tail, "%s.chm", DRIVER_NAME );
 
 	hwndHtmlHelp = fn( hDlg, (LPCSTR)fileName, 0, 0 );
 }

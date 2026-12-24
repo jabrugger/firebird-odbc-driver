@@ -190,7 +190,6 @@ void CServiceTabStatistics::onStartStatistics()
 
 	try
 	{
-		DWORD dwWritten;
 		int lengthOut;
 		int pos = 0;
 		char buffer[1024];
@@ -218,9 +217,8 @@ void CServiceTabStatistics::onStartStatistics()
 
 			while ( services.nextQuery( buffer, sizeof ( buffer ), lengthOut, countError ) )
 			{
-				strcpy( &buffer[lengthOut], "<br>" );
-				lengthOut += 4;
-				WriteFile( hTmpFile, buffer, lengthOut, &dwWritten, NULL );
+				writeTextToLogFile( buffer );
+				writeToLogFile( "<br>" );
 			}
 
 			writeFooterToLogFile();

@@ -100,6 +100,9 @@ bool copyFilesDriver( char *pathDestination, char *endPathDestination,
 bool removeVersionDriver( void );
 bool checkedVersion( char *fullPath, char *endPath );
 
+// Room for a folder and the name of one of the driver files.
+const int PATH_AND_NAME = MAX_PATH + 64;
+
 bool silentDisplay = false;
 bool setInstallKey = false;
 
@@ -187,12 +190,16 @@ extern "C" __declspec( dllexport ) HRESULT INSTAPI DllInstall( BOOL install, LPC
 HRESULT INSTAPI DllInstall( BOOL install, LPCWSTR commandLine )
 #endif
 {
-	char fileName [MAX_PATH];
-	char pathOut [MAX_PATH];
-	WORD length = sizeof (pathOut) - 1;
+	char fileName [PATH_AND_NAME];
+	char pathOut [PATH_AND_NAME];
+	WORD length = 0;
 	DWORD useCount;
 
-	GetModuleFileName( m_hInstance, fileName, sizeof ( fileName ) );
+	GetModuleFileName( m_hInstance, fileName, MAX_PATH );
+	char *tail = strrchr( fileName, '\\' );
+	if ( !tail )
+		return S_FALSE;
+	++tail;
 
 	JString msg;
 	msg.Format( "DllInstall cmdline %S %s\n", commandLine, fileName );
@@ -202,7 +209,7 @@ HRESULT INSTAPI DllInstall( BOOL install, LPCWSTR commandLine )
 			DRIVER_FULL_NAME"\0" INSTALL_DRIVER "=" DRIVER_NAME ".DLL\0\0",
 			NULL,
 			pathOut,
-			sizeof ( pathOut ),
+			MAX_PATH,
 			&length,
 			ODBC_INSTALL_INQUIRY,
 			&useCount ) )
@@ -217,9 +224,8 @@ HRESULT INSTAPI DllInstall( BOOL install, LPCWSTR commandLine )
 	}
 
  	char *path = pathOut + strlen( pathOut );
-	if ( path != strrchr(pathOut, '\\') + 1 )
+	if ( path == pathOut || path[-1] != '\\' )
 		*path++ = '\\';
-	char *tail = strrchr( fileName, '\\' ) + 1;
 	bool ret = copyFilesDriver( pathOut, path, fileName, tail );
 
 	return ret ? S_OK : S_FALSE;
@@ -280,8 +286,10 @@ bool installDriver( void )
 	if (!setInstallKey)
 	{
 		GetModuleFileName( m_hInstance, pathIn, sizeof ( pathIn ) );
-		char *tail = strrchr( pathIn, '\\' ) + 1;
-		*tail = '\0';
+		char *tail = strrchr( pathIn, '\\' );
+		if ( !tail )
+			return false;
+		tail[1] = '\0';
 	}
 
 	if ( !SQLInstallDriverEx(
@@ -462,12 +470,11 @@ bool removeVersionDriver( void )
 
 	if ( !useCount )
 	{
-		char pathFile[MAX_PATH], *path;
-		WORD length = sizeof (pathFile);
+		char pathFile[PATH_AND_NAME] = "", *path;
 		UINT lenSystemPath;
 
-		lenSystemPath = GetSystemDirectory( pathFile, length - 1 );
-		if ( !lenSystemPath )
+		lenSystemPath = GetSystemDirectory( pathFile, MAX_PATH );
+		if ( !lenSystemPath || lenSystemPath >= MAX_PATH )
 		{
 			MessageBoxError( _TR( IDS_ERROR_MESSAGE_10, "GetSystemDirectory" ), pathFile );
 			ret = false;
@@ -519,7 +526,6 @@ void MessageBoxError(const char * stageExecuted, char * pathFile)
 
 bool MessageBoxInstallerError(const char * stageExecuted, char * pathOut)
 {
-	RETCODE rc = SQL_SUCCESS_WITH_INFO;
 	JString msg;
 	JString msgTemp;
     char message[SQL_MAX_MESSAGE_LENGTH];
@@ -527,11 +533,16 @@ bool MessageBoxInstallerError(const char * stageExecuted, char * pathOut)
     DWORD errCodeOut = 0L;
 	WORD cbErrorMsg = 0;
 
-	while ( rc == SQL_SUCCESS_WITH_INFO )
+	for ( ; errCodeIn <= 8; ++errCodeIn )	// the installer keeps up to 8 errors
 	{
-		rc = SQLInstallerError( errCodeIn, &errCodeOut, message, sizeof ( message ) - 1, &cbErrorMsg );
-		if ( cbErrorMsg )
-			msgTemp += message;
+		DWORD errCode = 0;
+		*message = '\0';
+		RETCODE rc = SQLInstallerError( errCodeIn, &errCode, message, sizeof ( message ) - 1, &cbErrorMsg );
+		if ( rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO )
+			break;
+		if ( errCodeIn == 1 )
+			errCodeOut = errCode;
+		msgTemp += message;
 	}
 
 	if ( !msgTemp.IsEmpty() )
@@ -596,7 +607,7 @@ bool DelayRegisterOdbcJdbc( char *pathDestination, char *endPathDestination,
 {
     long res;
     HKEY hKey = NULL;
-    char commandLine[ 2 * MAX_PATH + 2 ];
+    char commandLine[ 2 * PATH_AND_NAME + 16 ];
     DWORD   dwDisposition;
 
 	strcpy( endPathSource, DRIVER_NAME".DLL" );
@@ -703,10 +714,10 @@ bool CopyFile(char * sourceFile, char * destFile)
 
 void DeleteFiles( char *pathDestination, char *endPathDestination )
 {
-	char pathShortFile[MAX_PATH];
+	char pathShortFile[PATH_AND_NAME];
 	UINT sizeRenameSection = 32767;
 	char *renameSection = NULL;
-	UINT lenRenameSection;
+	UINT lenRenameSection = 0;
 
 	for ( const char **ptr = fileNames; *ptr; ++ptr )
 	{
@@ -724,7 +735,11 @@ void DeleteFiles( char *pathDestination, char *endPathDestination )
 
 					if ( !renameSection )
 					{
-						renameSection = new char[sizeRenameSection];
+						int countFiles = 0;
+						while ( fileNames[countFiles] )
+							++countFiles;
+						// Each file may add a "Nul=path" line to the section.
+						renameSection = new char[sizeRenameSection + countFiles * ( PATH_AND_NAME + 8 )];
 						lenRenameSection = GetPrivateProfileSection( "Rename",
 																	 renameSection,
 																	 sizeRenameSection,
@@ -732,7 +747,7 @@ void DeleteFiles( char *pathDestination, char *endPathDestination )
 					}
 
 
-		            if ( !GetShortPathName( pathDestination, pathShortFile, MAX_PATH ) )
+		            if ( !GetShortPathName( pathDestination, pathShortFile, sizeof ( pathShortFile ) ) )
 						strcpy( pathShortFile, pathDestination );
 
 					for ( pt = renameSection; *pt; pt += strlen( pt ) + 1 )

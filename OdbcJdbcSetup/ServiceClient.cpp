@@ -264,11 +264,21 @@ void CServiceClient::greenSemaphore()
 #endif
 }
 
+// The lines look like "gbak:writing tables" and "gbak:    restoring trigger T".
+static char* skipGbakPrefix( char *pt )
+{
+	if ( !strncmp( pt, "gbak:", 5 ) )
+		pt += 5;
+	while ( *pt == ' ' )
+		++pt;
+	return pt;
+}
+
 bool CServiceClient::checkIncrementForBackup( char *&pt )
 {
 	bool inc = false;
 	
-	pt += 6; // offset 'gbak: '
+	pt = skipGbakPrefix( pt );
 
 	if ( *pt == 'w' && !strncasecmp ( pt, "writing ", sizeof ( "writing " ) - 1 ) )
 	{
@@ -300,15 +310,13 @@ bool CServiceClient::checkIncrementForBackup( char *&pt )
 		case 'e':
 			inc = !strncasecmp ( pt, "exceptions", sizeof ( "exceptions" ) - 1 );
 			break;
-		case 'C':
-			inc = !strncasecmp ( pt, "Character Sets", sizeof ( "Character Sets" ) - 1 )
-				  || !strncasecmp ( pt, "Collations", sizeof ( "Collations" ) - 1 );
-			break;
 		case 'r':
 			inc = !strncasecmp ( pt, "referential constraints", sizeof ( "referential constraints" ) - 1 );
 			break;
 		case 'c':
-			inc = !strncasecmp ( pt, "check constraints", sizeof ( "check constraints" ) - 1 );
+			inc = !strncasecmp ( pt, "check constraints", sizeof ( "check constraints" ) - 1 )
+				  || !strncasecmp ( pt, "character sets", sizeof ( "character sets" ) - 1 )
+				  || !strncasecmp ( pt, "collations", sizeof ( "collations" ) - 1 );
 			break;
 		case 'S':
 			inc = !strncasecmp ( pt, "SQL roles", sizeof ( "SQL roles" ) - 1 );
@@ -322,7 +330,7 @@ bool CServiceClient::checkIncrementForRestore( char *&pt, char *outBufferHead )
 {
 	bool inc = false;
 	
-	pt += 6; // offset 'gbak: '
+	pt = skipGbakPrefix( pt );
 	*outBufferHead = '\0';
 
 	if ( *pt == 'r' && !strncasecmp ( pt, "restoring ", sizeof ( "restoring " ) - 1 ) )
@@ -373,6 +381,22 @@ bool CServiceClient::checkIncrementForRestore( char *&pt, char *outBufferHead )
 				strcpy( outBufferHead, "<UL><B>Tables</UL></B>" );
 				inc = true;
 			}
+			else if ( !(executedPart & enTriggers)
+				&& !strncasecmp ( pt, "trigger", sizeof ( "trigger" ) - 1 ) )
+			{
+				executedPart |= enTriggers;
+				strcpy( outBufferHead, "<UL><B>Triggers</UL></B>" );
+				inc = true;
+			}
+			break;
+		case 'p':
+			if ( !(executedPart & enPrivileges)
+				&& !strncasecmp ( pt, "privilege", sizeof ( "privilege" ) - 1 ) )
+			{
+				executedPart |= enPrivileges;
+				strcpy( outBufferHead, "<UL><B>Privileges</UL></B>" );
+				inc = true;
+			}
 			break;
 		case 'f':
 			if ( !(executedPart & enFunctions)
@@ -403,36 +427,10 @@ bool CServiceClient::checkIncrementForRestore( char *&pt, char *outBufferHead )
 			break;
 		}
 	}
-	else if ( *pt == 'c' && !strncasecmp ( pt, "creating indexes ", sizeof ( "creating indexes " ) - 1 ) )
+	else if ( *pt == 'c' && !strncasecmp ( pt, "creating indexes", sizeof ( "creating indexes" ) - 1 ) )
 	{
 		strcpy( outBufferHead, "<UL><B>Creating Indexes</UL></B>" );
 		inc = true;
-	}
-	else if ( *(pt + 4) == 'r' && !strncasecmp ( pt + 4, "restoring ", sizeof ( "restoring " ) - 1 ) )
-	{
-		pt += sizeof ( "restoring " ) - 1 + 4;
-
-		switch ( *pt )
-		{
-		case 't':
-			if ( !(executedPart & enTriggers)
-				&& !strncasecmp ( pt, "trigger", sizeof ( "trigger" ) - 1 ) )
-			{
-				executedPart |= enTriggers;
-				strcpy( outBufferHead, "<UL><B>Triggers</UL></B>" );
-				inc = true;
-			}
-			break;
-		case 'p':
-			if ( !(executedPart & enPrivileges)
-				&& !strncasecmp ( pt, "privilege", sizeof ( "privilege" ) - 1 ) )
-			{
-				executedPart |= enPrivileges;
-				strcpy( outBufferHead, "<UL><B>Privileges</UL></B>" );
-				inc = true;
-			}
-			break;
-		}
 	}
 
 	return inc;

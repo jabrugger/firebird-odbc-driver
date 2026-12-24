@@ -467,39 +467,10 @@ struct DirectApi {
                setConnectAttr;
     }
 
-    // Finds the driver DLL next to the test executable, like NullHandleTests.
-    static std::string findDriver() {
-        if (const char* dll = std::getenv("FIREBIRD_ODBC_TEST_DLL"))
-            return dll;
-#ifdef _WIN32
-        char exePath[MAX_PATH] = {};
-        GetModuleFileNameA(nullptr, exePath, MAX_PATH);
-        std::string dir(exePath);
-        dir.erase(dir.find_last_of("\\/") + 1);
-        std::string config = dir.substr(0, dir.size() - 1);
-        config = config.substr(config.find_last_of("\\/") + 1);
-        for (const std::string& candidate : {
-                 dir + "FirebirdODBC.dll",
-                 dir + "..\\FirebirdODBC.dll",
-                 dir + "..\\..\\" + config + "\\FirebirdODBC.dll" }) {
-            if (GetFileAttributesA(candidate.c_str()) != INVALID_FILE_ATTRIBUTES)
-                return candidate;
-        }
-#else
-        for (const char* candidate : {
-                 "./libOdbcFb.so", "../libOdbcFb.so", "../../libOdbcFb.so",
-                 "./OdbcFb.so", "../OdbcFb.so" }) {
-            FILE* f = fopen(candidate, "r");
-            if (f) { fclose(f); return candidate; }
-        }
-#endif
-        return std::string();
-    }
-
     // Loads the driver and resolves the entry points used by the tests.
     // Returns false (with skipReason set) if the driver cannot be loaded.
     bool Load() {
-        const std::string path = findDriver();
+        const std::string path = FindDriverLibrary();
         if (path.empty()) {
             skipReason = "Set FIREBIRD_ODBC_TEST_DLL to the built driver path";
             return false;
