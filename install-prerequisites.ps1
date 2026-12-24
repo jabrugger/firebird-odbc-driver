@@ -22,4 +22,4 @@ if ($IsLinux) {
 }
 
 Install-Module -Name PSFirebird -MinimumVersion 1.2.1 -Force -AllowClobber -Scope CurrentUser -Repository PSGallery
-Install-Module -Name InvokeBuild -Force -Scope CurrentUser
+Install-Module -Name InvokeBuild -MinimumVersion 5.14.23 -Force -Scope CurrentUser

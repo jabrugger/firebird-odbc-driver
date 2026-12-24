@@ -25,10 +25,6 @@
 #include "SQLError.h"
 #include "Stream.h"
 
-#ifdef _WINDOWS
-#define vsnprintf	_vsnprintf
-#endif
-
 #ifdef _DEBUG
 #undef THIS_FILE
 static char THIS_FILE[]=__FILE__;
@@ -51,7 +47,7 @@ SQLError::SQLError (FormatTag, SqlCode code, const char *format, ...)
 	char temp[1024] = {};
 	va_list args;
 	va_start(args, format);
-	vsnprintf(temp, sizeof(temp) - 1, format, args);
+	vsnprintf(temp, sizeof(temp), format, args);
 	va_end(args);
 	text = temp;
 }

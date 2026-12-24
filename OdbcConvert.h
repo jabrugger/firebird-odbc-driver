@@ -86,6 +86,7 @@ private:
 	template<typename Target, typename Source>
 	int storeNumber(DescRecord* from, DescRecord* to, Target* target, Source value);
 	template<class Target, class Unit> int textToNumber(DescRecord* to, Target* target, const Unit* text, size_t length);
+	int putText(DescRecord* to, SQLLEN* indicator, char* out, const char* text);
 	int putWideText(DescRecord* to, SQLLEN* indicator, SQLWCHAR* out, const char* text);
 	int setParamText(DescRecord* to, char* pointer, const char* text, int len);
 	void setHeadSqlVar ( DescRecord * to );

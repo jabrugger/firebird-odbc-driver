@@ -107,7 +107,7 @@ int	OdbcDateTime::convert (tagTIMESTAMP_STRUCT * tagTimeStampIn, DateTime * date
 
 int OdbcDateTime::convert (tagTIMESTAMP_STRUCT * tagTimeStampIn, TimeStamp * timeStampOut)
 {
-	struct tm timeBuffer;
+	struct tm timeBuffer = {};
 	struct tm* times = &timeBuffer;
 
 	times->tm_hour = tagTimeStampIn->hour;

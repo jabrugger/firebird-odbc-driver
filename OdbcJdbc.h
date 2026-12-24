@@ -34,9 +34,6 @@
 #define strncasecmp		strnicmp
 #endif // _MSC_VER >= 1400
 
-#define snprintf		_snprintf
-#define swprintf		_snwprintf
-
 #else
 #define OutputDebugString(string)	fputs (string, stdout)
 #endif
@@ -117,8 +114,8 @@
 
 #undef ASSERT
 #define ASSERT(b)			_ASSERT (b)
-#define MAX(a,b)			((a > b) ? a : b)
-#define MIN(a,b)			((a < b) ? a : b)
+#define MAX(a,b)			(((a) > (b)) ? (a) : (b))
+#define MIN(a,b)			(((a) < (b)) ? (a) : (b))
 #define ABS(n)				(((n) >= 0) ? (n) : -(n))
 #define MASK(n)				(1 << (n))
 #define ISLOWER(c)			((c) >= 'a' && (c) <= 'z')
