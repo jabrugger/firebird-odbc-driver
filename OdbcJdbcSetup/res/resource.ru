@@ -129,9 +129,6 @@ IDS_ERROR_MESSAGE_14, // "%s (%s) failed with %d\n%s\n"
 IDS_ERROR_MESSAGE_15, // "CopyFile"
 	"Ошибка возникла при выполнении функции 'CopyFile'"
 ,
-IDS_ERROR_MESSAGE_16, // "Disk full"
-	"На диске нет свободного места"
-,
 IDS_ERROR_MESSAGE_17, // "Config DSN"
 	"Конфигуратор источника данных"
 ,

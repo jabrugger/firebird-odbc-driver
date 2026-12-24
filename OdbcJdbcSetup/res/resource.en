@@ -129,9 +129,6 @@ IDS_ERROR_MESSAGE_14, // "%s (%s) failed with %d\n%s\n"
 IDS_ERROR_MESSAGE_15, // "CopyFile"
 	"CopyFile"
 ,
-IDS_ERROR_MESSAGE_16, // "Disk full"
-	"Disk full"
-,
 IDS_ERROR_MESSAGE_17, // "Config DSN"
 	"Config DSN"
 ,
