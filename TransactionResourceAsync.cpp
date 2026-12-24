@@ -48,9 +48,6 @@ namespace OdbcJdbcLibrary {
 
 HINSTANCE instanceResourceManager = NULL;
 
-static GUID ResourceManagerGuid = 
-	{ 0x63726561, 0x7465, 0x6420, { 0x62, 0x79, 0x20, 0x56, 0x6C, 0x2E, 0x54, 0x73 } };
-
 IUnknown *transactionManager = NULL; // DTC
 IResourceManagerFactory	*resourceManagerFactory = NULL;
 
@@ -152,8 +149,15 @@ bool OdbcConnection::enlistTransaction( SQLPOINTER transaction )
 	if ( !transaction )		// SQL_DTC_DONE: the DTC ends the transaction by itself
 		return true;
 
-	if ( enlistConnect )	// a transaction that is still ending cannot take more work
-		return enlistment && enlistment->isEnlisted();
+	if ( enlistment )
+	{
+		if ( enlistment->isEnlistedIn( (ITransaction*)transaction ) )
+			return true;
+
+		// The application may be told of the end before this connection is.
+		if ( !enlistment->waitForEnd() )
+			return false;
+	}
 
 	// The end of a shared transaction locks all of its connections, and that
 	// cannot be mixed with requests that arrive on threads of the DTC.
@@ -221,6 +225,7 @@ TransactionResourceAsync::TransactionResourceAsync( void )
 	resourceManager = NULL;
 	odbcConnection = NULL;
 	isoLevel = 0;
+	memset( &unitOfWork, 0, sizeof( unitOfWork ) );
 }
 
 TransactionResourceAsync::~TransactionResourceAsync( void )
@@ -243,11 +248,7 @@ bool TransactionResourceAsync::enlistIn( ITransaction *transaction, IResourceMan
 
 	HRESULT hr = manager->Enlist( transaction,
 								  this,
-#if _MSC_VER > 1200
-								  (XACTUOW*)&ResourceManagerGuid,
-#else
-								  &ResourceManagerGuid,
-#endif
+								  &unitOfWork,
 								  &isoLevel,
 								  &enlist );
 
@@ -268,10 +269,22 @@ void TransactionResourceAsync::detachConnection( void )
 	finish( enTrState );
 }
 
-bool TransactionResourceAsync::isEnlisted( void )
+bool TransactionResourceAsync::isEnlistedIn( ITransaction *transaction )
 {
+	XACTTRANSINFO info;
+	memset( &info, 0, sizeof( info ) );
+	if ( FAILED( transaction->GetTransactionInfo( &info ) ) )
+		return false;
+
 	std::lock_guard<std::recursive_mutex> guard( mutex );
-	return enTrState == TR_ENLISTED;
+	return enTrState == TR_ENLISTED && !memcmp( &info.uow, &unitOfWork, sizeof( unitOfWork ) );
+}
+
+// False if the transaction is still ending after a while.
+bool TransactionResourceAsync::waitForEnd( void )
+{
+	std::unique_lock<std::recursive_mutex> guard( mutex );
+	return ended.wait_for( guard, std::chrono::seconds( 10 ), [this] { return !odbcConnection; } );
 }
 
 // The connection may enlist again from here on, so call it before the DTC
@@ -284,6 +297,7 @@ void TransactionResourceAsync::finish( TRSTATE enState )
 		odbcConnection->enlistConnect = false;
 		odbcConnection = NULL;
 	}
+	ended.notify_all();
 }
 
 void TransactionResourceAsync::rollback( void )

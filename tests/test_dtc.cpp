@@ -75,8 +75,9 @@ protected:
         return SQLSetConnectAttr(dbc, SQL_ATTR_ENLIST_IN_DTC, tx, SQL_IS_POINTER);
     }
 
+    // Returns once the outcome is decided; the connections may commit a little later.
     HRESULT CommitDtc() {
-        return transaction->Commit(FALSE, XACTTC_SYNC_PHASETWO, 0);
+        return transaction->Commit(FALSE, XACTTC_SYNC_PHASEONE, 0);
     }
 
     static SQLRETURN Insert(SQLHDBC dbc) {
@@ -114,6 +115,15 @@ protected:
         Close(dbc);
         return count;
     }
+
+    int WaitForCommittedRows(int expected) {
+        int count = CommittedRows();
+        for (int i = 0; i < 100 && count != expected; ++i) {
+            Sleep(100);
+            count = CommittedRows();
+        }
+        return count;
+    }
 };
 
 TEST_F(DtcTest, CommitAndAbortEndTheWork) {
@@ -125,13 +135,15 @@ TEST_F(DtcTest, CommitAndAbortEndTheWork) {
         ASSERT_TRUE(SQL_SUCCEEDED(Insert(hDbc)));
         EXPECT_EQ(CommittedRows(), expected);
         EXPECT_EQ(CommitDtc(), S_OK);
-        EXPECT_EQ(CommittedRows(), ++expected);
+        ++expected;
+        if (round > 0)      // the first round enlists again without waiting
+            EXPECT_EQ(WaitForCommittedRows(expected), expected);
 
         Begin();
         ASSERT_TRUE(SQL_SUCCEEDED(Enlist(hDbc, transaction))) << GetOdbcError(SQL_HANDLE_DBC, hDbc);
         ASSERT_TRUE(SQL_SUCCEEDED(Insert(hDbc)));
         EXPECT_TRUE(SUCCEEDED(transaction->Abort(nullptr, FALSE, FALSE)));
-        EXPECT_EQ(CommittedRows(), expected);
+        EXPECT_EQ(WaitForCommittedRows(expected), expected);
     }
 }
 
@@ -143,7 +155,7 @@ TEST_F(DtcTest, TwoConnectionsCommitTogether) {
     EXPECT_TRUE(SQL_SUCCEEDED(Insert(hDbc)));
     EXPECT_TRUE(SQL_SUCCEEDED(Insert(other)));
     EXPECT_EQ(CommitDtc(), S_OK);
-    EXPECT_EQ(CommittedRows(), 2);
+    EXPECT_EQ(WaitForCommittedRows(2), 2);
     Close(other);
 }
 

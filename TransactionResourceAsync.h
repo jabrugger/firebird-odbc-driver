@@ -28,6 +28,8 @@
 #if !defined(_TransactionResourceAsync_H_)
 #define _TransactionResourceAsync_H_
 
+#include <chrono>
+#include <condition_variable>
 #include <mutex>
 
 namespace OdbcJdbcLibrary {
@@ -58,9 +60,11 @@ private:
 	// Commits and rollbacks arrive on threads of the DTC. This keeps the
 	// connection from closing in the middle of one.
 	std::recursive_mutex mutex;
+	std::condition_variable_any ended;
 
 	ITransactionEnlistmentAsync	*enlist;
 	IResourceManager *resourceManager;
+	XACTUOW unitOfWork;
 	LONG isoLevel;
 	OdbcConnection	*odbcConnection;
 
@@ -83,7 +87,8 @@ public:
 public:
 	bool enlistIn( ITransaction *transaction, IResourceManager *manager, OdbcConnection *connection );
 	void detachConnection( void );
-	bool isEnlisted( void );
+	bool isEnlistedIn( ITransaction *transaction );
+	bool waitForEnd( void );
 };
 
 }; // end namespace OdbcJdbcLibrary
