@@ -27,6 +27,8 @@ Download the latest release from the [GitHub Releases](https://github.com/jabrug
 
 ## Connection String Parameters
 
+Transactions, threads, cursors, procedures, arrays and Clarion are covered in [Using the driver](docs/usage.md).
+
 ### Required Parameters
 
 | Parameter | Aliases | Description | Example |

@@ -46,8 +46,6 @@ class CServiceTabCtrl;
 
 class CDsnDialog
 {
-	HWND hwndHtmlHelp;
-
 	const char** drivers;
 	const char** charsets;
 	const char** useshemas;
@@ -55,7 +53,6 @@ class CDsnDialog
 public:
 	CDsnDialog( HWND hDlgParent, const char **jdbcDrivers, const char **jdbcCharsets,
 				const char **useShemasIdentifier );
-	~CDsnDialog();
 
 // Dialog Data
 	enum { IDD = IDD_DSN_PROPERTIES };
@@ -95,7 +92,7 @@ public:
 	BOOL OnInitDialog( HWND hDlg );
 #ifdef _WINDOWS
 	void OnTestConnection( HWND hDlg );
-	void WinHtmlHelp( HWND hDlg );
+	void ShowHelp( HWND hDlg );
 #endif
 	void removeNameFileDBfromMessage(char * message);
 };

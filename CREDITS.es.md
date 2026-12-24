@@ -10,6 +10,7 @@ Firebird Foundation ni cuenta con su respaldo.
 El driver es obra de muchas personas. Los avisos de copyright de referencia están en los
 encabezados de los archivos fuente, y el código sigue bajo la
 [Initial Developer's Public License](Install/IDPLicense.txt).
+Los registros de cambios de las versiones anteriores están en [docs/history](docs/history).
 
 ## Código original y titulares de copyright nombrados en las fuentes
 
