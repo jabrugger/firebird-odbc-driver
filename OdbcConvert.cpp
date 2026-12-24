@@ -48,17 +48,6 @@
 #include <type_traits>
 #include <vector>
 
-#ifndef _WINDOWS
-// for Linux
-#define HIGH_SURROGATE_START  0xd800
-#define HIGH_SURROGATE_END    0xdbff
-#define LOW_SURROGATE_START   0xdc00
-#define LOW_SURROGATE_END     0xdfff
-#define IS_HIGH_SURROGATE(wch) (((wch) >= HIGH_SURROGATE_START) && ((wch) <= HIGH_SURROGATE_END))
-#define IS_LOW_SURROGATE(wch)  (((wch) >= LOW_SURROGATE_START) && ((wch) <= LOW_SURROGATE_END))
-#define IS_SURROGATE_PAIR(hs, ls) (IS_HIGH_SURROGATE(hs) && IS_LOW_SURROGATE(ls))
-#endif
-
 #ifdef _BIG_ENDIAN // Big endian architectures (IBM PowerPC, Sun Sparc, HP PA-RISC, ... )
 #define MAKEQUAD(b, a)      ((QUAD)(((int)(a)) | ((UQUAD)((int)(b))) << 32))
 #define HI_LONG(l)			((int)(l))
@@ -69,21 +58,9 @@
 #define HI_LONG(l)          ((int)(((UQUAD)(l) >> 32) & 0xFFFFFFFF))
 #endif
 
-size_t wcscch(const SQLWCHAR* s, size_t len)
-{
-  size_t ret = len;
-  while (len--)
-  {
-    // we count the high surrogates as usual,
-    // therefore we ignore the low surrogates
-    if (IS_LOW_SURROGATE(*s))
-      ret--;
-    s++;
-  }
-  return ret;
-}
-
 namespace OdbcJdbcLibrary {
+
+static const int MAX_PARAM_TEXT = 32765;	// the longest VARCHAR of the server
 
 unsigned __int64 listScale[19];
 
@@ -1017,7 +994,7 @@ ADRESS_FUNCTION OdbcConvert::getAdressFunction(DescRecord * from, DescRecord * t
 			case SQL_C_BINARY:
 				if ( from->isIndicatorSqlDa && from->dataBlobPtr )
 					return &OdbcConvert::convBlobToBlob;
-				return &OdbcConvert::convVarStringToString;
+				return &OdbcConvert::convVarStringToBinary;
 			default:
 				return &OdbcConvert::notYetImplemented;
 			}
@@ -1123,7 +1100,7 @@ ADRESS_FUNCTION OdbcConvert::getAdressFunction(DescRecord * from, DescRecord * t
 			case SQL_C_BINARY:
 				if ( to->isIndicatorSqlDa )
 					return &OdbcConvert::convStringWToBlob;
-				return &OdbcConvert::convStringToString;
+				return &OdbcConvert::convStringToBinary;
 			case SQL_C_DATE:
 			case SQL_C_TYPE_DATE:
 			case SQL_C_TIME:
@@ -3356,7 +3333,7 @@ int OdbcConvert::convBlobToStringW( DescRecord * from, DescRecord * to )
 		{
 			length = blob->length() * 2;
 		}
-		else if (!from->isLocalDataPtr)
+		else if (!fetched)
 		{
 			// we cannot tell the length of the codepage-converted output
 			// in advance. so fetch all and convert in advance
@@ -3366,8 +3343,7 @@ int OdbcConvert::convBlobToStringW( DescRecord * from, DescRecord * to )
 			else
 				length = blob->length();
 
-			from->allocateLocalDataPtr((length + 1) * sizeof(SQLWCHAR));
-			SQLWCHAR *wcs = (SQLWCHAR*) from->localDataPtr;
+			from->wideText.resize(length);
 
 			if (length)
 			{
@@ -3384,16 +3360,16 @@ int OdbcConvert::convBlobToStringW( DescRecord * from, DescRecord * to )
 					length = lenRead;
 				}
 
-				length = (int)mbsToSqlWchar(from->MbsToWcs, wcs, tmp, length);
+				length = (int)mbsToSqlWchar(from->MbsToWcs, from->wideText.data(), tmp, length);
 				delete[] tmp;
 			}
 			if ( length < 0 )
 				length = 0;
-			wcs[length] = 0;
+			from->wideText.resize(length);
 		}
 		else
 		{
-			length = sqlWcsLen(((SQLWCHAR*) from->localDataPtr) + from->dataOffset) + from->dataOffset;
+			length = (int)from->wideText.size();
 		}
 
 		dataRemaining = length - from->dataOffset;
@@ -3437,7 +3413,7 @@ int OdbcConvert::convBlobToStringW( DescRecord * from, DescRecord * to )
 				}
 				else
 				{
-					memcpy((SQLWCHAR*) pointer, ((SQLWCHAR*) from->localDataPtr) + from->dataOffset, len * sizeof(SQLWCHAR));
+					memcpy(pointer, from->wideText.data() + from->dataOffset, len * sizeof(SQLWCHAR));
 				}
 
 				((SQLWCHAR *) (pointer)) [len] = 0;
@@ -3669,6 +3645,105 @@ ODBCCONVERT_CONV_STRING_TO(StringW,Float,float);
 ODBCCONVERT_CONV_STRING_TO(StringW,Double,double);
 ODBCCONVERT_CONV_STRING_TO(StringW,Bigint,QUAD);
 
+// True for the first read of a column in the current row
+bool OdbcConvert::isNewValue(DescRecord * from)
+{
+	if ( from->currentFetched == parentStmt->getCurrentFetched() )
+		return false;
+
+	from->dataOffset = 0;
+	from->startedReturnSQLData = false;
+	from->currentFetched = parentStmt->getCurrentFetched();
+	return true;
+}
+
+// Gives the application a value, or the part that SQLGetData has not returned yet.
+// The unit is a byte or a character of UTF-16, and length counts them.
+template <class Unit>
+int OdbcConvert::returnValue(DescRecord * from, DescRecord * to, const Unit * value, int length, bool terminated)
+{
+	const bool newValue = isNewValue( from );
+	Unit * pointerTo = (Unit*)getAdressBindDataTo((char*)to->dataPtr);
+	SQLLEN * indicatorTo = getAdressBindIndTo((char*)to->indicatorPtr);
+	SQLRETURN ret = SQL_SUCCESS;
+
+	if ( statusReturnData )
+		from->dataOffset = 0;	// a bound column always gets the beginning
+
+	const int remaining = MAX( 0, length - (int)from->dataOffset );
+
+	if ( !to->length )
+		;
+	else if ( !remaining && !newValue && from->startedReturnSQLData && !statusReturnData )
+	{
+		from->dataOffset = 0;
+		ret = SQL_NO_DATA;
+	}
+	else
+	{
+		from->startedReturnSQLData = true;
+		value += from->dataOffset;
+
+		const int room = MAX( 0, (int)( to->length / sizeof( Unit ) ) - ( terminated ? 1 : 0 ) );
+		int size = MIN( remaining, room );
+
+		// The rest of a bound column cannot be read, so do not end within a character
+		if ( statusReturnData && terminated && size < remaining )
+		{
+			if ( sizeof( Unit ) == sizeof( SQLWCHAR ) )
+				size -= size && isHighSurrogate( (SQLWCHAR)value[size - 1] );
+			else if ( from->type == JDBC_WCHAR || from->type == JDBC_WVARCHAR )	// UTF-8
+				while ( size && ( value[size] & 0xc0 ) == 0x80 )
+					--size;
+		}
+
+		memcpy( pointerTo, value, size * sizeof( Unit ) );
+		if ( terminated && to->length >= (int)sizeof( Unit ) )
+			pointerTo[size] = 0;
+
+		if ( !statusReturnData )
+			from->dataOffset += size;
+
+		if ( size < remaining )
+		{
+			parentStmt->postError( new OdbcError( 0, "01004", "Data truncated" ) );
+			ret = SQL_SUCCESS_WITH_INFO;
+		}
+	}
+
+	if ( to->isIndicatorSqlDa )
+		to->headSqlVarPtr->setSqlLen( (short)( remaining * sizeof( Unit ) ) );
+	else if ( indicatorTo )
+		setIndicatorPtr( indicatorTo, remaining * sizeof( Unit ), to );
+
+	return ret;
+}
+
+// The same in UTF-16. The text is converted once for each row.
+int OdbcConvert::returnWideValue(DescRecord * from, DescRecord * to, const char * text, int length)
+{
+	if ( isNewValue( from ) )
+	{
+		from->wideText.resize( length );
+		const size_t units = mbsToSqlWchar( from->MbsToWcs, from->wideText.data(), text, length );
+		if ( units != (size_t)-1 )
+			from->wideText.resize( units );
+		else	// bytes that are not valid text, from a column without a character set
+			for ( int n = 0; n < length; ++n )
+				from->wideText[n] = (unsigned char)text[n];
+	}
+	return returnValue( from, to, from->wideText.data(), (int)from->wideText.size(), true );
+}
+
+// The server pads CHAR to as many bytes as its characters may take. The value has
+// the declared number of characters.
+int OdbcConvert::lengthOfChar(DescRecord * from, const char * text)
+{
+	return from->headSqlVarPtr
+		? from->headSqlVarPtr->bytesOfCharacters( text, from->octetLength, from->length )
+		: (int)from->length;
+}
+
 int OdbcConvert::convStringToString(DescRecord * from, DescRecord * to)
 {
 	char * pointerFrom = (char*)getAdressBindDataFrom((char*)from->dataPtr);
@@ -3678,163 +3753,19 @@ int OdbcConvert::convStringToString(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULL( pointerTo );
 
-	bool fetched = from->currentFetched == parentStmt->getCurrentFetched();
-
-	if ( !fetched )
-	{ // new row read
-		from->dataOffset = 0;
-		from->startedReturnSQLData = false;
-		from->currentFetched = parentStmt->getCurrentFetched();
-	}
-
-	SQLRETURN ret = SQL_SUCCESS;
-	int length = from->length;
-	// Firebird CHAR stores padding up to its physical byte width. Keep the
-	// declared number of characters, including logical trailing spaces.
-	const bool unicode = from->type == JDBC_WCHAR && from->headSqlVarPtr;
-	if (unicode)
-	{
-		const int capacity = length * from->headSqlVarPtr->getSqlMultiple();
-		int bytes = 0;
-		for (int i = 0; i < length && bytes < capacity; ++i)
-		{
-			++bytes;
-			while (bytes < capacity && (pointerFrom[bytes] & 0xc0) == 0x80) ++bytes;
-		}
-		length = bytes;
-	}
-	int dataRemaining = MAX(0, length - (int)from->dataOffset);
-
-	if ( !to->length )
-		length = dataRemaining;
-	else if (!dataRemaining && ( from->dataOffset || fetched ) && from->startedReturnSQLData)
-	{
-		from->dataOffset = 0;
-		ret = SQL_NO_DATA;
-	}
-	else
-	{
-		from->startedReturnSQLData = true;
-		int len = to->length > dataRemaining ? dataRemaining : (to->length > 0 ? (int)to->length - 1 : 0);
-		if (unicode && len < dataRemaining)
-			while (len > 0 && (pointerFrom[from->dataOffset + len] & 0xc0) == 0x80) --len;
-		 
-		if ( !pointerTo )
-			length = dataRemaining;
-		else
-		{
-			if( len > 0 )
-				memcpy ( pointerTo, pointerFrom + from->dataOffset, len );
-
-			pointerTo[ len ] = '\0';
-
-			if ( !statusReturnData )
-				from->dataOffset += len;
-
-			if ( len < dataRemaining )
-			{
-				OdbcError *error = parentStmt->postError (new OdbcError (0, "01004", "Data truncated"));
-				ret = SQL_SUCCESS_WITH_INFO;
-			}
-				
-			length = dataRemaining;
-		}
-	}
-
-	if ( to->isIndicatorSqlDa ) {
-		to->headSqlVarPtr->setSqlLen(length);
-	} else
-	if ( indicatorTo )
-		setIndicatorPtr(indicatorTo, length, to);
-
-	return ret;
+	return returnValue( from, to, pointerFrom, lengthOfChar( from, pointerFrom ), true );
 }
 
 int OdbcConvert::convStringToStringW(DescRecord * from, DescRecord * to)
 {
 	char * pointerFrom = (char*)getAdressBindDataFrom((char*)from->dataPtr);
-	SQLWCHAR * pointerFromWcs;
 	SQLWCHAR * pointerTo = (SQLWCHAR*)getAdressBindDataTo((char*)to->dataPtr);
 	SQLLEN * indicatorTo = getAdressBindIndTo((char*)to->indicatorPtr);
 	SQLLEN * indicatorFrom = getAdressBindIndFrom((char*)from->indicatorPtr);
 
 	ODBCCONVERT_CHECKNULLW( pointerTo );
 
-	SQLRETURN ret = SQL_SUCCESS;
-	int length;
-	bool fetched = from->currentFetched == parentStmt->getCurrentFetched();
-
-	if ( !fetched )
-	{ // new row read
-		from->dataOffset = 0;
-		from->startedReturnSQLData = false;
-		from->currentFetched = parentStmt->getCurrentFetched();
-
-		if (!to->isLocalDataPtr)
-			to->allocateLocalDataPtr((from->getBufferLength() + 1) * sizeof(SQLWCHAR));
-
-		pointerFromWcs = (SQLWCHAR*) to->localDataPtr;
-
-		length = (int)mbsToSqlWchar( from->MbsToWcs, pointerFromWcs, pointerFrom, from->length * from->headSqlVarPtr->getSqlMultiple() );
-		if ( length < 0 )
-			length = 0;
-
-		// The declared length counts characters; a surrogate pair is one.
-		int characters = 0, units = 0;
-		while (units < length && characters < from->length)
-		{
-			const bool pair = units + 1 < length && (pointerFromWcs[units] & 0xfc00) == 0xd800;
-			units += pair ? 2 : 1;
-			++characters;
-		}
-		length = units;
-		while (characters++ < from->length)
-			pointerFromWcs[length++] = (SQLWCHAR)' ';
-
-		pointerFromWcs[length] = 0;
-	}
-	else
-	{
-		pointerFromWcs = (SQLWCHAR*) to->localDataPtr;
-		length = sqlWcsLen(pointerFromWcs + from->dataOffset) + from->dataOffset;
-	}
-
-	int dataRemaining = length - from->dataOffset;
-
-	if ( !to->length )
-		;
-	else if (!dataRemaining && ( from->dataOffset || fetched ) && from->startedReturnSQLData)
-	{
-		from->dataOffset = 0;
-		ret = SQL_NO_DATA;
-	}
-	else
-	{
-		from->startedReturnSQLData = true;
-		int len = MIN(dataRemaining, MAX(0, (int)(to->length / sizeof( SQLWCHAR )) - 1 ));
-		 
-		if ( pointerTo )
-		{
-			memcpy(pointerTo, pointerFromWcs + from->dataOffset, len * sizeof(SQLWCHAR));
-			pointerTo[len] = 0;
-
-			from->dataOffset += len;
-
-			if ( len && len < dataRemaining )
-			{
-				OdbcError *error = parentStmt->postError (new OdbcError (0, "01004", "Data truncated"));
-				ret = SQL_SUCCESS_WITH_INFO;
-			}
-		}
-	}
-
-	if ( to->isIndicatorSqlDa ) {
-		to->headSqlVarPtr->setSqlLen(dataRemaining * sizeof( SQLWCHAR ));
-	} else
-	if ( indicatorTo )
-		setIndicatorPtr(indicatorTo, dataRemaining * sizeof(SQLWCHAR), to);
-
-	return ret;
+	return returnWideValue( from, to, pointerFrom, lengthOfChar( from, pointerFrom ) );
 }
 
 // for use App to SqlDa
@@ -3917,19 +3848,15 @@ int OdbcConvert::convStringWToBlob(DescRecord * from, DescRecord * to)
 	char * pointerTo = (char*)getAdressBindDataTo((char*)to->dataPtr);
 
 	SQLINTEGER len;
-	SQLINTEGER lenMbs;
 	SQLRETURN ret = SQL_SUCCESS;
+	std::string text;
 
 	GET_WLEN_FROM_OCTETLENGTHPTR;
 
-	std::vector<wchar_t> source( pointerFrom, pointerFrom + len );
-	source.push_back( 0 );
-	lenMbs = (SQLUINTEGER)to->WcsToMbs( NULL, source.data(), 0 );
-	lenMbs = MIN( lenMbs, (int)MAX(0, (int)to->length));
+	if ( !sqlWcharToMbs( to->WcsToMbs, pointerFrom, MAX( 0, len ), text ) )
+		return parentStmt->sqlReturn( SQL_ERROR, "22018", "Invalid character value for cast specification" );
 
-	std::vector<char> text( lenMbs + 1 );
-	if ( lenMbs > 0 )
-		lenMbs = (SQLUINTEGER)to->WcsToMbs( text.data(), source.data(), lenMbs );
+	const int lenMbs = MIN( (int)text.size(), (int)MAX(0, (int)to->length));
 
 	if ( lenMbs <= 0 && to->dataBlobPtr->isArray() )
 		setIndicatorPtr(indicatorTo, SQL_NULL_DATA, to);
@@ -3981,106 +3908,69 @@ int OdbcConvert::convStringToBinary(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULL( pointerTo );
 
-	bool fetched = from->currentFetched == parentStmt->getCurrentFetched();
-
-	if ( !fetched )
-	{ // new row read
-		from->dataOffset = 0;
-		from->startedReturnSQLData = false;
-		from->currentFetched = parentStmt->getCurrentFetched();
-	}
-
-	SQLRETURN ret = SQL_SUCCESS;
-	int length = from->length;
-	int dataRemaining = length - from->dataOffset;
-
-	if ( !to->length )
-		length = dataRemaining;
-	else if (!dataRemaining && ( from->dataOffset || fetched ) && from->startedReturnSQLData)
-	{
-		from->dataOffset = 0;
-		ret = SQL_NO_DATA;
-	}
-	else
-	{
-		from->startedReturnSQLData = true;
-		int len = MIN(dataRemaining, MAX(0, (int)to->length));
-		 
-		if ( !pointerTo )
-			length = dataRemaining;
-		else
-		{
-			if( len > 0 )
-				memcpy ( pointerTo, pointerFrom + from->dataOffset, len );
-
-			if ( !statusReturnData )
-				from->dataOffset += len;
-
-			if ( len && len < dataRemaining )
-			{
-				OdbcError *error = parentStmt->postError (new OdbcError (0, "01004", "Data truncated"));
-				ret = SQL_SUCCESS_WITH_INFO;
-			}
-				
-			length = dataRemaining;
-		}
-	}
-
-	if ( to->isIndicatorSqlDa ) {
-		to->headSqlVarPtr->setSqlLen(length);
-	} else
-	if ( indicatorTo )
-		setIndicatorPtr(indicatorTo, length, to);
-
-	return ret;
+	return returnValue( from, to, pointerFrom, lengthOfChar( from, pointerFrom ), false );
 }
 
 // for use App to SqlDa
 int OdbcConvert::transferStringToTinyInt(DescRecord * from, DescRecord * to)
 {
-	char * pointerFrom = (char*)getAdressBindDataFrom((char*)from->dataPtr);
 	SQLLEN * indicatorFrom = getAdressBindIndFrom((char*)from->indicatorPtr);
 	SQLLEN * indicatorTo = getAdressBindIndTo((char*)to->indicatorPtr);
 
 	ODBCCONVERT_CHECKNULL_SQLDA;
 
+	// SQLPutData has already converted the text
+	const bool wide = from->conciseType == SQL_C_WCHAR && !from->data_at_exec;
+	const std::string text = wide ? asciiParameter( from ) : textParameter( from );
+
+	to->reserveLocalData();
+	*to->localDataPtr = (char)atoi( text.c_str() );
 	to->headSqlVarPtr->setSqlLen( 1 );
-
-	char * src = pointerFrom;
-	char * org = src;
-
-	if ( !from->data_at_exec )
-		to->headSqlVarPtr->setSqlData( pointerFrom );
-	else
-	{
-		if ( !to->isLocalDataPtr )
-			to->allocateLocalDataPtr();
-
-		to->headSqlVarPtr->setSqlData( to->localDataPtr );
-		org = to->localDataPtr;
-	}
-
-	bool minus = false;
-	int val = 0;
-
-	if ( *src == '-' )
-	{
-		src++;
-		minus = true;
-	}
-	
-	while ( *src )
-	{
-		val *= 10;
-		val += *src++ - '0';
-	}
-
-	if ( minus )
-		*org = (char)-val;
-	else
-		*org = (char)val;
+	to->headSqlVarPtr->setSqlData( to->localDataPtr );
 
 	return SQL_SUCCESS;
+}
+
+// The text that the application sends
+std::string OdbcConvert::textParameter(DescRecord * from)
+{
+	SQLLEN * octetLengthPtr = getAdressBindIndFrom((char*)from->octetLengthPtr);
+	char * pointerFrom = (char*)getAdressBindDataFrom((char*)from->dataPtr);
+	int len;
+
+	GET_LEN_FROM_OCTETLENGTHPTR;
+
+	return std::string( pointerFrom, MAX( 0, len ) );
+}
+
+// The same from UTF-16, for dates and numbers
+std::string OdbcConvert::asciiParameter(DescRecord * from)
+{
+	SQLLEN * octetLengthPtr = getAdressBindIndFrom((char*)from->octetLengthPtr);
+	SQLWCHAR * pointerFrom = (SQLWCHAR*)getAdressBindDataFrom((char*)from->dataPtr);
+	int len;
+
+	GET_WLEN_FROM_OCTETLENGTHPTR;
+
+	std::string text( MAX( 0, len ), '?' );
+	for ( size_t n = 0; n < text.size(); ++n )
+		if ( pointerFrom[n] < 0x80 )
+			text[n] = (char)pointerFrom[n];
+	return text;
+}
+
+void OdbcConvert::transferDateTimeText(DescRecord * to, std::string text)
+{
+	char * value = &text[0];
+	int len = 0;
+	convertStringDateTimeToServerStringDateTime( value, len );
+	if ( !len )
+		len = MIN( (int)text.size(), MAX( 0, (int)to->length ) );
+
+	to->reserveLocalData( len + 1 );
+	memcpy( to->localDataPtr, value, len );
+	to->headSqlVarPtr->setSqlLen( (short)MIN( len, MAX_PARAM_TEXT ) );
+	to->headSqlVarPtr->setSqlData( to->localDataPtr );
 }
 
 // for use App to SqlDa
@@ -4091,33 +3981,7 @@ int OdbcConvert::transferStringToDateTime(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULL_SQLDA;
 
-	SQLLEN * octetLengthPtr = getAdressBindIndFrom((char*)from->octetLengthPtr);
-	char * pointerFrom = (char*)getAdressBindDataFrom((char*)from->dataPtr);
-
-	int len = 0;
-	convertStringDateTimeToServerStringDateTime ( pointerFrom, len );
-
-	if ( !len )
-	{
-		GET_LEN_FROM_OCTETLENGTHPTR;
-		len = MIN( len, (int)MAX(0, (int)to->length));
-	}
-
-	if ( !from->data_at_exec )
-	{
-		to->headSqlVarPtr->setSqlLen( (short)len );
-		to->headSqlVarPtr->setSqlData( pointerFrom );
-	}
-	else
-	{
-		if ( !to->isLocalDataPtr )
-			to->allocateLocalDataPtr();
-
-		memcpy(to->localDataPtr, pointerFrom, len);
-		to->headSqlVarPtr->setSqlLen( (short)len );
-		to->headSqlVarPtr->setSqlData( to->localDataPtr );
-	}
-
+	transferDateTimeText( to, textParameter( from ) );
 	return SQL_SUCCESS;
 }
 
@@ -4128,44 +3992,38 @@ int OdbcConvert::transferStringWToDateTime(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULL_SQLDA;
 
-	SQLLEN * octetLengthPtr = getAdressBindIndFrom((char*)from->octetLengthPtr);
-	SQLWCHAR * pointerFrom = (SQLWCHAR*)getAdressBindDataFrom((char*)from->dataPtr);
-
-	int len = 0;
-
-	if ( !to->isLocalDataPtr )
-		to->allocateLocalDataPtr();
-
-	GET_WLEN_FROM_OCTETLENGTHPTR
-
-	int n = len;
-	char * beg = (char*)pointerFrom + 1;
-	short * next = (short*)(beg + 1);
-	
-	while ( n-- )
-		*beg++ = (char)*next++;
-
-	convertStringDateTimeToServerStringDateTime ( (char*&)pointerFrom, len );
-
-	if ( !len )
-		return SQL_SUCCESS;
-
-	if ( !from->data_at_exec )
-	{
-		to->headSqlVarPtr->setSqlLen( (short)len );
-		to->headSqlVarPtr->setSqlData( (char*)pointerFrom );
-	}
-	else
-	{
-		if ( !to->isLocalDataPtr )
-			to->allocateLocalDataPtr();
-
-		memcpy(to->localDataPtr, pointerFrom, len);
-		to->headSqlVarPtr->setSqlLen( (short)len );
-		to->headSqlVarPtr->setSqlData( to->localDataPtr );
-	}
-
+	transferDateTimeText( to, asciiParameter( from ) );
 	return SQL_SUCCESS;
+}
+
+// Takes the bytes of a text parameter, as many whole characters as fit. SQLPutData
+// adds its pieces one after the other. Returns false if not all of them fit.
+bool OdbcConvert::transferText(DescRecord * from, DescRecord * to, char * text, int len, bool temporary)
+{
+	len = MAX( 0, len );
+
+	if ( !temporary && !from->data_at_exec )
+	{
+		const int size = to->bytesThatFit( text, len );
+		to->headSqlVarPtr->setSqlLen( (short)size );
+		to->headSqlVarPtr->setSqlData( text );
+		return size == len;
+	}
+
+	to->reserveLocalData();
+
+	const int offset = from->data_at_exec ? (int)from->dataOffset : 0;
+	const int copied = MIN( len, MAX( 0, (int)to->octetLength - offset ) );
+	memcpy( to->localDataPtr + offset, text, copied );
+
+	const int size = to->bytesThatFit( to->localDataPtr, offset + copied );
+	if ( from->data_at_exec )
+		from->dataOffset = size;
+
+	// an execution without data-at-execution leaves the application's buffer here
+	to->headSqlVarPtr->setSqlData( to->localDataPtr );
+	to->headSqlVarPtr->setSqlLen( (short)size );
+	return size == offset + len;
 }
 
 // for use App to SqlDa
@@ -4178,45 +4036,15 @@ int OdbcConvert::transferStringToAllowedType(DescRecord * from, DescRecord * to)
 
 	SQLLEN * octetLengthPtr = getAdressBindIndFrom((char*)from->octetLengthPtr);
 	char * pointerFrom = (char*)getAdressBindDataFrom((char*)from->dataPtr);
-
-	SQLINTEGER len;
-	SQLRETURN ret = SQL_SUCCESS;
+	int len;
 
 	GET_LEN_FROM_OCTETLENGTHPTR;
 
-	if ( !from->data_at_exec )
-	{
-		if ( len > to->octetLength )
-		{
-			OdbcError *error = parentStmt->postError (new OdbcError (0, "01004", "Data truncated"));
-			ret = SQL_SUCCESS_WITH_INFO;
-		}
+	if ( transferText( from, to, pointerFrom, len ) )
+		return SQL_SUCCESS;
 
-		len = MIN( len, to->octetLength );
-		to->headSqlVarPtr->setSqlLen( (short)len );
-		to->headSqlVarPtr->setSqlData( pointerFrom );
-	}
-	else
-	{
-		if ( !to->isLocalDataPtr )
-			to->allocateLocalDataPtr();
-
-		// an execution without data-at-execution leaves the application's buffer here
-		to->headSqlVarPtr->setSqlData( to->localDataPtr );
-
-		if ( len + from->dataOffset > to->length )
-		{
-			OdbcError *error = parentStmt->postError (new OdbcError (0, "01004", "Data truncated"));
-			ret = SQL_SUCCESS_WITH_INFO;
-		}
-
-		len = MIN( len, MAX( 0, to->octetLength - from->dataOffset) );
-		memcpy(to->localDataPtr + from->dataOffset, pointerFrom, len);
-		from->dataOffset += len;
-		to->headSqlVarPtr->setSqlLen( (short)from->dataOffset );
-	}
-
-	return ret;
+	parentStmt->postError( new OdbcError( 0, "01004", "Data truncated" ) );
+	return SQL_SUCCESS_WITH_INFO;
 }
 
 // The bytes of the application for a CHAR or VARCHAR parameter, unchanged. Too many
@@ -4234,30 +4062,10 @@ int OdbcConvert::transferBinaryToText(DescRecord * from, DescRecord * to)
 
 	GET_LEN_FROM_OCTETLENGTHPTR;
 
-	const int dataOffset = from->data_at_exec ? (int)from->dataOffset : 0;	// pieces from SQLPutData
-
-	if ( len < 0 || len > (int)to->octetLength - dataOffset )
-	{
-		parentStmt->postError( new OdbcError( 0, "22001", "String data, right truncation" ) );
-		return SQL_ERROR;
-	}
-
-	if ( !from->data_at_exec )
-	{
-		to->headSqlVarPtr->setSqlLen( (short)len );
-		to->headSqlVarPtr->setSqlData( pointerFrom );
+	if ( len >= 0 && transferText( from, to, pointerFrom, len ) )
 		return SQL_SUCCESS;
-	}
 
-	if ( !to->isLocalDataPtr )
-		to->allocateLocalDataPtr( MAX( 1, (int)to->octetLength ) );
-	to->headSqlVarPtr->setSqlData( to->localDataPtr );
-
-	memcpy( to->localDataPtr + dataOffset, pointerFrom, len );
-	from->dataOffset = dataOffset + len;
-	to->headSqlVarPtr->setSqlLen( (short)from->dataOffset );
-
-	return SQL_SUCCESS;
+	return parentStmt->sqlReturn( SQL_ERROR, "22001", "String data, right truncation" );
 }
 
 // for use App to SqlDa
@@ -4270,66 +4078,20 @@ int OdbcConvert::transferStringWToAllowedType(DescRecord * from, DescRecord * to
 
 	SQLLEN * octetLengthPtr = getAdressBindIndFrom((char*)from->octetLengthPtr);
 	SQLWCHAR * pointerFrom = (SQLWCHAR *)getAdressBindDataFrom((char*)from->dataPtr);
-
-	SQLINTEGER len;
-	SQLINTEGER cch;
-	SQLINTEGER lenMbs;
-	SQLRETURN ret = SQL_SUCCESS;
+	int len;
 
 	GET_WLEN_FROM_OCTETLENGTHPTR;
-	cch = wcscch(pointerFrom, len);
 
-	if ( !to->isLocalDataPtr )
-	{
-		to->allocateLocalDataPtr();
-		to->headSqlVarPtr->setSqlData( to->localDataPtr );
-	}
+	std::string text;
+	if ( !sqlWcharToMbs( to->WcsToMbs, pointerFrom, MAX( 0, len ), text ) )
+		return parentStmt->sqlReturn( SQL_ERROR, "22018", "Invalid character value for cast specification" );
 
-	if (from->dataOffset == 0)
-		to->dataOffset = 0;
+	if ( transferText( from, to, &text[0], (int)text.size(), true ) )
+		return SQL_SUCCESS;
 
-	if ( cch + from->dataOffset > to->octetLength )
-	{
-  		OdbcError *error = parentStmt->postError (new OdbcError (0, "01004", "Data truncated"));
-		ret = SQL_SUCCESS_WITH_INFO;
-		do
-		{
-			if (--len <= 0)
-			{
-				cch = len = 0;
-				break;
-			}
-			if (!IS_LOW_SURROGATE(pointerFrom[len-1]))
-				cch--;
-		} while (cch + from->dataOffset > to->octetLength);
-	}
-
-	if ( len < 0 )
-	{
-		cch = len = 0;
-		lenMbs = 0;
-	}
-	else
-	{
-		std::vector<wchar_t> source( pointerFrom, pointerFrom + len );
-		source.push_back( 0 );
-		SQLUINTEGER spaceLeft = (to->octetLength - from->dataOffset) * to->headSqlVarPtr->getSqlMultiple();
-		lenMbs = (SQLUINTEGER)to->WcsToMbs( to->localDataPtr + to->dataOffset, source.data(), spaceLeft);
-	}
-
-	if ( from->data_at_exec )
-	{
-		from->dataOffset += cch;
-		to->dataOffset += lenMbs;
-		to->headSqlVarPtr->setSqlLen( (short)to->dataOffset );
-	}
-    else
-		to->headSqlVarPtr->setSqlLen( (short)lenMbs );
-
-	return ret;
+	parentStmt->postError( new OdbcError( 0, "01004", "Data truncated" ) );
+	return SQL_SUCCESS_WITH_INFO;
 }
-
-static const int MAX_PARAM_TEXT = 32765;	// the longest VARCHAR of the server
 
 // for use App to SqlDa
 int OdbcConvert::transferArrayStringToAllowedType(DescRecord * from, DescRecord * to)
@@ -4429,59 +4191,7 @@ int OdbcConvert::convVarStringToBinary(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULL( pointerTo );
 
-	bool fetched = from->currentFetched == parentStmt->getCurrentFetched();
-
-	if ( !fetched )
-	{ // new row read
-		from->dataOffset = 0;
-		from->startedReturnSQLData = false;
-		from->currentFetched = parentStmt->getCurrentFetched();
-	}
-
-	SQLRETURN ret = SQL_SUCCESS;
-	int length = *(unsigned short*)pointerFrom;
-	int dataRemaining = length - from->dataOffset;
-
-	if ( !to->length )
-		length = dataRemaining;
-	else if (!dataRemaining && ( from->dataOffset || fetched ) && from->startedReturnSQLData)
-	{
-		from->dataOffset = 0;
-		ret = SQL_NO_DATA;
-	}
-	else
-	{
-		from->startedReturnSQLData = true;
-		int len = MIN(dataRemaining, MAX(0, (int)to->length));
-		 
-		if ( !pointerTo )
-			length = dataRemaining;
-		else
-		{
-			pointerFrom += sizeof( short );
-			if( len > 0 )
-				memcpy ( pointerTo, pointerFrom + from->dataOffset, len );
-
-			if ( !statusReturnData )
-				from->dataOffset += len;
-
-			if ( len && len < dataRemaining )
-			{
-				OdbcError *error = parentStmt->postError (new OdbcError (0, "01004", "Data truncated"));
-				ret = SQL_SUCCESS_WITH_INFO;
-			}
-				
-			length = dataRemaining;
-		}
-	}
-
-	if ( to->isIndicatorSqlDa ) {
-		to->headSqlVarPtr->setSqlLen(length);
-	} else
-	if ( indicatorTo )
-		setIndicatorPtr(indicatorTo, length, to);
-
-	return ret;
+	return returnValue( from, to, pointerFrom + sizeof( short ), *(unsigned short*)pointerFrom, false );
 }
 
 int OdbcConvert::convVarStringToString(DescRecord * from, DescRecord * to)
@@ -4493,136 +4203,28 @@ int OdbcConvert::convVarStringToString(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULL( pointerTo );
 
-	bool fetched = from->currentFetched == parentStmt->getCurrentFetched();
-
-	if ( !fetched )
-	{ // new row read
-		from->dataOffset = 0;
-		from->startedReturnSQLData = false;
-		from->currentFetched = parentStmt->getCurrentFetched();
-	}
-
-	SQLRETURN ret = SQL_SUCCESS;
-	int length = *(unsigned short*)pointerFrom;
-	int dataRemaining = length - from->dataOffset;
-
-	if ( !to->length )
-		length = dataRemaining;
-	else if (!dataRemaining && ( from->dataOffset || fetched ) && from->startedReturnSQLData)
-	{
-		from->dataOffset = 0;
-		ret = SQL_NO_DATA;
-	}
-	else
-	{
-		from->startedReturnSQLData = true;
-		int len = MIN(dataRemaining, MAX(0, (int)to->length-1));
-		 
-		if ( !pointerTo )
-			length = dataRemaining;
-		else
-		{
-			pointerFrom += sizeof( short );
-			if( len > 0 )
-				memcpy ( pointerTo, pointerFrom + from->dataOffset, len );
-
-			pointerTo[ len ] = '\0';
-
-			if ( !statusReturnData )
-				from->dataOffset += len;
-
-			if ( len && len < dataRemaining )
-			{
-				OdbcError *error = parentStmt->postError (new OdbcError (0, "01004", "Data truncated"));
-				ret = SQL_SUCCESS_WITH_INFO;
-			}
-				
-			length = dataRemaining;
-		}
-	}
-
-	if ( to->isIndicatorSqlDa ) {
-		to->headSqlVarPtr->setSqlLen(length);
-	} else
-	if ( indicatorTo )
-		setIndicatorPtr(indicatorTo, length, to);
-
-	return ret;
+	return returnValue( from, to, pointerFrom + sizeof( short ), *(unsigned short*)pointerFrom, true );
 }
 
 int OdbcConvert::convVarStringToStringW(DescRecord * from, DescRecord * to)
 {
-	short * pointerFromLen = (short*)getAdressBindDataFrom((char*)from->dataPtr);
-	char * pointerFrom = (char*)(pointerFromLen + 1);
-	SQLWCHAR * pointerFromWcs;
+	char * pointerFrom = (char*)getAdressBindDataFrom((char*)from->dataPtr);
 	SQLWCHAR * pointerTo = (SQLWCHAR*)getAdressBindDataTo((char*)to->dataPtr);
 	SQLLEN * indicatorTo = getAdressBindIndTo((char*)to->indicatorPtr);
 	SQLLEN * indicatorFrom = getAdressBindIndFrom((char*)from->indicatorPtr);
 
 	ODBCCONVERT_CHECKNULLW( pointerTo );
 
-	SQLRETURN ret = SQL_SUCCESS;
-	int length;
-	bool fetched = from->currentFetched == parentStmt->getCurrentFetched();
+	return returnWideValue( from, to, pointerFrom + sizeof( short ), *(unsigned short*)pointerFrom );
+}
 
-	if ( !fetched )
-	{ // new row read
-		from->dataOffset = 0;
-		from->startedReturnSQLData = false;
-		from->currentFetched = parentStmt->getCurrentFetched();
-
-		if (!to->isLocalDataPtr)
-			to->allocateLocalDataPtr((from->getBufferLength() + 1) * sizeof(SQLWCHAR));
-
-		pointerFromWcs = (SQLWCHAR*) to->localDataPtr;
-
-		length = (int)mbsToSqlWchar( from->MbsToWcs, pointerFromWcs, pointerFrom, *pointerFromLen );
-		if ( length < 0 )
-			length = 0;
-		pointerFromWcs[length] = 0;
-	}
-	else
-	{
-		pointerFromWcs = (SQLWCHAR*) to->localDataPtr;
-		length = sqlWcsLen(pointerFromWcs + from->dataOffset) + from->dataOffset;
-	}
-
-	int dataRemaining = length - from->dataOffset;
-
-	if ( !to->length )
-		;
-	else if (!dataRemaining && ( from->dataOffset || fetched ) && from->startedReturnSQLData)
-	{
-		from->dataOffset = 0;
-		ret = SQL_NO_DATA;
-	}
-	else
-	{
-		from->startedReturnSQLData = true;
-		int len = MIN(dataRemaining, MAX(0, (int)(to->length / sizeof( SQLWCHAR )) - 1 ));
-		 
-		if ( pointerTo )
-		{
-			memcpy(pointerTo, pointerFromWcs + from->dataOffset, len * sizeof(SQLWCHAR));
-			pointerTo[len] = 0;
-
-			from->dataOffset += len;
-
-			if ( len && len < dataRemaining )
-			{
-				OdbcError *error = parentStmt->postError (new OdbcError (0, "01004", "Data truncated"));
-				ret = SQL_SUCCESS_WITH_INFO;
-			}
-		}
-	}
-
-	if ( to->isIndicatorSqlDa ) {
-		to->headSqlVarPtr->setSqlLen(dataRemaining * sizeof( SQLWCHAR ));
-	} else
-		if ( indicatorTo )
-			setIndicatorPtr(indicatorTo, dataRemaining * sizeof(SQLWCHAR), to);
-
-	return ret;
+// Names in the system tables can end in blanks, which do not belong to them
+static int lengthWithoutBlanks(const char * varying)
+{
+	int length = *(const unsigned short*)varying;
+	while ( length && varying[sizeof( short ) + length - 1] == ' ' )
+		--length;
+	return length;
 }
 
 int OdbcConvert::convVarStringSystemToString(DescRecord * from, DescRecord * to)
@@ -4633,85 +4235,20 @@ int OdbcConvert::convVarStringSystemToString(DescRecord * from, DescRecord * to)
 	SQLLEN * indicatorFrom = getAdressBindIndFrom((char*)from->indicatorPtr);
 
 	ODBCCONVERT_CHECKNULL( pointerTo );
-	
-	SQLRETURN ret = SQL_SUCCESS;
-	unsigned short lenVar = *(unsigned short*)pointerFrom;
-	int len;
 
-	char * src = pointerFrom + 2,
-		 * end = src + lenVar;
-
-	while ( lenVar-- && *(--end) == ' ');
-	len = end - src + 1;
-	len = MIN(len, MAX(0,(int)to->length-1));
-
-	if( len > 0 )
-		memcpy (pointerTo, src, len);
-
-	pointerTo[len] = 0;
-
-	if (len && (int)len > (int)to->length)
-	{
-		OdbcError *error = parentStmt->postError (new OdbcError (0, "01004", "Data truncated"));
-//		if (error)
-//			error->setColumnNumber (column, rowNumber);
-		ret = SQL_SUCCESS_WITH_INFO;
-	}
-
-	if ( to->isIndicatorSqlDa ) {
-		to->headSqlVarPtr->setSqlLen(len);
-	} else
-	if ( indicatorTo )
-		setIndicatorPtr(indicatorTo, len, to);
-
-
-	return ret;
+	return returnValue( from, to, pointerFrom + sizeof( short ), lengthWithoutBlanks( pointerFrom ), true );
 }
 
 int OdbcConvert::convVarStringSystemToStringW(DescRecord * from, DescRecord * to)
 {
-	char *pointerFrom = (char*)getAdressBindDataFrom((char*)from->dataPtr);
-	SQLWCHAR *pointerTo = (SQLWCHAR*)getAdressBindDataTo((char*)to->dataPtr);
+	char * pointerFrom = (char*)getAdressBindDataFrom((char*)from->dataPtr);
+	SQLWCHAR * pointerTo = (SQLWCHAR*)getAdressBindDataTo((char*)to->dataPtr);
 	SQLLEN * indicatorTo = getAdressBindIndTo((char*)to->indicatorPtr);
 	SQLLEN * indicatorFrom = getAdressBindIndFrom((char*)from->indicatorPtr);
 
 	ODBCCONVERT_CHECKNULLW( pointerTo );
-	
-	SQLRETURN ret = SQL_SUCCESS;
-	unsigned short lenVar = *(unsigned short*)pointerFrom;
-	int len;
 
-	char * src = pointerFrom + 2,
-		 * end = src + lenVar;
-
-	while ( lenVar-- && *(--end) == ' ');
-	len = end - src + 1;
-	len = MIN( len, MAX(0,(int)(to->length / sizeof( SQLWCHAR )) - 1 ));
-
-	if( len > 0 )
-	{
-		const size_t converted = mbsToSqlWchar( mbstowcs, pointerTo, src, len );
-		len = converted == (size_t)-1 ? 0 : (int)converted;
-	}
-	
-	pointerTo[len] = 0;
-	len *= sizeof( SQLWCHAR );
-
-	if (len && (int)len > (int)to->length)
-	{
-		OdbcError *error = parentStmt->postError (new OdbcError (0, "01004", "Data truncated"));
-//		if (error)
-//			error->setColumnNumber (column, rowNumber);
-		ret = SQL_SUCCESS_WITH_INFO;
-	}
-
-	if ( to->isIndicatorSqlDa ) {
-		to->headSqlVarPtr->setSqlLen(len);
-	} else
-	if ( indicatorTo )
-		setIndicatorPtr(indicatorTo, len, to);
-
-	return ret;
+	return returnWideValue( from, to, pointerFrom + sizeof( short ), lengthWithoutBlanks( pointerFrom ) );
 }
 
 signed int OdbcConvert::encode_sql_date(SQLUSMALLINT day, SQLUSMALLINT month, SQLSMALLINT year)
@@ -4885,7 +4422,8 @@ void OdbcConvert::convertStringDateTimeToServerStringDateTime (char *& string, i
 			return;
 
 		// ASSERT ( ptBeg == '\'' );
-		char * ptEnd = ++ptBeg + offset;
+		char * ptEnd = ++ptBeg;
+		while ( offset-- && *ptEnd ) ptEnd++;
 
 		while( *ptEnd && *ptEnd != '\'' ) ptEnd++;
 

@@ -1057,7 +1057,7 @@ TEST_F(StatementTextTest, ExplicitUnicodeRoundTrip) {
     EXPECT_EQ(ind, 10);
 }
 
-TEST_F(StatementTextTest, FixedUtf8ChunksKeepPaddingAndWholeCharacters) {
+TEST_F(StatementTextTest, FixedUtf8ChunksKeepPadding) {
     auto query = sqlWide(u"SELECT CAST('caf\u00e9 \U0001f30d' AS CHAR(8) CHARACTER SET UTF8) FROM RDB$DATABASE");
     auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
     auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
@@ -1068,11 +1068,11 @@ TEST_F(StatementTextTest, FixedUtf8ChunksKeepPaddingAndWholeCharacters) {
     SQLLEN ind = 0;
     ASSERT_EQ(get(stmt, 1, SQL_C_CHAR, out, sizeof(out), &ind), SQL_SUCCESS_WITH_INFO);
     State("01004");
-    EXPECT_STREQ((char*)out, "caf\xc3\xa9 ");
+    EXPECT_STREQ((char*)out, "caf\xc3\xa9 \xf0\x9f");     // each piece fills the buffer
     EXPECT_EQ(ind, 12);
     ASSERT_EQ(get(stmt, 1, SQL_C_CHAR, out, sizeof(out), &ind), SQL_SUCCESS);
-    EXPECT_STREQ((char*)out, "\xf0\x9f\x8c\x8d  ");
-    EXPECT_EQ(ind, 6);
+    EXPECT_STREQ((char*)out, "\x8c\x8d  ");
+    EXPECT_EQ(ind, 4);
     EXPECT_EQ(get(stmt, 1, SQL_C_CHAR, out, sizeof(out), &ind), SQL_NO_DATA);
 }
 

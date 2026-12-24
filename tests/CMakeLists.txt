@@ -95,6 +95,8 @@ add_executable(firebird_odbc_tests
     test_server_version.cpp
     test_scrollable_cursor.cpp
     test_wide_errors.cpp
+    test_wide_characters.cpp
+    test_octet_length.cpp
 
     test_null_handles.cpp
     test_savepoint.cpp

@@ -50,8 +50,11 @@ public:
 
 	int getBufferLength()
 	{ 
-		return ( octetLength + 1 ) * headSqlVarPtr->getSqlMultiple();
+		return (int)octetLength + 1;
 	}
+
+	void reserveLocalData(int size = 0);
+	int bytesThatFit(const char *text, int size);
 
 public:
 	bool			isDefined;
@@ -61,6 +64,7 @@ public:
 	bool			isZeroColumn;
 	bool			isLocalDataPtr;  // use sqlPutData for set data_at_exec
 	char			*localDataPtr;		
+	int				localDataSize;
 	SQLSMALLINT		callType; // use sqlGetData
 
 	int				isBlobOrArray;
@@ -68,6 +72,8 @@ public:
 	bool			startedTransfer;
 	// Converters may retain fixed-size input until the statement executes.
 	std::vector<SQLCHAR> putBuffer;
+	SQLWCHAR		pendingSurrogate;	// the first half of a pair that SQLPutData cut
+	std::vector<SQLWCHAR> wideText;	// the value of a text column in the current row
 	int				sizeColumnExtendedFetch;
 	SQLINTEGER		dataOffset;
 	int				currentFetched;

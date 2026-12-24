@@ -535,6 +535,8 @@ public:
 	//virtual void		setSqlSubType ( short subtype ) = 0;
 	virtual void		setSqlLen ( short len ) = 0;
 	virtual short		getSqlMultiple () = 0;
+	// The bytes that the first characters of a text take in the charset of this column
+	virtual int			bytesOfCharacters ( const char *text, int length, int characters ) = 0;
 
 	// True for Firebird BINARY(n) / VARBINARY(n), i.e. CHAR(n) / VARCHAR(n)
 	// CHARACTER SET OCTETS at the wire layer (the FB4+ standard-compliant

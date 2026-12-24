@@ -46,19 +46,22 @@ class IscHeadSqlVar : public HeadSqlVar
 	short		*saveSqlind;
 	bool		replaceForParamArray;
 	short		sqlMultiple;
+	int			charsetCode;
 
 public:
 
-	IscHeadSqlVar( CAttrSqlVar *attrVar )
+	// attrVar changes with each value of a parameter, described does not
+	IscHeadSqlVar( CAttrSqlVar *attrVar, const SqlProperties *described )
 	{
 		sqlvar = attrVar;
 		saveSqldata = sqlvar->sqldata;
 		saveSqlind = sqlvar->sqlind;
 		replaceForParamArray = attrVar->replaceForParamArray;
 
-		if ( !(sqlvar->sqllen % getCharsetSize( sqlvar->sqlsubtype )) )
-			sqlMultiple = getCharsetSize( sqlvar->sqlsubtype );
-		else
+		const bool text = described->sqltype == SQL_TEXT || described->sqltype == SQL_VARYING;
+		charsetCode = text ? described->sqlsubtype & 0xff : 0;
+		sqlMultiple = getCharsetSize( charsetCode );
+		if ( described->sqllen % sqlMultiple )
 			sqlMultiple = 1;
 	}
 
@@ -100,6 +103,10 @@ public:
 	inline void	setSqlData ( char* data ) { sqlvar->sqldata = data; }
 
 	inline short	getSqlMultiple () { return sqlMultiple; }
+	int				bytesOfCharacters( const char *text, int length, int characters )
+	{
+		return IscDbcLibrary::bytesOfCharacters( charsetCode, text, length, characters );
+	}
 	inline char *	getSqlData() { return sqlvar->sqldata; }
 	inline short *	getSqlInd() { return sqlvar->sqlind; }
 

@@ -176,6 +176,8 @@ int getWalDatabase(IscConnection *connection, const void * info_buffer, int buff
 int getStatInformations(IscConnection *connection, const void * info_buffer, int bufferLength,short *lengthPtr);
 int findCharsetsCode( const char *charset );
 int getCharsetSize( int charsetCode );
+// The bytes that the first characters of a text take, or length if there are not more
+int bytesOfCharacters( int charsetCode, const char *text, int length, int characters );
 }; // end namespace IscDbcLibrary
 
 #endif

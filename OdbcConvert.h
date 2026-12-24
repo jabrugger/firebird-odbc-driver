@@ -26,6 +26,7 @@
 #define _OdbcConvert__INCLUDED_
 
 #include "OdbcObject.h"
+#include <string>
 
 namespace OdbcJdbcLibrary {
 
@@ -293,6 +294,11 @@ public:
 	int convStringWToFloat(DescRecord * from, DescRecord * to);
 	int convStringWToDouble(DescRecord * from, DescRecord * to);
 	int convStringWToBigint(DescRecord * from, DescRecord * to);
+	bool isNewValue(DescRecord * from);
+	template <class Unit>
+	int returnValue(DescRecord * from, DescRecord * to, const Unit * value, int length, bool terminated);
+	int returnWideValue(DescRecord * from, DescRecord * to, const char * text, int length);
+	int lengthOfChar(DescRecord * from, const char * text);
 	int convStringToString(DescRecord * from, DescRecord * to);
 	int convStringToStringW(DescRecord * from, DescRecord * to);
 	int convStringToVarString(DescRecord * from, DescRecord * to);
@@ -300,6 +306,10 @@ public:
 	int convStringWToBlob(DescRecord * from, DescRecord * to);
 	int convStringToBinary(DescRecord * from, DescRecord * to);
 
+	std::string textParameter(DescRecord * from);
+	std::string asciiParameter(DescRecord * from);
+	void transferDateTimeText(DescRecord * to, std::string text);
+	bool transferText(DescRecord * from, DescRecord * to, char * text, int len, bool temporary = false);
 	int transferStringToTinyInt(DescRecord * from, DescRecord * to);
 	int transferStringToDateTime(DescRecord * from, DescRecord * to);
 	int transferStringWToDateTime(DescRecord * from, DescRecord * to);

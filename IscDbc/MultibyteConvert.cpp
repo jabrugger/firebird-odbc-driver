@@ -53,7 +53,7 @@ struct IntlCharsets
 	CODE_CHARSETS( UNICODE_FSS	,  3, 3 )
 	CODE_CHARSETS( UTF8			,  4, 4 )
 	CODE_CHARSETS( SJIS_0208	,  5, 2 )
-	CODE_CHARSETS( EUJC_0208	,  6, 2 )
+	CODE_CHARSETS( EUCJ_0208	,  6, 2 )
 	CODE_CHARSETS( JIS_0208		,  7, 2 )
 	CODE_CHARSETS( UNICODE_UCS2	,  8, 3 )
 	CODE_CHARSETS( DOS737		,  9, 1 )
@@ -104,13 +104,28 @@ struct IntlCharsets
 	CODE_CHARSETS( WIN1253		, 54, 1 )
 	CODE_CHARSETS( WIN1254		, 55, 1 )
 	CODE_CHARSETS( BIG_5		, 56, 2 )
-	CODE_CHARSETS( GB2312		, 57, 2 )
+	CODE_CHARSETS( GB_2312		, 57, 2 )
 	CODE_CHARSETS( WIN1255		, 58, 1 )
 	CODE_CHARSETS( WIN1256		, 59, 1 )
 	CODE_CHARSETS( WIN1257		, 60, 1 )
+	CODE_CHARSETS( NEXT			, 61, 1 )
+	CODE_CHARSETS( NEXT			, 62, 1 )
+	CODE_CHARSETS( KOI8R		, 63, 1 )
+	CODE_CHARSETS( KOI8U		, 64, 1 )
+	CODE_CHARSETS( WIN1258		, 65, 1 )
+	CODE_CHARSETS( TIS620		, 66, 1 )
+	CODE_CHARSETS( GBK			, 67, 2 )
+	CODE_CHARSETS( CP943C		, 68, 2 )
+	CODE_CHARSETS( GB18030		, 69, 4 )
 };
 
 #define SIZE_OF_LISTCHARSETS ( sizeof( listCharsets ) / sizeof( *listCharsets ) )
+
+// ISO8859_1 is also the beginning of ISO8859_13
+static bool isNameCharacter( char c )
+{
+	return ( c >= '0' && c <= '9' ) || ( c >= 'A' && c <= 'Z' ) || ( c >= 'a' && c <= 'z' ) || c == '_';
+}
 
 int findCharsetsCode( const char *charset )
 {
@@ -119,7 +134,7 @@ int findCharsetsCode( const char *charset )
 
 	while ( p < end )
 	{
-		if ( !strncasecmp( charset, p->name, p->lengthName ) )
+		if ( !strncasecmp( charset, p->name, p->lengthName ) && !isNameCharacter( charset[p->lengthName] ) )
 		{
 			return p->code;
 		}
@@ -135,6 +150,51 @@ int getCharsetSize( int charsetCode )
 	if ( charsetCode < 0 || charsetCode >= SIZE_OF_LISTCHARSETS )
 		return 1;
 	return listCharsets[ charsetCode ].size;
+}
+
+// The bytes of the character at the start of the text
+static int bytesOfCharacter( int charsetCode, const char *text, int length )
+{
+	const unsigned char lead = (unsigned char)*text;
+	int size = 1;
+
+	switch ( charsetCode )
+	{
+	case 3:		// UNICODE_FSS
+	case 4:		// UTF8
+		{
+			const int expected = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc0 ? 2 : 1;
+			while ( size < expected && size < length && ( text[size] & 0xc0 ) == 0x80 )
+				++size;
+			return size;
+		}
+	case 5:		// SJIS_0208
+	case 68:	// CP943C: also has characters of one byte above ASCII
+		size = ( lead >= 0x81 && lead <= 0x9f ) || ( lead >= 0xe0 && lead <= 0xfc ) ? 2 : 1;
+		break;
+	case 69:	// GB18030
+		if ( lead >= 0x81 )
+			size = length > 1 && text[1] >= '0' && text[1] <= '9' ? 4 : 2;
+		break;
+	default:
+		if ( lead >= 0x81 )
+			size = getCharsetSize( charsetCode );
+	}
+
+	return size < length ? size : length;
+}
+
+int bytesOfCharacters( int charsetCode, const char *text, int length, int characters )
+{
+	if ( length <= characters )
+		return length;
+	if ( getCharsetSize( charsetCode ) == 1 )
+		return characters;
+
+	int bytes = 0;
+	while ( characters-- > 0 && bytes < length )
+		bytes += bytesOfCharacter( charsetCode, text + bytes, length - bytes );
+	return bytes;
 }
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
