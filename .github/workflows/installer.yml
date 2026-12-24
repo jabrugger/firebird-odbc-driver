@@ -68,4 +68,4 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: installer-log
-          path: ${{ env.TEMP }}\fb-installer-test\*.log
+          path: ~/AppData/Local/Temp/fb-installer-test/*.log

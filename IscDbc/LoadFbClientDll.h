@@ -443,6 +443,7 @@ public:
     Firebird::IMaster*		_master;
 	Firebird::IProvider*	_prov;
 	Firebird::IStatus*		_status;
+	unsigned				_clientVersion;	// 0x0300 for 3.0
 
 	inline classJString::JString getIscStatusText( Firebird::IStatus* status )
 	{

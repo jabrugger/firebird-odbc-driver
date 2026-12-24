@@ -9,6 +9,7 @@
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #endif
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -117,7 +118,8 @@ CFbDll::CFbDll() :
 	_isMsAccess{ detectMsAccess() },
 	_master{nullptr},
 	_prov{nullptr},
-	_status{nullptr}
+	_status{nullptr},
+	_clientVersion{0}
 { 
 	_Handle = NULL;
 }
@@ -258,9 +260,14 @@ bool CFbDll::LoadDll (const char * client, const char * clientDef)
 	__ENTRYPOINT_OOAPI(get_transaction_handle);
 	__ENTRYPOINT_OOAPI(get_database_handle);
 
+	// The client of Firebird 3 for Windows does not protect its first use.
+	static std::mutex interfacesMutex;
+	std::lock_guard<std::mutex> guard( interfacesMutex );
+
 	_master = _get_master_interface();
 	_prov   = _master->getDispatcher();
 	_status = _master->getStatus();
+	_clientVersion = _master->getUtilInterface()->getClientVersion();
 
 	return true;
 }

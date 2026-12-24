@@ -51,13 +51,14 @@ if(NOT GIT_DESCRIBE_RESULT EQUAL 0)
 endif()
 
 if(NOT GIT_DESCRIBE_RESULT EQUAL 0)
-    message(WARNING "git describe failed: ${GIT_DESCRIBE_ERROR}")
-    message(WARNING "Using fallback version 0.0.0.0")
-    set(ODBC_VERSION_MAJOR 0)
+    # No version tag, as in a clone of the fork before its first release. The
+    # version must not be lower than the ones it replaces.
+    message(STATUS "No version tag found: using 4.0.0.0")
+    set(ODBC_VERSION_MAJOR 4)
     set(ODBC_VERSION_MINOR 0)
     set(ODBC_VERSION_PATCH 0)
     set(ODBC_VERSION_TWEAK 0)
-    set(ODBC_VERSION_STRING "0.0.0.0")
+    set(ODBC_VERSION_STRING "4.0.0.0")
     set(ODBC_VERSION_IS_RELEASE FALSE)
     return()
 endif()
