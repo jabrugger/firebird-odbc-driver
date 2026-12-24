@@ -29,6 +29,8 @@
 //
 //////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
+#include <memory>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -37,6 +39,7 @@
 #include "SQLError.h"
 #include "Parameters.h"
 #include "IscConnection.h"
+#include "InfoReader.h"
 
 static char databaseInfoItems [] = { 
 	isc_info_db_id,
@@ -121,6 +124,8 @@ void Attachment::loadClientLiblary( Properties *properties )
 	GDS = new CFbDll();
 	if ( !GDS->LoadDll (client, clientDefault) )
 	{
+		delete GDS;
+		GDS = NULL;
 		JString text;
 		text.Format ("Unable to connect to data source: library '%s' failed to load", client);
 		throw SQLEXCEPTION( -904, 335544375l, text );
@@ -196,10 +201,11 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 
 	IUtil* utl = GDS->_master->getUtilInterface();
 	ThrowStatusWrapper throw_status( GDS->_status );
-	IXpbBuilder* dpb = nullptr;
+	auto dispose = []( IXpbBuilder* builder ) { builder->dispose(); };
+	std::unique_ptr<IXpbBuilder, decltype( dispose )> dpb( nullptr, dispose );
 	try
 	{
-		dpb = utl->getXpbBuilder(&throw_status, IXpbBuilder::DPB, NULL, 0);
+		dpb.reset( utl->getXpbBuilder(&throw_status, IXpbBuilder::DPB, NULL, 0) );
 
 		const char *user = properties->findValue ("user", NULL);
 
@@ -290,7 +296,6 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 	}
 	catch( const FbException& error )
 	{
-		if( dpb ) dpb->dispose();
 		const ISC_STATUS * statusVector = error.getStatus()->getErrors();
 		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ) );
 	}
@@ -300,8 +305,7 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 	databaseHandle =
 		GDS->_prov->attachDatabase( &check_status, dbName, dpb->getBufferLength(&check_status), dpb->getBuffer(&check_status) );
 
-	dpb->dispose();
-	dpb = nullptr;
+	dpb.reset();
 
 	if ( check_status.getState() & IStatus::STATE_ERRORS )
 	{
@@ -358,34 +362,40 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 
 	if( ( check_status.getState() & IStatus::STATE_ERRORS ) == 0 )
 	{
-		for (auto p = result; p < result + sizeof (result) && *p != isc_info_end && *p != isc_info_truncated;)
+		for ( InfoReader info( result, sizeof (result) ); info.next(); )
 		{
-			char item = *p++;
-			int length = GDS->_vax_integer (p, 2);
-			p += 2;
-			switch (item)
+			const char * const p = info.data;
+			const char * const last = p + info.length;
+
+			// Text that starts with its length in one byte
+			auto textAt = [last]( const char * from ) -> JString
+			{
+				if ( from >= last )
+					return JString();
+				return JString( from + 1, (int)(std::min)( (ptrdiff_t)(unsigned char)*from, last - from - 1 ) );
+			};
+
+			switch ( info.item )
 			{
 			case isc_info_db_id:
 				{
-					char * next = p + 2 + *( p + 1 );
-
-					databaseNameFromServer.Format( "%.*s", *( p + 1 ), p + 2 );
-					databaseServerName.Format( "%.*s", *next, next + 1 );
+					databaseNameFromServer = textAt( p + 1 );
+					databaseServerName = textAt( p + 2 + databaseNameFromServer.length() );
 				}
 				break;
 
 			case isc_info_db_sql_dialect:
-				databaseDialect = GDS->_vax_integer (p, length);
+				databaseDialect = info.number();
 				break;
 			
 			case isc_info_base_level:
-				serverBaseLevel = GDS->_vax_integer (p, length);
+				serverBaseLevel = info.number();
 				break;
 
 			case isc_info_user_names:
 				if ( userAccess.IsEmpty() )
 				{
-					userName = JString ( p + 1, (int)*p );
+					userName = textAt( p );
 					userAccess = userName;
 					userType = 8;
 				}
@@ -394,9 +404,11 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 			case isc_info_firebird_version:
 				{
 					int level = 0;
-					char * start = p + 2;
-					char * beg = start;
-					char * end = beg + p [1];
+					if ( info.length < 2 )
+						break;
+					const char * start = p + 2;
+					const char * beg = start;
+					const char * end = beg + (std::min)( (ptrdiff_t)(unsigned char)p [1], last - beg );
 					
 					while ( beg < end )
 					{
@@ -406,17 +418,17 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 							{
 							case 1:
 								majorFb = atoi(beg);
-								while( *++beg != '.' );
+								while( ++beg < end && *beg != '.' );
 								break;
 							case 2:
 								minorFb = atoi(beg);
-								while( *++beg != '.' );
+								while( ++beg < end && *beg != '.' );
 								break;
 							default:
 								versionFb = atoi(beg);
-								while( *beg >= '0' && *beg <= '9' || *beg == ' ')
+								while( beg < end && ( *beg >= '0' && *beg <= '9' || *beg == ' ' ) )
 									beg++;
-								if ( *beg == '.' )
+								if ( beg < end && *beg == '.' )
 									break;
 								beg = end;
 								break;
@@ -434,10 +446,12 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 					JString productName;
 					int level = 0;
 					int major = 0, minor = 0, version = 0;
-					char * start = p + 2;
-					char * beg = start;
-					char * end = beg + p [1];
-					char * tmp = NULL;
+					if ( info.length < 2 )
+						break;
+					const char * start = p + 2;
+					const char * beg = start;
+					const char * end = beg + (std::min)( (ptrdiff_t)(unsigned char)p [1], last - beg );
+					const char * tmp = NULL;
 					
 					while ( beg < end )
 					{
@@ -448,25 +462,25 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 							case 1:
 								tmp = beg;
 								major = atoi(beg);
-								while( *++beg != '.' );
+								while( ++beg < end && *beg != '.' );
 								break;
 							case 2:
 								minor = atoi(beg);
-								while( *++beg != '.' );
+								while( ++beg < end && *beg != '.' );
 								break;
 							default: // Firebird (##.##.##.####) and Yaffil(##.##.####)
 								version = atoi(beg);
-								while( *beg >= '0' && *beg <= '9' || *beg == ' ')
+								while( beg < end && ( *beg >= '0' && *beg <= '9' || *beg == ' ' ) )
 									beg++;
-								if ( *beg == '.' )
+								if ( beg < end && *beg == '.' )
 									break;
 								if ( beg < end )
 								{
 									productName = JString( beg, end - beg );
 
-									char *endBeg = beg;
+									const char *endBeg = beg;
 
-									while( *endBeg != ' ' )
+									while( endBeg < end && *endBeg != ' ' )
 										endBeg++;
 
 									databaseProductName = JString( beg, endBeg - beg );
@@ -508,10 +522,9 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 				break;
 
 			case isc_info_page_size:
-				pageSize = GDS->_vax_integer (p, length);
+				pageSize = info.number();
 				break;
 			}
-			p += length;
 		}
 	}
 	
@@ -600,12 +613,7 @@ int Attachment::getDatabaseDialect()
 
 void Attachment::checkAdmin()
 {
-	QUAD adm1 = (QUAD)71752869960019.0;
-	QUAD adm2 = (QUAD)107075219978611.0;
-	QUAD user = (QUAD)0;
-	memcpy((void *)&user,(const char *)userName,6);
-
-	admin = user == adm1 || user == adm2;
+	admin = !strcasecmp( (const char *)userName, "SYSDBA" );
 
 	if ( admin )
 	{

@@ -208,7 +208,7 @@ task test build, build-test-databases, install, {
 	foreach ($cfg in $testConfigs) {
 		$env:FIREBIRD_ODBC_CONNECTION = "Driver={$DriverName};Database=$($cfg.Database);UID=SYSDBA;PWD=masterkey;CHARSET=$($cfg.Charset);CLIENT=$script:ClientPath"
 		print Cyan "--- Test run: $($cfg.Label) ---"
-		print Cyan "    Connection: $env:FIREBIRD_ODBC_CONNECTION"
+		print Cyan "    Connection: $($env:FIREBIRD_ODBC_CONNECTION -replace 'PWD=[^;]*', 'PWD=***')"
 
 		$testExe = if ($IsWindowsOS) {
 			Join-Path $BuildDir 'tests' $Configuration 'firebird_odbc_tests.exe'
@@ -335,18 +335,30 @@ function Uninstall-WindowsDriver {
 
 #region Linux
 
+# Lines of /etc/odbcinst.ini without the section of this driver.
+function Get-OtherDrivers {
+	$keep = $true
+	if (Test-Path '/etc/odbcinst.ini') {
+		foreach ($line in Get-Content '/etc/odbcinst.ini') {
+			if ($line -match '^\s*\[(.+)\]\s*$') { $keep = $Matches[1] -ne $DriverName }
+			if ($keep) { $line }
+		}
+	}
+}
+
 function Install-LinuxDriver {
 	$driverAbsPath = (Resolve-Path $DriverPath).Path
 	$iniFile = Join-Path $BuildDir 'odbc_driver.ini'
 
-	@"
+	$section = @"
 [$DriverName]
 Description = $DriverName
 Driver = $driverAbsPath
 Setup = $driverAbsPath
 Threading = 0
 FileUsage = 0
-"@ | Set-Content -Path $iniFile
+"@
+	@(Get-OtherDrivers) + $section | Set-Content -Path $iniFile
 
 	# Write driver registration directly to /etc/odbcinst.ini.
 	# Bypasses the odbcinst CLI tool which is unreliable on arm64 runners
@@ -357,7 +369,12 @@ FileUsage = 0
 }
 
 function Uninstall-LinuxDriver {
-	exec { bash -c "sudo rm -f /etc/odbcinst.ini" }
+	if (Test-Path '/etc/odbcinst.ini') {
+		$iniFile = New-TemporaryFile
+		@(Get-OtherDrivers) | Set-Content -Path $iniFile
+		exec { bash -c "sudo cp '$iniFile' /etc/odbcinst.ini" }
+		Remove-Item $iniFile
+	}
 
 	print Green "Driver '$DriverName' unregistered."
 }

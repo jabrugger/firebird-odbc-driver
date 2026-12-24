@@ -80,6 +80,9 @@ public:
 	OdbcError	*errors;
 	bool		infoPosted;
 	OdbcObject	*next;
+	// SQLDisconnect freed this handle, but its memory stays for a while: another
+	// thread may already be waiting for the connection with it.
+	bool		closed = false;
 	// Header Fields
 	SQLINTEGER	sqlDiagCursorRowCount;			// SQL_DIAG_CURSOR_ROW_COUNT 
 	SQLCHAR *	sqlDiagDynamicFunction;			// SQL_DIAG_DYNAMIC_FUNCTION 

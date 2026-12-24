@@ -65,6 +65,8 @@
 #ifdef _WINDOWS
 #include <windows.h>
 #endif
+#include <functional>
+#include <utility>
 #include <stdio.h>
 #include <locale.h>
 #include "OdbcJdbc.h"
@@ -1102,9 +1104,17 @@ SQLRETURN SQL_API SQLCopyDesc( SQLHDESC sourceDescHandle, SQLHDESC targetDescHan
 {
 	if (!sourceDescHandle || !targetDescHandle) return SQL_INVALID_HANDLE;
 	TRACE ("SQLCopyDesc");
-	GUARD_HDESC( sourceDescHandle );
-
 	if (!((OdbcObject*)targetDescHandle)->matchesHandleType(SQL_HANDLE_DESC))
+		return SQL_INVALID_HANDLE;
+
+	// Both connections are locked, always in the same order.
+	OdbcConnection *first = ((OdbcDesc*)sourceDescHandle)->connection;
+	OdbcConnection *second = ((OdbcDesc*)targetDescHandle)->connection;
+	if (std::less<OdbcConnection*>()(second, first))
+		std::swap(first, second);
+	SafeConnectThread firstGuard (first);
+	SafeConnectThread secondGuard (second != first ? second : NULL);
+	if (((OdbcDesc*)sourceDescHandle)->closed || ((OdbcDesc*)targetDescHandle)->closed)
 		return SQL_INVALID_HANDLE;
 
 	return *(OdbcDesc*)targetDescHandle = *(OdbcDesc*)sourceDescHandle;

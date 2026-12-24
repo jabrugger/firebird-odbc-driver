@@ -84,6 +84,7 @@
 #include "IscDbc.h"
 #include "ListParamTransaction.h"
 #include "IscStatement.h"
+#include "InfoReader.h"
 #include "IscResultSet.h"
 #include "IscConnection.h"
 #include "Attachment.h"
@@ -810,9 +811,7 @@ int IscStatement::objectVersion()
 int IscStatement::getUpdateCounts()
 {
 	char buffer [128];
-	CFbDll * GDS = connection->GDS;
-
-	ThrowStatusWrapper status( GDS->_status );
+	ThrowStatusWrapper status( connection->GDS->_status );
 	try
 	{
 		statementHandle->getInfo( &status, 
@@ -827,44 +826,34 @@ int IscStatement::getUpdateCounts()
 	int statementType = 0;
 	int insertCount = 0, updateCount = 0, deleteCount = 0;
 
-	for (char *p = buffer; *p != isc_info_end;)
+	for ( InfoReader info( buffer, sizeof( buffer ) ); info.next(); )
 	{
-		char item = *p++;
-		int length = GDS->_vax_integer (p, 2);
-		p += 2;
-		switch (item)
+		switch ( info.item )
 		{
 		case isc_info_sql_records:
+			for ( InfoReader records( info.data, info.length ); records.next(); )
 			{
-				for (char *q = p; *q != isc_info_end;)
+				switch ( records.item )
 				{
-					char item = *q++;
-					int l = GDS->_vax_integer (q, 2);
-					q += 2;
-					switch (item)
-					{
-					case isc_info_req_insert_count:
-						insertCount = GDS->_vax_integer (q, l);
-						break;
+				case isc_info_req_insert_count:
+					insertCount = records.number();
+					break;
 
-					case isc_info_req_delete_count:
-						deleteCount = GDS->_vax_integer (q, l);
-						break;
+				case isc_info_req_delete_count:
+					deleteCount = records.number();
+					break;
 
-					case isc_info_req_update_count:
-						updateCount = GDS->_vax_integer (q, l);
-						break;
-					}
-					q += l;
+				case isc_info_req_update_count:
+					updateCount = records.number();
+					break;
 				}
 			}
 			break;
 
 		case isc_info_sql_stmt_type:
-			statementType = GDS->_vax_integer (p, length);
+			statementType = info.number();
 			break;
 		}
-		p += length;
 	}
 
 	summaryUpdateCount = MAX (insertCount, deleteCount);

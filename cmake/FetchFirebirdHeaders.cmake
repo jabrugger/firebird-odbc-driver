@@ -33,9 +33,20 @@ include(FetchContent)
 set(FIREBIRD_VERSION "5.0.4" CACHE STRING "Firebird version to fetch headers for")
 set(FIREBIRD_TAG     "v${FIREBIRD_VERSION}")
 
+# The hash belongs to the pinned version. Update both together.
+set(FIREBIRD_HASH_VERSION "5.0.4")
+set(FIREBIRD_HASH "ffd0ed389240213463345c992d81d94568a6580dea7936d50cb9aa1d979060df")
+if(FIREBIRD_VERSION STREQUAL FIREBIRD_HASH_VERSION)
+    set(FIREBIRD_HASH_ARGS URL_HASH "SHA256=${FIREBIRD_HASH}")
+else()
+    set(FIREBIRD_HASH_ARGS)
+    message(WARNING "The Firebird ${FIREBIRD_VERSION} headers are downloaded without checking their hash.")
+endif()
+
 FetchContent_Declare(
     firebird_headers
     URL      "https://github.com/FirebirdSQL/firebird/archive/refs/tags/${FIREBIRD_TAG}.zip"
+    ${FIREBIRD_HASH_ARGS}
     # The full source archive is ~40 MB compressed.  CMake caches the
     # download in the build tree so it is only fetched once.
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE

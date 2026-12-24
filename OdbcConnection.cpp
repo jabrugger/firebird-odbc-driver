@@ -353,6 +353,7 @@ OdbcConnection::~OdbcConnection()
 	catch (...)		// nobody is left to be told
 	{
 	}
+	freeClosedObjects();
 
 	// Unlink from the environment's connection list. The caller of the
 	// destructor (SQLFreeConnect / SQLFreeHandle(DBC)) holds the environment
@@ -361,6 +362,23 @@ OdbcConnection::~OdbcConnection()
 	// be reconnected, so it is only removed from the list here, when freed.
 	if ( env )
 		env->connectionClosed (this);
+}
+
+void OdbcConnection::freeClosedObjects()
+{
+	while ( closedStatements )
+	{
+		OdbcStatement* statement = closedStatements;
+		closedStatements = (OdbcStatement*)statement->next;
+		delete statement;
+	}
+
+	while ( closedDescriptors )
+	{
+		OdbcDesc* descriptor = closedDescriptors;
+		closedDescriptors = (OdbcDesc*)descriptor->next;
+		delete descriptor;
+	}
 }
 
 void OdbcConnection::releaseObjects()
@@ -395,18 +413,25 @@ void OdbcConnection::releaseObjects()
 		userEventsInterfase = NULL;
 	}
 
+	freeClosedObjects();
+
 	while ( statements )
 	{
 		OdbcStatement* statement = statements;
 		statements = (OdbcStatement*)statement->next;
-		delete statement;
+		statement->close();
+		statement->next = closedStatements;
+		closedStatements = statement;
 	}
-	
+
 	while ( descriptors )
 	{
 		OdbcDesc* descriptor = descriptors;
 		descriptors = (OdbcDesc*)descriptor->next;
-		delete descriptor;
+		descriptor->removeRecords();
+		descriptor->closed = true;
+		descriptor->next = closedDescriptors;
+		closedDescriptors = descriptor;
 	}
 
 	std::exception_ptr failure;

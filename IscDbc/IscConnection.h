@@ -113,8 +113,6 @@ public:
 	virtual Connection* clone();
 	virtual int objectVersion();
 	virtual Properties* allocProperties();
-	JString getInfoString (char *buffer, int item, const char *defaultString);
-	int getInfoItem (char *buffer, int item, int defaultValue);
 	JString getIscStatusText (Firebird::IStatus *status);
 	JString getIscStatusTextLegacy(ISC_STATUS * statusVector);
 	bool removeSchemaFromSQL( char *strSql, int lenSql, char *strSqlOut, int &lenSqlOut );

@@ -379,14 +379,18 @@ TEST(MultiThreadTest, DisconnectWhileAnotherThreadExecutes) {
         workerDone = true;
     });
 
-    // Esperar (con variable de condición, sin spin ni sondeo) a que el worker
-    // esté por entrar en la llamada, y desconectar de inmediato: la query es
-    // lo bastante larga para que la desconexión caiga dentro de la llamada en
-    // curso y bloquee en el candado de la conexión.
+    // Esperar (con variable de condición) a que el worker esté por entrar en la
+    // llamada. La query es lo bastante larga para que la desconexión caiga
+    // dentro de la llamada en curso y bloquee en el candado de la conexión.
     {
         std::unique_lock<std::mutex> lk(enteredMutex);
         enteredCv.wait(lk, [&] { return entered; });
     }
+    // SQLDisconnect frees the statement of the driver manager too. A call that
+    // starts after that crashes in the manager, without reaching the driver:
+    // let the call start. CallWaitingWhileTheConnectionIsClosed covers the
+    // driver without the manager.
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
     SQLDisconnect(dbc);
 
     const bool workerFinished =
@@ -1012,4 +1016,39 @@ TEST(DirectMultiThreadTest, SharedTransactionOpenCursorManyThreads) {
     api.freeHandle(SQL_HANDLE_ENV, env);
 
     ASSERT_TRUE(completed) << "Timeout: possible deadlock sharing the DTC transaction across threads";
+}
+
+// Direct: one thread executes, a second one disconnects and a third one waits
+// for the connection with another statement. The disconnect frees both
+// statements before the third thread gets its turn.
+TEST(DirectMultiThreadTest, CallWaitingWhileTheConnectionIsClosed) {
+    DirectApi api;
+    if (!api.Load()) GTEST_SKIP() << api.skipReason;
+    const std::string connStr = GetConnectionString();
+    if (connStr.empty()) GTEST_SKIP() << "FIREBIRD_ODBC_CONNECTION not set";
+
+    SQLHENV env = nullptr;
+    SQLHDBC dbc = nullptr;
+    ASSERT_TRUE(api.Connect(env, dbc, connStr)) << "Direct connect failed";
+    SQLHSTMT busy = nullptr, waiting = nullptr;
+    ASSERT_TRUE(SQL_SUCCEEDED(api.allocHandle(SQL_HANDLE_STMT, dbc, &busy)));
+    ASSERT_TRUE(SQL_SUCCEEDED(api.allocHandle(SQL_HANDLE_STMT, dbc, &waiting)));
+
+    std::thread executes([&] { api.execDirect(busy, (SQLCHAR*)kBusyQuery, SQL_NTS); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    std::thread disconnects([&] { api.disconnect(dbc); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    SQLRETURN rc = SQL_SUCCESS;
+    std::thread waits([&] {
+        rc = api.execDirect(waiting, (SQLCHAR*)"SELECT 1 FROM RDB$DATABASE", SQL_NTS);
+    });
+    executes.join();
+    disconnects.join();
+    waits.join();
+
+    // The statement is gone, unless this thread got its turn before the disconnect.
+    EXPECT_TRUE(rc == SQL_INVALID_HANDLE || SQL_SUCCEEDED(rc)) << rc;
+
+    api.freeHandle(SQL_HANDLE_DBC, dbc);
+    api.freeHandle(SQL_HANDLE_ENV, env);
 }

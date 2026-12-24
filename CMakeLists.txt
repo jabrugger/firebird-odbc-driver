@@ -122,6 +122,9 @@ if(WIN32)
         set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
         # Suppress same warnings as the .vcxproj (C4996, C5033)
         add_compile_options(/wd4996 /wd5033)
+        # Control Flow Guard. ASLR, DEP and /GS are on by default.
+        add_compile_options(/guard:cf)
+        add_link_options(/guard:cf)
     endif()
 else()
     # Linux/Unix
@@ -131,7 +134,7 @@ else()
     # Compiler optimization flags (from PR #248 / old makefile.linux)
     add_compile_options(
         "$<$<CONFIG:Debug>:-O0;-g3;-D_DEBUG;-fexceptions>"
-        "$<$<CONFIG:Release>:-O3;-DNDEBUG;-ftree-loop-vectorize>"
+        "$<$<CONFIG:Release>:-O3;-DNDEBUG>"
         "$<$<CONFIG:RelWithDebInfo>:-O2;-g;-DNDEBUG>"
         "$<$<CONFIG:MinSizeRel>:-Os;-DNDEBUG>"
     )
@@ -142,10 +145,12 @@ else()
         add_definitions(-DDEBUG)
     endif()
 
-    # SSE4.1 for x86/x86_64 (from PR #248)
-    if(FBODBC_ARCH STREQUAL "x86" OR FBODBC_ARCH STREQUAL "i686"
-       OR FBODBC_ARCH STREQUAL "x86_64" OR FBODBC_ARCH STREQUAL "AMD64")
-        add_compile_options(-msse4.1)
+    # Hardening
+    add_compile_options(-fstack-protector-strong)
+    add_link_options(-Wl,-z,relro -Wl,-z,now)
+    if(NOT BUILD_WITH_ASAN)
+        # Needs an optimized build
+        add_compile_options("$<$<CONFIG:Release,RelWithDebInfo>:-U_FORTIFY_SOURCE;-D_FORTIFY_SOURCE=2>")
     endif()
 endif()
 

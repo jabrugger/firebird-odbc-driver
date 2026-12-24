@@ -58,8 +58,8 @@ throw SQLEXCEPTION ( connection->GDS->getSqlCode( statusVector ), statusVector [
 #define THROW_ISC_EXCEPTION_LEGACY(connection, statusVector) throw SQLEXCEPTION ( connection->GDS->_sqlcode( statusVector ), statusVector [1], connection->getIscStatusTextLegacy (statusVector))
 
 #define OFFSET(type,fld)	(size_t)&(((type*)0)->fld)
-#define MAX(a,b)			((a > b) ? a : b)
-#define MIN(a,b)			((a < b) ? a : b)
+#define MAX(a,b)			(((a) > (b)) ? (a) : (b))
+#define MIN(a,b)			(((a) < (b)) ? (a) : (b))
 #define ABS(n)				(((n) >= 0) ? (n) : -(n))
 #define MASK(n)				(1 << (n))
 #define ISLOWER(c)			((c) >= 'a' && (c) <= 'z')
@@ -110,10 +110,6 @@ throw SQLEXCEPTION ( connection->GDS->getSqlCode( statusVector ), statusVector [
 #define strcasecmp		stricmp
 #define strncasecmp		strnicmp
 #endif // _MSC_VER >= 1400
-
-#if _MSC_VER < 1700
-#define snprintf		_snprintf
-#endif
 
 #define fcvt			_fcvt
 #define gcvt			_gcvt
@@ -177,8 +173,6 @@ int getInfoCountRecordsStatement(IscConnection *connection, Firebird::IStatement
 int getPlanStatement(IscConnection *connection, Firebird::IStatement* statementHandle,const void * value, int bufferLength, int *lengthPtr);
 int getPageDatabase(IscConnection *connection, const void * info_buffer, int bufferLength,short *lengthPtr);
 int getWalDatabase(IscConnection *connection, const void * info_buffer, int bufferLength,short *lengthPtr);
-int strBuildStatInformations(const void * info_buffer, int bufferLength,short *lengthPtr);
-void getStatInformations(IscConnection *connection, char bVanCall);
 int getStatInformations(IscConnection *connection, const void * info_buffer, int bufferLength,short *lengthPtr);
 int findCharsetsCode( const char *charset );
 int getCharsetSize( int charsetCode );

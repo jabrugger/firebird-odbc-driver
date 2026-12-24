@@ -15,6 +15,7 @@
 
 #include "IscDbc.h"
 #include "Connection.h"
+#include "InfoReader.h"
 #include "LoadFbClientDll.h"
 #include "SQLException.h"
 #include "DateTime.h"
@@ -180,4 +181,27 @@ TEST(IscDbcClientLibraryTest, ErrorNamesTheLibraryThatWasLoaded) {
             << error.getText();
     }
     EXPECT_FALSE(dll._Handle);
+}
+
+TEST(InfoReaderTest, WalksOverTheItems) {
+    const char answer[] = { 14, 4, 0, 1, 2, 0, 0, 15, 1, 0, (char)200, isc_info_end };
+    IscDbcLibrary::InfoReader info(answer, sizeof(answer));
+    ASSERT_TRUE(info.next());
+    EXPECT_EQ(info.item, 14);
+    EXPECT_EQ(info.number(), 513);
+    ASSERT_TRUE(info.next());
+    EXPECT_EQ(info.length, 1);
+    EXPECT_EQ(info.number(), 200);
+    EXPECT_FALSE(info.next());
+}
+
+TEST(InfoReaderTest, StopsAtTheEndOfTheBuffer) {
+    const char tooLong[] = { 14, 50, 0, 1, 2 };      // says 50 bytes and has 2
+    EXPECT_FALSE(IscDbcLibrary::InfoReader(tooLong, sizeof(tooLong)).next());
+    const char noEnd[] = { 14, 1, 0, 7 };
+    IscDbcLibrary::InfoReader info(noEnd, sizeof(noEnd));
+    EXPECT_TRUE(info.next());
+    EXPECT_FALSE(info.next());
+    const char truncated[] = { isc_info_truncated, 0, 0, 0 };
+    EXPECT_FALSE(IscDbcLibrary::InfoReader(truncated, sizeof(truncated)).next());
 }

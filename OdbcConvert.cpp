@@ -2276,16 +2276,27 @@ int OdbcConvert::convDateToString(DescRecord * from, DescRecord * to)
 		return setParamText(to, pointer, text, len);
 	}
 
-	int len, outlen = to->length;
+	char text[64];
+	snprintf(text, sizeof(text), "%04d-%02d-%02d",year,month,mday);
+	return putText(to, indicatorTo, pointer, text);
+}
 
-	len = snprintf(pointer, outlen, "%04d-%02d-%02d",year,month,mday);
+// Text in the buffer of the application, always null-terminated.
+int OdbcConvert::putText(DescRecord* to, SQLLEN* indicator, char* out, const char* text)
+{
+	const size_t count = strlen(text);
+	const size_t slots = to->length > 0 ? (size_t)to->length : 0;
+	const size_t copied = !slots ? 0 : count < slots ? count : slots - 1;
+	memcpy(out, text, copied);
+	if (slots)
+		out[copied] = 0;
 
-	if ( len == -1 ) len = outlen;
+	if ( indicator )
+		setIndicatorPtr(indicator, (SQLLEN)count, to);
 
-	if ( indicatorTo )
-		setIndicatorPtr(indicatorTo, len, to);
-
-	return SQL_SUCCESS;
+	return copied < count
+		? parentStmt->sqlReturn(SQL_SUCCESS_WITH_INFO, "01004", "Data truncated")
+		: SQL_SUCCESS;
 }
 
 int OdbcConvert::putWideText(DescRecord* to, SQLLEN* indicator, SQLWCHAR* out, const char* text)
@@ -2486,19 +2497,12 @@ int OdbcConvert::convTimeToString(DescRecord * from, DescRecord * to)
 		return setParamText(to, pointer, text, len);
 	}
 
-	int len, outlen = to->length;
-
+	char text[64];
 	if ( nnano )
-		len = snprintf(pointer, outlen, "%02d:%02d:%02d.%04d",hour, minute, second, nnano);
+		snprintf(text, sizeof(text), "%02d:%02d:%02d.%04d",hour, minute, second, nnano);
 	else
-		len = snprintf(pointer, outlen, "%02d:%02d:%02d",hour, minute, second);
-
-	if ( len == -1 ) len = outlen;
-
-	if ( indicatorTo )
-		setIndicatorPtr(indicatorTo, len, to);
-
-	return SQL_SUCCESS;
+		snprintf(text, sizeof(text), "%02d:%02d:%02d",hour, minute, second);
+	return putText(to, indicatorTo, pointer, text);
 }
 
 int OdbcConvert::convTimeToStringW(DescRecord * from, DescRecord * to)
@@ -2688,29 +2692,16 @@ int OdbcConvert::convDateTimeToString(DescRecord * from, DescRecord * to)
 		decode_sql_date(ndate, mday, month, year);
 		decode_sql_time(ntime, hour, minute, second);
 	}
-	int len, outlen = to->length;
+	char text[64];
+	int len;
+	if ( nnano )
+		len = snprintf(text, sizeof(text), "%04d-%02d-%02d %02d:%02d:%02d.%04d",year,month,mday,hour, minute, second, nnano);
+	else
+		len = snprintf(text, sizeof(text), "%04d-%02d-%02d %02d:%02d:%02d",year,month,mday,hour, minute, second);
 
 	if ( to->isIndicatorSqlDa )
-	{
-		char text[64];
-		if ( nnano )
-			len = snprintf(text, sizeof(text), "%04d-%02d-%02d %02d:%02d:%02d.%04d",year,month,mday,hour, minute, second, nnano);
-		else
-			len = snprintf(text, sizeof(text), "%04d-%02d-%02d %02d:%02d:%02d",year,month,mday,hour, minute, second);
 		return setParamText(to, pointer, text, len);
-	}
-
-	if ( nnano )
-		len = snprintf(pointer, outlen, "%04d-%02d-%02d %02d:%02d:%02d.%04d",year,month,mday,hour, minute, second, nnano);
-	else
-		len = snprintf(pointer, outlen, "%04d-%02d-%02d %02d:%02d:%02d",year,month,mday,hour, minute, second);
-
-	if ( len == -1 ) len = outlen;
-
-	if ( indicatorTo )
-		setIndicatorPtr(indicatorTo, len, to);
-
-	return SQL_SUCCESS;
+	return putText(to, indicatorTo, pointer, text);
 }
 
 int OdbcConvert::convDateTimeToStringW(DescRecord * from, DescRecord * to)

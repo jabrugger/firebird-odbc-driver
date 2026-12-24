@@ -363,3 +363,55 @@ TEST_F(ConformanceTest, DisconnectClosesTheSessionWhenTheCommitFails) {
     ReallocStmt();
     ExecDirect("DROP EXCEPTION CONFORMANCE_REFUSED");
 }
+
+TEST_F(ConformanceTest, ShortBufferForDateText) {
+    const struct { const char* sql; const char* text; } cases[] = {
+        { "SELECT CAST('2026-12-24' AS DATE) FROM RDB$DATABASE", "2026-12-24" },
+        { "SELECT CAST('10:20:30' AS TIME) FROM RDB$DATABASE", "10:20:30" },
+        { "SELECT CAST('2026-12-24 10:20:30' AS TIMESTAMP) FROM RDB$DATABASE", "2026-12-24 10:20:30" },
+    };
+    for (const auto& item : cases) {
+        const std::string expected = item.text;
+        ExecDirect(item.sql);
+        ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+
+        // No room for the terminator
+        char buffer[64];
+        memset(buffer, '#', sizeof(buffer));
+        SQLLEN length = 0;
+        EXPECT_EQ(SQLGetData(hStmt, 1, SQL_C_CHAR, buffer, (SQLLEN)expected.size(), &length), SQL_SUCCESS_WITH_INFO)
+            << item.sql;
+        EXPECT_NE(GetOdbcError(SQL_HANDLE_STMT, hStmt).find("01004"), std::string::npos) << item.sql;
+        EXPECT_EQ(std::string(buffer, strnlen(buffer, sizeof(buffer))), expected.substr(0, expected.size() - 1));
+        EXPECT_EQ(length, (SQLLEN)expected.size());
+        ReallocStmt();
+
+        ExecDirect(item.sql);
+        ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+        EXPECT_EQ(SQLGetData(hStmt, 1, SQL_C_CHAR, buffer, (SQLLEN)expected.size() + 1, &length), SQL_SUCCESS);
+        EXPECT_STREQ(buffer, item.text);
+        ReallocStmt();
+    }
+}
+
+TEST_F(ConformanceTest, PlanAndStatisticsAreReturned) {
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLPrepare(hStmt, (SQLCHAR*)"SELECT RDB$RELATION_ID FROM RDB$DATABASE", SQL_NTS)));
+    const SQLINTEGER planAttribute = 11999;     // SQL_FBGETSTMT_PLAN
+    char plan[256];
+    memset(plan, '#', sizeof(plan));
+    SQLINTEGER length = 0;
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLGetStmtAttr(hStmt, planAttribute, plan, sizeof(plan), &length)))
+        << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_NE(std::string(plan).find("RDB$DATABASE"), std::string::npos) << plan;
+    EXPECT_EQ(length, (SQLINTEGER)strlen(plan));
+
+    memset(plan, '#', sizeof(plan));
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLGetStmtAttr(hStmt, planAttribute, plan, 10, &length)));
+    EXPECT_EQ(strnlen(plan, sizeof(plan)), 9u);
+    EXPECT_EQ(plan[10], '#');
+
+    char page[64] = {};
+    SQLSMALLINT pageLength = 0;
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLGetInfo(hDbc, 180, page, sizeof(page), &pageLength)));  // SQL_FBGETPAGEDB
+    EXPECT_EQ(std::string(page).rfind("PAGE_SIZE ", 0), 0u) << page;
+}
