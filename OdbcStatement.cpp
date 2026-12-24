@@ -143,6 +143,7 @@
 #include "OdbcStatement.h"
 #include "OdbcError.h"
 #include "DescRecord.h"
+#include "SqlWchar.h"
 
 #ifdef DEBUG                               
 #define TRACE(msg)		OutputDebugString(#msg"\n");
@@ -2058,7 +2059,9 @@ SQLRETURN OdbcStatement::sqlGetData(int column, int cType, PTR pointer, SQLLEN b
 	}
 
 	DescRecord *record = implementationGetDataDescriptor->getDescRecord (column);
-	
+	// Each type starts at the beginning, and so does a column that is also bound
+	const bool startAgain = record->callType != cType || record->currentFetched != countFetched;
+
 	if ( record->callType != cType )
 	{
 		record->parameterType = SQL_PARAM_OUTPUT;
@@ -2101,6 +2104,10 @@ SQLRETURN OdbcStatement::sqlGetData(int column, int cType, PTR pointer, SQLLEN b
 		{
 			CBindColumn &bindCol = (*listBindGetData)[column];
 			convert->setBindOffsetPtrTo(NULL, NULL);
+
+			if ( startAgain )
+				bindCol.impRecord->currentFetched = -1;
+			record->currentFetched = countFetched;
 
 			int retcode = (convert->*bindCol.appRecord->fnConv)(bindCol.impRecord,bindCol.appRecord);
 			if ( retcode )
@@ -2219,6 +2226,7 @@ void OdbcStatement::rebindParam ( bool initAttrDataAtExec )
 	
 			recordApp->startedTransfer = false;
 			recordApp->dataOffset = 0;
+			recordApp->pendingSurrogate = 0;
 			recordApp->data_at_exec = length &&
 				(*length == SQL_DATA_AT_EXEC || *length <= SQL_LEN_DATA_AT_EXEC_OFFSET);
 		}
@@ -3167,6 +3175,7 @@ void OdbcStatement::setDataAtExec( bool arrayColumnWiseBinding )
 			(*length == SQL_DATA_AT_EXEC || *length <= SQL_LEN_DATA_AT_EXEC_OFFSET);
 		record->startedTransfer = false;
 		record->dataOffset = 0;
+		record->pendingSurrogate = 0;
 	}
 }
 
@@ -3237,6 +3246,11 @@ SQLRETURN OdbcStatement::inputParam( bool arrayColumnWiseBinding, bool newParamS
 				{
 					record->startedTransfer = false;
 					record->dataOffset = 0;
+					if (record->pendingSurrogate)
+					{
+						record->pendingSurrogate = 0;
+						return sqlReturn(SQL_ERROR, "22018", "The text ends within a character");
+					}
 					if (putState == PutState::Null)
 					{
 						DescRecord* target = (*listBindIn)[n - 1].impRecord;
@@ -3790,41 +3804,20 @@ SQLRETURN OdbcStatement::sqlPutData(SQLPOINTER value, SQLLEN size) try
 			return sqlReturn(SQL_ERROR, "HY003", "Invalid application buffer type");
 	}
 
-	// The connection converter consumes terminated native strings. Copy only
-	// the declared span and preserve embedded NULs between converted runs.
-	std::vector<char> encoded;
-	if (wide && size)
+	std::string encoded;
+	if (wide)
 	{
-		const size_t units = (size_t)size / sizeof(SQLWCHAR);
-		std::vector<wchar_t> input(units + 1);
-		for (size_t i = 0; i < units; ++i)
-		{
-			SQLWCHAR unit;
-			memcpy(&unit, (const char*)value + i * sizeof(unit), sizeof(unit));
-			input[i] = unit;
-		}
-		for (size_t i = 0; i < units;)
-		{
-			if (!input[i])
-			{
-				encoded.push_back(0);
-				++i;
-				continue;
-			}
-			const size_t count = wcslen(input.data() + i);
-			const size_t required = target->WcsToMbs(nullptr, input.data() + i, count);
-			const size_t start = encoded.size();
-			if (start >= INT_MAX || required >= (size_t)INT_MAX - start)
-				return sqlReturn(SQL_ERROR, "22018", "Invalid wide text or length");
-			encoded.resize(start + required + 1);
-			const size_t written = target->WcsToMbs(encoded.data() + start, input.data() + i, required + 1);
-			if (written > required)
-				return sqlReturn(SQL_ERROR, "22018", "Invalid wide text");
-			encoded.resize(start + written);
-			i += count;
-		}
+		std::vector<SQLWCHAR> input((size_t)size / sizeof(SQLWCHAR));
+		if (size) memcpy(input.data(), value, (size_t)size);
+		if (binding->pendingSurrogate) input.insert(input.begin(), binding->pendingSurrogate);
+		// A piece can end between the two halves of a character
+		const SQLWCHAR half = !input.empty() && isHighSurrogate(input.back()) ? input.back() : 0;
+		if (half) input.pop_back();
+		if (!sqlWcharToMbs(target->WcsToMbs, input.data(), input.size(), encoded) || encoded.size() >= INT_MAX)
+			return sqlReturn(SQL_ERROR, "22018", "Invalid wide text or length");
+		binding->pendingSurrogate = half;
 		size = (SQLLEN)encoded.size();
-		value = encoded.data();
+		value = &encoded[0];
 	}
 
 	SQLRETURN rc = SQL_SUCCESS;
@@ -3840,7 +3833,10 @@ SQLRETURN OdbcStatement::sqlPutData(SQLPOINTER value, SQLLEN size) try
 		auto conversion = binding->fnConv;
 		if (wide && conversion == &OdbcConvert::transferStringWToAllowedType)
 			conversion = &OdbcConvert::transferStringToAllowedType;
-		if (!conversion || (wide && conversion != &OdbcConvert::transferStringToAllowedType))
+		else if (wide && conversion == &OdbcConvert::transferStringWToDateTime)
+			conversion = &OdbcConvert::transferStringToDateTime;
+		if (!conversion || (wide && conversion != &OdbcConvert::transferStringToAllowedType &&
+			conversion != &OdbcConvert::transferStringToDateTime && conversion != &OdbcConvert::transferStringToTinyInt))
 			return sqlReturn(SQL_ERROR, "07006", "Unsupported parameter conversion");
 		if (size > INT_MAX - binding->dataOffset)
 			return sqlReturn(SQL_ERROR, "22001", "Parameter data too long");

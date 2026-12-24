@@ -210,7 +210,7 @@ void IscStatementMetaData::getSqlData(int index, Blob *& ptDataBlob, HeadSqlVar 
 	if ( ptHeadSqlVar )
 		ptHeadSqlVar->release();
 
-	ptHeadSqlVar = new IscHeadSqlVar(var);
+	ptHeadSqlVar = new IscHeadSqlVar(var, sqlda->describedSqlProperties(index));
 
 	createBlobDataTransfer(index, ptDataBlob);
 }

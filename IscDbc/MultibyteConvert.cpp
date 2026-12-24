@@ -26,6 +26,8 @@
 #include <windows.h>
 #else
 #include <wchar.h>
+#include <errno.h>
+#include <iconv.h>
 #endif
 #include <time.h>
 #include <string.h>
@@ -53,7 +55,7 @@ struct IntlCharsets
 	CODE_CHARSETS( UNICODE_FSS	,  3, 3 )
 	CODE_CHARSETS( UTF8			,  4, 4 )
 	CODE_CHARSETS( SJIS_0208	,  5, 2 )
-	CODE_CHARSETS( EUJC_0208	,  6, 2 )
+	CODE_CHARSETS( EUCJ_0208	,  6, 2 )
 	CODE_CHARSETS( JIS_0208		,  7, 2 )
 	CODE_CHARSETS( UNICODE_UCS2	,  8, 3 )
 	CODE_CHARSETS( DOS737		,  9, 1 )
@@ -104,13 +106,28 @@ struct IntlCharsets
 	CODE_CHARSETS( WIN1253		, 54, 1 )
 	CODE_CHARSETS( WIN1254		, 55, 1 )
 	CODE_CHARSETS( BIG_5		, 56, 2 )
-	CODE_CHARSETS( GB2312		, 57, 2 )
+	CODE_CHARSETS( GB_2312		, 57, 2 )
 	CODE_CHARSETS( WIN1255		, 58, 1 )
 	CODE_CHARSETS( WIN1256		, 59, 1 )
 	CODE_CHARSETS( WIN1257		, 60, 1 )
+	CODE_CHARSETS( NEXT			, 61, 1 )
+	CODE_CHARSETS( NEXT			, 62, 1 )
+	CODE_CHARSETS( KOI8R		, 63, 1 )
+	CODE_CHARSETS( KOI8U		, 64, 1 )
+	CODE_CHARSETS( WIN1258		, 65, 1 )
+	CODE_CHARSETS( TIS620		, 66, 1 )
+	CODE_CHARSETS( GBK			, 67, 2 )
+	CODE_CHARSETS( CP943C		, 68, 2 )
+	CODE_CHARSETS( GB18030		, 69, 4 )
 };
 
 #define SIZE_OF_LISTCHARSETS ( sizeof( listCharsets ) / sizeof( *listCharsets ) )
+
+// ISO8859_1 is also the beginning of ISO8859_13
+static bool isNameCharacter( char c )
+{
+	return ( c >= '0' && c <= '9' ) || ( c >= 'A' && c <= 'Z' ) || ( c >= 'a' && c <= 'z' ) || c == '_';
+}
 
 int findCharsetsCode( const char *charset )
 {
@@ -119,7 +136,7 @@ int findCharsetsCode( const char *charset )
 
 	while ( p < end )
 	{
-		if ( !strncasecmp( charset, p->name, p->lengthName ) )
+		if ( !strncasecmp( charset, p->name, p->lengthName ) && !isNameCharacter( charset[p->lengthName] ) )
 		{
 			return p->code;
 		}
@@ -135,6 +152,51 @@ int getCharsetSize( int charsetCode )
 	if ( charsetCode < 0 || charsetCode >= SIZE_OF_LISTCHARSETS )
 		return 1;
 	return listCharsets[ charsetCode ].size;
+}
+
+// The bytes of the character at the start of the text
+static int bytesOfCharacter( int charsetCode, const char *text, int length )
+{
+	const unsigned char lead = (unsigned char)*text;
+	int size = 1;
+
+	switch ( charsetCode )
+	{
+	case 3:		// UNICODE_FSS
+	case 4:		// UTF8
+		{
+			const int expected = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc0 ? 2 : 1;
+			while ( size < expected && size < length && ( text[size] & 0xc0 ) == 0x80 )
+				++size;
+			return size;
+		}
+	case 5:		// SJIS_0208
+	case 68:	// CP943C: also has characters of one byte above ASCII
+		size = ( lead >= 0x81 && lead <= 0x9f ) || ( lead >= 0xe0 && lead <= 0xfc ) ? 2 : 1;
+		break;
+	case 69:	// GB18030
+		if ( lead >= 0x81 )
+			size = length > 1 && text[1] >= '0' && text[1] <= '9' ? 4 : 2;
+		break;
+	default:
+		if ( lead >= 0x81 )
+			size = getCharsetSize( charsetCode );
+	}
+
+	return size < length ? size : length;
+}
+
+int bytesOfCharacters( int charsetCode, const char *text, int length, int characters )
+{
+	if ( length <= characters )
+		return length;
+	if ( getCharsetSize( charsetCode ) == 1 )
+		return characters;
+
+	int bytes = 0;
+	while ( characters-- > 0 && bytes < length )
+		bytes += bytesOfCharacter( charsetCode, text + bytes, length - bytes );
+	return bytes;
 }
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -168,6 +230,88 @@ static size_t latin1_mbstowcs( wchar_t *dest, const char *src, size_t capacity )
 		dest[count] = 0;
 	return count;
 }
+
+// The other character sets are converted with iconv, so that they do not depend on the
+// locale of the process. The numbers are those of Firebird.
+#define ICONV_CHARSETS \
+	CHARSET( 5, "SHIFT_JIS" )	CHARSET( 6, "EUC-JP" )		CHARSET( 9, "CP737" )		CHARSET( 10, "CP437" ) \
+	CHARSET( 11, "CP850" )		CHARSET( 12, "CP865" )		CHARSET( 13, "CP860" )		CHARSET( 14, "CP863" ) \
+	CHARSET( 15, "CP775" )		CHARSET( 16, "CP858" )		CHARSET( 17, "CP862" )		CHARSET( 18, "CP864" ) \
+	CHARSET( 22, "ISO-8859-2" )	CHARSET( 23, "ISO-8859-3" )	CHARSET( 34, "ISO-8859-4" )	CHARSET( 35, "ISO-8859-5" ) \
+	CHARSET( 36, "ISO-8859-6" )	CHARSET( 37, "ISO-8859-7" )	CHARSET( 38, "ISO-8859-8" )	CHARSET( 39, "ISO-8859-9" ) \
+	CHARSET( 40, "ISO-8859-13" )	CHARSET( 44, "CP949" )		CHARSET( 45, "CP852" )		CHARSET( 46, "CP857" ) \
+	CHARSET( 47, "CP861" )		CHARSET( 48, "CP866" )		CHARSET( 49, "CP869" )		CHARSET( 51, "CP1250" ) \
+	CHARSET( 52, "CP1251" )		CHARSET( 53, "CP1252" )		CHARSET( 54, "CP1253" )		CHARSET( 55, "CP1254" ) \
+	CHARSET( 56, "BIG5" )		CHARSET( 57, "EUC-CN" )		CHARSET( 58, "CP1255" )		CHARSET( 59, "CP1256" ) \
+	CHARSET( 60, "CP1257" )		CHARSET( 63, "KOI8-R" )		CHARSET( 64, "KOI8-U" )		CHARSET( 65, "CP1258" ) \
+	CHARSET( 66, "TIS-620" )	CHARSET( 67, "GBK" )		CHARSET( 68, "CP943" )		CHARSET( 69, "GB18030" )
+
+static const char * iconvName( int charsetCode )
+{
+	switch ( charsetCode )
+	{
+#define CHARSET( code, name ) case code: return name;
+	ICONV_CHARSETS
+#undef CHARSET
+	}
+	return "";
+}
+
+// Returns the bytes written to out, or needed when out is NULL. A character that
+// does not fit is not written in part. (size_t)-1 if one cannot be converted.
+static size_t iconvText( const char *to, const char *from, const void *text, size_t size, char *out, size_t room )
+{
+	const iconv_t converter = iconv_open( to, from );
+	if ( converter == (iconv_t)-1 )
+		return (size_t)-1;
+
+	char *in = (char*)text;
+	char unused[256];
+	size_t total = 0;
+	bool failed = false;
+
+	while ( size && !failed )
+	{
+		char *next = out ? out + total : unused;
+		size_t left = out ? room - total : sizeof( unused );
+		const size_t before = left;
+		const size_t result = iconv( converter, &in, &size, &next, &left );
+
+		total += before - left;
+		if ( result == (size_t)-1 )
+		{
+			failed = errno != E2BIG;
+			if ( out )
+				break;		// no room for the next character
+		}
+	}
+
+	iconv_close( converter );
+	return failed ? (size_t)-1 : total;
+}
+
+template <int charsetCode>
+static size_t iconv_wcstombs( char *dest, const wchar_t *src, size_t capacity )
+{
+	// glibc and libiconv call the encoding of wchar_t "WCHAR_T"
+	const size_t size = iconvText( iconvName( charsetCode ), "WCHAR_T", src, wcslen( src ) * sizeof( wchar_t ), dest, capacity );
+	if ( dest && size < capacity )
+		dest[size] = 0;
+	return size;
+}
+
+template <int charsetCode>
+static size_t iconv_mbstowcs( wchar_t *dest, const char *src, size_t capacity )
+{
+	const size_t size = iconvText( "WCHAR_T", iconvName( charsetCode ), src, strlen( src ), (char*)dest, capacity * sizeof( wchar_t ) );
+	if ( size == (size_t)-1 )
+		return size;
+
+	const size_t count = size / sizeof( wchar_t );
+	if ( dest && count < capacity )
+		dest[count] = 0;
+	return count;
+}
 #endif
 
 WCSTOMBS adressWcsToMbs( int charsetCode )
@@ -181,6 +325,9 @@ WCSTOMBS adressWcsToMbs( int charsetCode )
 #ifndef _WINDOWS
 	case 21: // ISO8859_1
 		return latin1_wcstombs;
+#define CHARSET( code, name ) case code: return iconv_wcstombs<code>;
+	ICONV_CHARSETS
+#undef CHARSET
 #endif
 	case 0: // NONE
 	default:
@@ -205,6 +352,9 @@ MBSTOWCS adressMbsToWcs( int charsetCode )
 #ifndef _WINDOWS
 	case 21: // ISO8859_1
 		return latin1_mbstowcs;
+#define CHARSET( code, name ) case code: return iconv_mbstowcs<code>;
+	ICONV_CHARSETS
+#undef CHARSET
 #endif
 	case 0: // NONE
 	default:

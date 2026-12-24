@@ -852,10 +852,9 @@ int Sqlda::getOctetLength(int index)
 	{
 	case JDBC_CHAR:
 	case JDBC_VARCHAR:
-		return describedSqlProperties( index )->sqllen;
-	case JDBC_WCHAR:
+	case JDBC_WCHAR:	// in UTF-16 no character takes more bytes than here
 	case JDBC_WVARCHAR:
-		return getPrecision( index ) * (int)sizeof ( SQLWCHAR );
+		return describedSqlProperties( index )->sqllen;
 	case JDBC_NUMERIC:
 	case JDBC_DECIMAL:
 		return getPrecision( index ) + 2;	// as text: sign and decimal point

@@ -198,7 +198,8 @@ TEST_F(ConformanceTest, OctetLengthIsTheSizeOfTheData) {
     EXPECT_EQ(Attribute(3, SQL_DESC_OCTET_LENGTH), 8);
     EXPECT_EQ(Attribute(4, SQL_DESC_OCTET_LENGTH), 8);
     EXPECT_EQ(Attribute(5, SQL_DESC_OCTET_LENGTH), Attribute(5, SQL_DESC_PRECISION) + 2);
-    const SQLLEN characterSize = Attribute(6, SQL_DESC_TYPE) == SQL_WVARCHAR ? sizeof(SQLWCHAR) : 1;
+    // The most bytes a character takes, in UTF-8 as in UTF-16
+    const SQLLEN characterSize = Attribute(6, SQL_DESC_TYPE) == SQL_WVARCHAR ? 4 : 1;
     EXPECT_EQ(Attribute(6, SQL_DESC_LENGTH), 10);
     EXPECT_EQ(Attribute(6, SQL_DESC_OCTET_LENGTH), 10 * characterSize);
     EXPECT_EQ(Attribute(7, SQL_DESC_OCTET_LENGTH), (SQLLEN)sizeof(SQL_DATE_STRUCT));

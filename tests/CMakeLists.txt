@@ -95,6 +95,8 @@ add_executable(firebird_odbc_tests
     test_server_version.cpp
     test_scrollable_cursor.cpp
     test_wide_errors.cpp
+    test_wide_characters.cpp
+    test_octet_length.cpp
 
     test_null_handles.cpp
     test_savepoint.cpp
@@ -129,6 +131,10 @@ endif()
 # Unit tests of the IscDbc classes (only when built as part of the driver)
 # ---------------------------------------------------------------------------
 if(TARGET IscDbc)
+    if(NOT WIN32)
+        find_package(Iconv REQUIRED)
+    endif()
+
     target_sources(firebird_odbc_tests PRIVATE
         test_iscdbc_unit.cpp
         test_service_manager.cpp
@@ -139,6 +145,9 @@ if(TARGET IscDbc)
         target_sources(firebird_odbc_tests PRIVATE ../MbsAndWcs.cpp)
     endif()
     target_link_libraries(firebird_odbc_tests PRIVATE ${CMAKE_DL_LIBS})
+    if(NOT WIN32)
+        target_link_libraries(firebird_odbc_tests PRIVATE Iconv::Iconv)
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------

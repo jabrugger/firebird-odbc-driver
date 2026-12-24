@@ -246,6 +246,11 @@ OdbcDesc::~OdbcDesc()
 	removeRecords();
 }
 
+static bool isCharacterType(int type)
+{
+	return type == JDBC_CHAR || type == JDBC_VARCHAR || type == JDBC_WCHAR || type == JDBC_WVARCHAR;
+}
+
 void OdbcDesc::defFromMetaDataIn(int recNumber, DescRecord * record)
 {
 	int realSqlType;
@@ -264,7 +269,6 @@ void OdbcDesc::defFromMetaDataIn(int recNumber, DescRecord * record)
 	record->name = metaDataIn->getColumnLabel(recNumber);
 	record->baseColumnName = metaDataIn->getColumnName(recNumber);
 	record->nullable = metaDataIn->isNullable(recNumber);
-	record->octetLength = metaDataIn->getColumnDisplaySize(recNumber);
 	record->precision = metaDataIn->getPrecision(recNumber);
 	record->numPrecRadix = metaDataIn->getNumPrecRadix(recNumber);
 	record->scale = metaDataIn->getScale(recNumber);
@@ -273,6 +277,8 @@ void OdbcDesc::defFromMetaDataIn(int recNumber, DescRecord * record)
 	record->tableName = metaDataIn->getTableName(recNumber);
 	record->baseTableName = metaDataIn->getTableName(recNumber);
 	record->type = metaDataIn->getColumnType(recNumber, realSqlType);
+	record->octetLength = isCharacterType(record->type) ? metaDataIn->getOctetLength(recNumber)
+								: metaDataIn->getColumnDisplaySize(recNumber);
 	record->conciseType = getConciseType(realSqlType);
 	record->typeName = metaDataIn->getColumnTypeName(recNumber);
 	record->unNamed = !record->name.IsEmpty() ? SQL_NAMED : SQL_UNNAMED;
@@ -308,7 +314,6 @@ void OdbcDesc::defFromMetaDataOut(int recNumber, DescRecord * record)
 	record->name = metaDataOut->getColumnLabel(recNumber);
 	record->baseColumnName = metaDataOut->getColumnName(recNumber);
 	record->nullable = metaDataOut->isNullable(recNumber);
-	record->octetLength = metaDataOut->getColumnDisplaySize(recNumber);
 	record->precision = metaDataOut->getPrecision(recNumber);
 	record->numPrecRadix = metaDataOut->getNumPrecRadix(recNumber);
 	record->scale = metaDataOut->getScale(recNumber);
@@ -317,6 +322,8 @@ void OdbcDesc::defFromMetaDataOut(int recNumber, DescRecord * record)
 	record->tableName = metaDataOut->getTableName(recNumber);
 	record->baseTableName = metaDataOut->getTableName(recNumber);
 	record->type = metaDataOut->getColumnType(recNumber, realSqlType);
+	record->octetLength = isCharacterType(record->type) ? metaDataOut->getOctetLength(recNumber)
+								: metaDataOut->getColumnDisplaySize(recNumber);
 	record->conciseType = getConciseType(realSqlType);
 	record->typeName = metaDataOut->getColumnTypeName(recNumber);
 	record->unNamed = !record->name.IsEmpty() ? SQL_NAMED : SQL_UNNAMED;

@@ -287,7 +287,11 @@ if(WIN32)
         LINK_FLAGS "/DEF:${CMAKE_CURRENT_SOURCE_DIR}/OdbcJdbc.def /MANIFEST:NO /EXPORT:ConfigDSN /EXPORT:ConfigDriver,PRIVATE /EXPORT:DllRegisterServer,PRIVATE /EXPORT:DllUnregisterServer,PRIVATE /EXPORT:DllInstall,PRIVATE"
     )
 else()
+    # Character set conversion: part of glibc, a library of its own on macOS
+    find_package(Iconv REQUIRED)
+
     target_link_libraries(OdbcFb PRIVATE
+        Iconv::Iconv
         ODBC::ODBC
         odbcinst
         dl

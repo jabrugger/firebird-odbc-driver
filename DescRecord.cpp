@@ -45,6 +45,8 @@ DescRecord::DescRecord()
 	isZeroColumn = false;
 	isLocalDataPtr = false;
 	localDataPtr = NULL;
+	localDataSize = 0;
+	pendingSurrogate = 0;
 	callType = 0;
 
 	isBlobOrArray = 0;
@@ -128,6 +130,25 @@ void DescRecord::allocateLocalDataPtr(int length)
 		length = getBufferLength();
 
 	localDataPtr = (char*)malloc( length );
+	localDataSize = length;
+}
+
+// Like allocateLocalDataPtr, but keeps a buffer that is large enough
+void DescRecord::reserveLocalData(int size)
+{
+	if ( !size )
+		size = getBufferLength();
+	if ( !isLocalDataPtr || localDataSize < size )
+		allocateLocalDataPtr( size );
+}
+
+// The bytes of a text that the parameter has room for, in whole characters. Text
+// parameters are limited in characters, and octetLength is the most bytes they take.
+int DescRecord::bytesThatFit(const char *text, int size)
+{
+	const bool isText = type == SQL_CHAR || type == SQL_VARCHAR || type == SQL_WCHAR || type == SQL_WVARCHAR;
+	const int bytes = MAX( 0, MIN( size, (int)octetLength ) );
+	return isText ? headSqlVarPtr->bytesOfCharacters( text, bytes, length ) : bytes;
 }
 
 void DescRecord::freeLocalDataPtr()
