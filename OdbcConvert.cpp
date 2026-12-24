@@ -3411,7 +3411,7 @@ int OdbcConvert::convBlobToStringW( DescRecord * from, DescRecord * to )
 						delete [] tmp;
 					}
 				}
-				else
+				else if (len > 0)	// an empty text has no address
 				{
 					memcpy(pointer, from->wideText.data() + from->dataOffset, len * sizeof(SQLWCHAR));
 				}
@@ -3697,7 +3697,8 @@ int OdbcConvert::returnValue(DescRecord * from, DescRecord * to, const Unit * va
 					--size;
 		}
 
-		memcpy( pointerTo, value, size * sizeof( Unit ) );
+		if ( size )		// an empty text has no address
+			memcpy( pointerTo, value, size * sizeof( Unit ) );
 		if ( terminated && to->length >= (int)sizeof( Unit ) )
 			pointerTo[size] = 0;
 

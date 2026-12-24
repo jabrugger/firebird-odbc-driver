@@ -26,6 +26,8 @@
 #include <windows.h>
 #else
 #include <wchar.h>
+#include <errno.h>
+#include <iconv.h>
 #endif
 #include <time.h>
 #include <string.h>
@@ -228,6 +230,88 @@ static size_t latin1_mbstowcs( wchar_t *dest, const char *src, size_t capacity )
 		dest[count] = 0;
 	return count;
 }
+
+// The other character sets are converted with iconv, so that they do not depend on the
+// locale of the process. The numbers are those of Firebird.
+#define ICONV_CHARSETS \
+	CHARSET( 5, "SHIFT_JIS" )	CHARSET( 6, "EUC-JP" )		CHARSET( 9, "CP737" )		CHARSET( 10, "CP437" ) \
+	CHARSET( 11, "CP850" )		CHARSET( 12, "CP865" )		CHARSET( 13, "CP860" )		CHARSET( 14, "CP863" ) \
+	CHARSET( 15, "CP775" )		CHARSET( 16, "CP858" )		CHARSET( 17, "CP862" )		CHARSET( 18, "CP864" ) \
+	CHARSET( 22, "ISO-8859-2" )	CHARSET( 23, "ISO-8859-3" )	CHARSET( 34, "ISO-8859-4" )	CHARSET( 35, "ISO-8859-5" ) \
+	CHARSET( 36, "ISO-8859-6" )	CHARSET( 37, "ISO-8859-7" )	CHARSET( 38, "ISO-8859-8" )	CHARSET( 39, "ISO-8859-9" ) \
+	CHARSET( 40, "ISO-8859-13" )	CHARSET( 44, "CP949" )		CHARSET( 45, "CP852" )		CHARSET( 46, "CP857" ) \
+	CHARSET( 47, "CP861" )		CHARSET( 48, "CP866" )		CHARSET( 49, "CP869" )		CHARSET( 51, "CP1250" ) \
+	CHARSET( 52, "CP1251" )		CHARSET( 53, "CP1252" )		CHARSET( 54, "CP1253" )		CHARSET( 55, "CP1254" ) \
+	CHARSET( 56, "BIG5" )		CHARSET( 57, "EUC-CN" )		CHARSET( 58, "CP1255" )		CHARSET( 59, "CP1256" ) \
+	CHARSET( 60, "CP1257" )		CHARSET( 63, "KOI8-R" )		CHARSET( 64, "KOI8-U" )		CHARSET( 65, "CP1258" ) \
+	CHARSET( 66, "TIS-620" )	CHARSET( 67, "GBK" )		CHARSET( 68, "CP943" )		CHARSET( 69, "GB18030" )
+
+static const char * iconvName( int charsetCode )
+{
+	switch ( charsetCode )
+	{
+#define CHARSET( code, name ) case code: return name;
+	ICONV_CHARSETS
+#undef CHARSET
+	}
+	return "";
+}
+
+// Returns the bytes written to out, or needed when out is NULL. A character that
+// does not fit is not written in part. (size_t)-1 if one cannot be converted.
+static size_t iconvText( const char *to, const char *from, const void *text, size_t size, char *out, size_t room )
+{
+	const iconv_t converter = iconv_open( to, from );
+	if ( converter == (iconv_t)-1 )
+		return (size_t)-1;
+
+	char *in = (char*)text;
+	char unused[256];
+	size_t total = 0;
+	bool failed = false;
+
+	while ( size && !failed )
+	{
+		char *next = out ? out + total : unused;
+		size_t left = out ? room - total : sizeof( unused );
+		const size_t before = left;
+		const size_t result = iconv( converter, &in, &size, &next, &left );
+
+		total += before - left;
+		if ( result == (size_t)-1 )
+		{
+			failed = errno != E2BIG;
+			if ( out )
+				break;		// no room for the next character
+		}
+	}
+
+	iconv_close( converter );
+	return failed ? (size_t)-1 : total;
+}
+
+template <int charsetCode>
+static size_t iconv_wcstombs( char *dest, const wchar_t *src, size_t capacity )
+{
+	// glibc and libiconv call the encoding of wchar_t "WCHAR_T"
+	const size_t size = iconvText( iconvName( charsetCode ), "WCHAR_T", src, wcslen( src ) * sizeof( wchar_t ), dest, capacity );
+	if ( dest && size < capacity )
+		dest[size] = 0;
+	return size;
+}
+
+template <int charsetCode>
+static size_t iconv_mbstowcs( wchar_t *dest, const char *src, size_t capacity )
+{
+	const size_t size = iconvText( "WCHAR_T", iconvName( charsetCode ), src, strlen( src ), (char*)dest, capacity * sizeof( wchar_t ) );
+	if ( size == (size_t)-1 )
+		return size;
+
+	const size_t count = size / sizeof( wchar_t );
+	if ( dest && count < capacity )
+		dest[count] = 0;
+	return count;
+}
 #endif
 
 WCSTOMBS adressWcsToMbs( int charsetCode )
@@ -241,6 +325,9 @@ WCSTOMBS adressWcsToMbs( int charsetCode )
 #ifndef _WINDOWS
 	case 21: // ISO8859_1
 		return latin1_wcstombs;
+#define CHARSET( code, name ) case code: return iconv_wcstombs<code>;
+	ICONV_CHARSETS
+#undef CHARSET
 #endif
 	case 0: // NONE
 	default:
@@ -265,6 +352,9 @@ MBSTOWCS adressMbsToWcs( int charsetCode )
 #ifndef _WINDOWS
 	case 21: // ISO8859_1
 		return latin1_mbstowcs;
+#define CHARSET( code, name ) case code: return iconv_mbstowcs<code>;
+	ICONV_CHARSETS
+#undef CHARSET
 #endif
 	case 0: // NONE
 	default:
