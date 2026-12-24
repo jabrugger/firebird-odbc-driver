@@ -42,6 +42,7 @@ class CAttrArray
 public:
 	CAttrArray()	{ memset( this, 0, sizeof ( *this) ); }
 	void			loadAttributes ( IscStatement *stmt, const char * nameRelation, const char * nameFields, int sqlsubtype );
+	int				getDecimals();
 	int				getPrecisionInternal();
 	int				getBufferLength();
 	JString			getFbSqlType();
@@ -67,12 +68,13 @@ public:
 	void attach(CAttrArray * arr, bool fetchBinary = true, bool bClear = false);
 	void detach(CAttrArray * arr);
 	void removeBufData();
+	void checkBufData();
 	void getBytesFromArray();
 	void fetchArrayToString();
 	void writeBlob(char * sqldata);
-	void writeStreamHexToBlob(char * sqldata) {};
+	bool writeStreamHexToBlob(char * sqldata) { return true; }
 	void writeBlob(char * sqldata, char *data, ISC_LONG length);
-	void writeStringHexToBlob(char * sqldata, char *data, int length);
+	bool writeStringHexToBlob(char * sqldata, char *data, int length);
 	void writeArray(Value * value);
 
 	void init();

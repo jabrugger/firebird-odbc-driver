@@ -39,26 +39,6 @@ static char THIS_FILE[]=__FILE__;
 
 namespace IscDbcLibrary {
 
-char charTableHexToDigit [256] = {0};
-static int initCharHexToDigit();
-static int foo = initCharHexToDigit();
-
-int initCharHexToDigit ()
-{
-	int n;
-
-	for (n = 'a'; n <= 'f'; ++n)
-		charTableHexToDigit [n] = n - 'a' + 10;
-
-	for (n = 'A'; n <= 'F'; ++n)
-		charTableHexToDigit [n] = n - 'A' + 10;
-
-	for (n = '0'; n <= '9'; ++n)
-		charTableHexToDigit [n] = n - '0';
-
-	return 0;
-}
-
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
@@ -105,7 +85,6 @@ void Stream::attach(Stream &dst, bool clear)
 	totalLength = dst.totalLength;
 	minSegment = dst.minSegment;
 	currentLength = dst.currentLength;
-	decompressedLength = dst.decompressedLength;
 	useCount = dst.useCount;
 	copyFlag = dst.copyFlag;
 }
@@ -166,19 +145,6 @@ void Stream::putSegment(int length, const char *ptr, bool copy)
 		current->address = (char*) address;
 		current->length = length;
 	}
-}
-
-char* Stream::convStrHexToBinary (char * orgptr, int len)
-{
-	char * ptr = orgptr;
-	char * binstr = ptr;
-	int n = len/2;
-
-	while ( n-- )
-		*binstr =	charTableHexToDigit[ *ptr++ ] << 4,
-		*binstr++ += charTableHexToDigit[ *ptr++ ];
-	
-	return orgptr;
 }
 
 int Stream::getSegmentToBinary (int offset, int len, void * ptr)
@@ -305,55 +271,6 @@ int Stream::getSegment(int offset, int len, void * ptr)
 			int l = MIN (length, segment->length - off);
 			memcpy (address, segment->address + off, l);
 			address += l;
-			length -= l;
-			offset += l;
-			if (!length)
-			{
-				if ( consecutiveRead )
-				{
-					currentN = n;
-
-					if ( l < segment->length )
-						currentRead = segment;
-					else if ( segment->next )
-					{
-						currentRead = segment->next;
-						currentN += segment->length;
-					}
-					else
-						currentRead = NULL;
-				}
-				break;
-			}
-		}
-
-	return len - length;
-}
-
-int Stream::getSegmentW(int offset, int len, void * ptr)
-{
-	int n = 0;
-	int length = len;
-	char *address = (char*) ptr;
-	Segment *segment;
-
-	if ( consecutiveRead && currentRead )
-	{
-		segment = currentRead;
-		n = currentN;
-	}
-	else
-		segment = segments;
-
-	for (; segment; n += segment->length, segment = segment->next)
-		if (n + segment->length > offset)
-		{
-			int off = offset - n;
-			int l = MIN (length, segment->length - off);
-			int ret = (int)mbstowcs( (wchar_t *)address, segment->address + off, l );
-			if( ret == -1 )
-				break;
-			address += ret * 2;
 			length -= l;
 			offset += l;
 			if (!length)
@@ -513,112 +430,6 @@ char* Stream::getString()
 	return string;
 }
 
-void Stream::compress(int length, void * address)
-{
-	//printShorts ("Original data", (length + 1) / 2, (short*) address);
-	Segment *segment = allocSegment (length + 5);
-	short *q = (short*) segment->address;
-	short *p = (short*) address;
-	short *end = p + (length + 1) / 2;
-	short *yellow = end - 2;
-	*q++ = length;
-
-	while (p < end)
-		{
-		short *start = ++q;
-		while (p < end && 
-			   ((p > yellow) || (p [0] != p [1] || p [1] != p [2])))
-			*q++ = *p++;
-		int n = q - start;
-		if (n)
-			start [-1] = -n;
-		else
-			--q;
-		if (p >= end)
-			break;
-		start = p++;
-		while (p < end && *p == *start)
-			++p;
-		n = p - start;
-		*q++ = n;
-		*q++ = *start;
-		}
-
-	totalLength = segment->length = (char*) q - segment->address;
-	//printShorts ("compressed", q - (short*) segment->address, (short*) segment->address);
-}
-
-char* Stream::decompress()
-{
-	char *data;
-	short *q, *limit;
-	int run = 0;
-	decompressedLength = 0;
-
-	for (Segment *segment = segments; segment; segment = segment->next)
-		{
-		if (segment->length == 0)
-			continue;
-		short *p = (short*) segment->address;
-		short *end = (short*) (segment->address + segment->length);
-		if (decompressedLength == 0)
-			{
-			decompressedLength = *p++;
-			if (decompressedLength <= 0)
-				throw SQLEXCEPTION (RUNTIME_ERROR, "corrupted record");
-			data = new char [(decompressedLength + 1) / 2 * 2];
-			limit = (short*) (data + decompressedLength);
-			q = (short*) data;
-			}
-		while (p < end)
-			{
-			short n = *p++;
-			if (n == 0 && run == 0)
-				{
-				printShorts ("Zero run", (segment->length + 1)/2, (short*) segment->address);
-				printChars ("Zero run", segment->length, segment->address);
-				}
-			if (run > 0)
-				for (; run; --run)
-					*q++ = n;
-			else if (run < 0)
-				{
-				*q++ = n;
-				++run;
-				}
-			else
-				{
-				run = n;
-				if (q + run > limit)
-					{
-					printShorts ("Compressed", (segment->length + 1)/2, (short*) segment->address);
-					printChars ("Compressed", segment->length, segment->address);
-					if (q == limit)
-						return data;
-					throw SQLEXCEPTION (RUNTIME_ERROR, "corrupted record");
-					}
-				}
-			}
-		}
-	
-	//printShorts ("Decompressed", (decompressedLength + 1) / 2, (short*) data);	
-	return data;
-}
-
-void Stream::printShorts(const char * msg, int length, short * data)
-{
-	printf ("%s", msg);
-
-	for (int n = 0; n < length; ++n)
-		{
-		if (n % 10 == 0)
-			printf ("\n    ");
-		printf ("%d, ", data [n]);
-		}
-
-	printf ("\n");
-}
-
 void Stream::clear()
 {
 	if ( !bClear )
@@ -688,24 +499,6 @@ int Stream::getLength()
 	return totalLength;
 }
 
-
-void Stream::printChars(const char * msg, int length, const char * data)
-{
-	printf ("%s", msg);
-
-	for (int n = 0; n < length; ++n)
-		{
-		if (n % 50 == 0)
-			printf ("\n    ");
-		char c = data [n];
-		if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))
-			putchar (c);
-		else
-			putchar ('.');
-		}
-
-	printf ("\n");
-}
 
 int Stream::getSegmentLength(int offset)
 {

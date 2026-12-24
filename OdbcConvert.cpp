@@ -44,7 +44,9 @@
 #include <cfloat>
 #include <cmath>
 #include <limits>
+#include <string>
 #include <type_traits>
+#include <vector>
 
 #ifndef _WINDOWS
 // for Linux
@@ -605,6 +607,16 @@ ADRESS_FUNCTION OdbcConvert::getAdressFunction(DescRecord * from, DescRecord * t
 				return &OdbcConvert::convTagNumericToBigint;
 			bIdentity = true;
 			return &OdbcConvert::convNumericToTagNumeric;
+		case SQL_C_CHAR:
+			if ( to->isIndicatorSqlDa )
+				return &OdbcConvert::convTagNumericToString;
+			return &OdbcConvert::notYetImplemented;
+		case SQL_C_WCHAR:
+			if ( to->isIndicatorSqlDa )
+				return selectToStringConv(to,
+					&OdbcConvert::convTagNumericToString,
+					&OdbcConvert::convTagNumericToStringW);
+			return &OdbcConvert::notYetImplemented;
 		default:
 			return &OdbcConvert::notYetImplemented;
 		}
@@ -1439,6 +1451,55 @@ int OdbcConvert::conv##TYPE_FROM##To##TYPE_TO##WithScale(DescRecord * from, Desc
 	return storeNumber(from, to, (C_TYPE_TO*)pointer, val);	\
 }																								\
 
+// SQL_NUMERIC_STRUCT holds a 128 bit magnitude, least significant byte first.
+static std::string numericDigits( const SQL_NUMERIC_STRUCT &number )
+{
+	SQLCHAR value[SQL_MAX_NUMERIC_LEN];
+	memcpy( value, number.val, sizeof(value) );
+	std::string digits;
+	bool rest = true;
+	while ( rest )
+	{
+		unsigned remainder = 0;
+		rest = false;
+		for ( int i = SQL_MAX_NUMERIC_LEN - 1; i >= 0; --i )
+		{
+			remainder = remainder * 256 + value[i];
+			value[i] = (SQLCHAR)( remainder / 10 );
+			remainder %= 10;
+			rest = rest || value[i];
+		}
+		digits.insert( digits.begin(), (char)( '0' + remainder ) );
+	}
+	return digits;
+}
+
+// The value as an integer with the given scale. False if it does not fit.
+static bool numericToQuad( const SQL_NUMERIC_STRUCT &number, int scale, QUAD &value, bool &exact )
+{
+	const std::string digits = numericDigits( number );
+	const int wanted = (int)digits.size() + scale - number.scale;
+	const UQUAD limit = (UQUAD)(std::numeric_limits<QUAD>::max)() + ( number.sign ? 0 : 1 );
+	UQUAD magnitude = 0;
+
+	if ( digits != "0" )
+		for ( int i = 0; i < wanted; ++i )
+		{
+			const unsigned digit = i < (int)digits.size() ? digits[i] - '0' : 0;
+			if ( magnitude > ( limit - digit ) / 10 )
+				return false;
+			magnitude = magnitude * 10 + digit;
+		}
+
+	exact = wanted >= (int)digits.size() ||
+			digits.find_first_not_of( '0', wanted > 0 ? wanted : 0 ) == std::string::npos;
+	if ( !exact && scale && wanted >= 0 && digits[wanted] >= '5' && ++magnitude > limit )
+		return false;
+
+	value = (QUAD)( number.sign ? magnitude : (UQUAD)0 - magnitude );
+	return true;
+}
+
 #define ODBCCONVERTTAG_NUMERIC_CONV(TYPE_TO,C_TYPE_TO)											\
 int OdbcConvert::convTagNumericTo##TYPE_TO(DescRecord * from, DescRecord * to)					\
 {																								\
@@ -1448,24 +1509,16 @@ int OdbcConvert::convTagNumericTo##TYPE_TO(DescRecord * from, DescRecord * to)		
 																								\
 	ODBCCONVERT_CHECKNULL_COMMON(C_TYPE_TO);													\
 																								\
+	SQL_NUMERIC_STRUCT number;																	\
+	memcpy( &number, getAdressBindDataFrom((char*)from->dataPtr), sizeof(number) );				\
+																								\
 	QUAD val;																					\
-	tagSQL_NUMERIC_STRUCT * nm =																\
-					(tagSQL_NUMERIC_STRUCT *)getAdressBindDataFrom((char*)from->dataPtr);		\
+	bool exact;																					\
+	if ( !numericToQuad( number, to->scale, val, exact ) )										\
+		return parentStmt->sqlReturn(SQL_ERROR, "22003", "Numeric value out of range");			\
 																								\
-	val = loadQuad(nm->val);																		\
-	if ( val < 0 && !( val == (std::numeric_limits<QUAD>::min)() && !nm->sign ) )	\
-		return parentStmt->sqlReturn(SQL_ERROR, "22003", "Numeric value out of range");	\
-	for ( int i = sizeof(val); i < SQL_MAX_NUMERIC_LEN; ++i )	\
-		if ( nm->val[i] )	\
-			return parentStmt->sqlReturn(SQL_ERROR, "22003", "Numeric value out of range");	\
-																								\
-	if ( to->scale != nm->scale )																\
-		val = ( val * listScale[to->scale] ) / listScale[nm->scale];							\
-																								\
-	if ( !nm->sign )																			\
-		val = -val;																				\
-																								\
-	return storeNumber(from, to, pointer, val);	\
+	const int rc = storeNumber(from, to, pointer, val);											\
+	return rc == SQL_SUCCESS && !exact ? fractionLost(to) : rc;									\
 }																								\
 
 #define ODBCCONVERTTAG_NUMERIC_CONV_FLOAT(TYPE_TO,C_TYPE_TO)									\
@@ -1477,18 +1530,18 @@ int OdbcConvert::convTagNumericTo##TYPE_TO(DescRecord * from, DescRecord * to)		
 																								\
 	ODBCCONVERT_CHECKNULL_COMMON(C_TYPE_TO);													\
 																								\
-	QUAD val;																					\
-	tagSQL_NUMERIC_STRUCT * nm =																\
-					(tagSQL_NUMERIC_STRUCT *)getAdressBindDataFrom((char*)from->dataPtr);		\
+	SQL_NUMERIC_STRUCT number;																	\
+	memcpy( &number, getAdressBindDataFrom((char*)from->dataPtr), sizeof(number) );				\
 																								\
-	val = loadQuad(nm->val);																		\
+	double val = 0;																				\
+	for ( int i = SQL_MAX_NUMERIC_LEN - 1; i >= 0; --i )										\
+		val = val * 256 + number.val[i];														\
+	if ( number.scale > 0 )																		\
+		val /= std::pow( 10.0, number.scale );													\
+	else if ( number.scale < 0 )																\
+		val *= std::pow( 10.0, -number.scale );													\
 																								\
-	if ( !nm->sign )																			\
-		val = -val;																				\
-																								\
-	*pointer = (C_TYPE_TO)val / (QUAD)listScale[nm->scale];										\
-																								\
-	return SQL_SUCCESS;																			\
+	return storeNumber(from, to, pointer, number.sign ? val : -val);							\
 }																								\
 
 #define ODBCCONVERT_CONVTAGNUMERIC(TYPE_FROM,C_TYPE_FROM)										\
@@ -1598,6 +1651,11 @@ int OdbcConvert::putNumberText(DescRecord* to, SQLLEN* indicator, const Characte
 		setIndicatorPtr(indicator, (SQLLEN)required, to);
 	}
 	if (!output) return SQL_SUCCESS;
+	if (to->isIndicatorSqlDa && to->isBlobOrArray)
+	{
+		const std::string text(start, start + count);	// digits only
+		return setParamText(to, output, text.c_str(), (int)count);
+	}
 	// A parameter is a whole value: it must fit the column or fail outright. An
 	// application buffer may truncate fractional digits instead (01004).
 	const size_t mustFit = to->isIndicatorSqlDa ? count : whole;
@@ -1616,6 +1674,47 @@ int OdbcConvert::putNumberText(DescRecord* to, SQLLEN* indicator, const Characte
 		return parentStmt->sqlReturn(SQL_SUCCESS_WITH_INFO, "01004", "String data, right truncated");
 	return SQL_SUCCESS;
 }
+
+template<class Character>
+int OdbcConvert::numericToText(DescRecord* from, DescRecord* to)
+{
+	auto* sourceIndicator = getAdressBindIndFrom((char*)from->indicatorPtr);
+	auto* indicator = getAdressBindIndTo((char*)to->indicatorPtr);
+	if (checkIndicatorPtr(sourceIndicator, SQL_NULL_DATA, from))
+	{
+		if (!indicator)
+			return parentStmt->sqlReturn(SQL_ERROR, "22002", "Indicator variable required");
+		setIndicatorPtr(indicator, SQL_NULL_DATA, to);
+		return SQL_SUCCESS;
+	}
+
+	SQL_NUMERIC_STRUCT number;
+	memcpy(&number, getAdressBindDataFrom((char*)from->dataPtr), sizeof(number));
+	std::string digits = numericDigits(number);
+	size_t whole = digits.size();
+	if (number.scale < 0 && digits != "0")
+		whole = digits.append(-number.scale, '0').size();
+	else if (number.scale > 0)
+	{
+		if (digits.size() <= (size_t)number.scale)
+			digits.insert(0, number.scale + 1 - digits.size(), '0');
+		whole = digits.size() - number.scale;
+		digits.insert(whole, 1, '.');
+	}
+	if (!number.sign && digits.find_first_not_of("0.") != std::string::npos)
+	{
+		digits.insert(0, 1, '-');
+		++whole;
+	}
+	const std::vector<Character> text(digits.begin(), digits.end());
+	return putNumberText(to, indicator, text.data(), text.size(), whole);
+}
+
+int OdbcConvert::convTagNumericToString(DescRecord* from, DescRecord* to)
+{ return numericToText<SQLCHAR>(from, to); }
+
+int OdbcConvert::convTagNumericToStringW(DescRecord* from, DescRecord* to)
+{ return numericToText<SQLWCHAR>(from, to); }
 
 template<class Number, class Character>
 int OdbcConvert::floatToText(DescRecord* from, DescRecord* to)
@@ -2242,6 +2341,15 @@ ODBCCONVERT_CONV(Date,int,Bigint,QUAD);
 // NUL, and a value that does not fit has to fail instead of being cut.
 int OdbcConvert::setParamText(DescRecord * to, char * pointer, const char * text, int len)
 {
+	if (to->isBlobOrArray)
+	{
+		// pointer is the place of the BLOB id, the text goes into a new BLOB
+		if (len < 0 || !to->dataBlobPtr || !to->dataBlobPtr->isClob())
+			return parentStmt->sqlReturn(SQL_ERROR, "07006", "Restricted data type attribute violation");
+		to->dataBlobPtr->writeBlob(pointer, (char*)text, len);
+		return SQL_SUCCESS;
+	}
+
 	if (len < 0 || (SQLULEN)len > (SQLULEN)to->length)
 		return parentStmt->sqlReturn(SQL_ERROR, "22001", "String data, right truncation");
 
@@ -3376,10 +3484,10 @@ int OdbcConvert::convBinaryToBlob(DescRecord * from, DescRecord * to)
 
 	len = MIN( len, (int)MAX(0, (int)to->length));
 
-	if( len > 0 )
+	Blob *& blob = to->dataBlobPtr;
+
+	if ( len > 0 || !blob->isArray() )
 	{
-		Blob *& blob = to->dataBlobPtr;
-		
 		if ( blob->isArray() )
 		{
 			blob->clear();
@@ -3788,10 +3896,10 @@ int OdbcConvert::convStringToBlob(DescRecord * from, DescRecord * to)
 
 	len = MIN( len, (int)MAX(0, (int)to->length));
 
-	if( len > 0 )
-		to->dataBlobPtr->writeStringHexToBlob(pointerTo, pointerFrom, len);
-	else		
+	if ( len <= 0 && to->dataBlobPtr->isArray() )
 		setIndicatorPtr(indicatorTo, SQL_NULL_DATA, to);
+	else if ( !to->dataBlobPtr->writeStringHexToBlob(pointerTo, pointerFrom, len) )
+		return parentStmt->sqlReturn( SQL_ERROR, "22018", "The text for a binary BLOB must have two hexadecimal digits for each byte" );
 
 	return ret;
 }
@@ -3819,15 +3927,14 @@ int OdbcConvert::convStringWToBlob(DescRecord * from, DescRecord * to)
 	lenMbs = (SQLUINTEGER)to->WcsToMbs( NULL, source.data(), 0 );
 	lenMbs = MIN( lenMbs, (int)MAX(0, (int)to->length));
 
+	std::vector<char> text( lenMbs + 1 );
 	if ( lenMbs > 0 )
-	{
-		char* tempValue = new char[lenMbs + 1];
-		lenMbs = (SQLUINTEGER)to->WcsToMbs( tempValue, source.data(), lenMbs );
-		to->dataBlobPtr->writeStringHexToBlob(pointerTo, tempValue, lenMbs);
-		delete [] tempValue;
-	}
-	else		
+		lenMbs = (SQLUINTEGER)to->WcsToMbs( text.data(), source.data(), lenMbs );
+
+	if ( lenMbs <= 0 && to->dataBlobPtr->isArray() )
 		setIndicatorPtr(indicatorTo, SQL_NULL_DATA, to);
+	else if ( !to->dataBlobPtr->writeStringHexToBlob(pointerTo, text.data(), lenMbs) )
+		return parentStmt->sqlReturn( SQL_ERROR, "22018", "The text for a binary BLOB must have two hexadecimal digits for each byte" );
 
 	return ret;
 }
@@ -3843,10 +3950,10 @@ int OdbcConvert::convStreamHexStringToBlob(DescRecord * from, DescRecord * to)
 
 	Blob * blob = from->dataBlobPtr;
 
-	if ( blob->isBlob() )
-		blob->writeStreamHexToBlob( pointerTo );
-	else
+	if ( !blob->isBlob() )
 		blob->writeBlob( pointerTo );
+	else if ( !blob->writeStreamHexToBlob( pointerTo ) )
+		return parentStmt->sqlReturn( SQL_ERROR, "22018", "The text for a binary BLOB must have two hexadecimal digits for each byte" );
 
 	return SQL_SUCCESS;
 }
