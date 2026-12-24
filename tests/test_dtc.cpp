@@ -124,7 +124,7 @@ TEST_F(DtcTest, CommitAndAbortEndTheWork) {
         ASSERT_TRUE(SQL_SUCCEEDED(Enlist(hDbc, transaction))) << GetOdbcError(SQL_HANDLE_DBC, hDbc);
         ASSERT_TRUE(SQL_SUCCEEDED(Insert(hDbc)));
         EXPECT_EQ(CommittedRows(), expected);
-        EXPECT_TRUE(SUCCEEDED(CommitDtc()));
+        EXPECT_EQ(CommitDtc(), S_OK);
         EXPECT_EQ(CommittedRows(), ++expected);
 
         Begin();
@@ -142,7 +142,7 @@ TEST_F(DtcTest, TwoConnectionsCommitTogether) {
     ASSERT_TRUE(SQL_SUCCEEDED(Enlist(other, transaction))) << GetOdbcError(SQL_HANDLE_DBC, other);
     EXPECT_TRUE(SQL_SUCCEEDED(Insert(hDbc)));
     EXPECT_TRUE(SQL_SUCCEEDED(Insert(other)));
-    EXPECT_TRUE(SUCCEEDED(CommitDtc()));
+    EXPECT_EQ(CommitDtc(), S_OK);
     EXPECT_EQ(CommittedRows(), 2);
     Close(other);
 }
