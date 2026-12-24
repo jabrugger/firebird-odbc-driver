@@ -10,6 +10,7 @@ nor endorsed by, the Firebird Foundation.
 The driver is the work of many people. Source file headers carry the authoritative
 copyright notices, and the code remains under the
 [Initial Developer's Public License](Install/IDPLicense.txt).
+The change logs of earlier versions are in [docs/history](docs/history).
 
 ## Original code and copyright holders named in the sources
 

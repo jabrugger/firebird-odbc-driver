@@ -6,7 +6,6 @@ Builds/*/.vs/
 *.suo
 *.ncb
 *.user
-*.chm
 build_*.log
 OdbcJdbcSetup_*.iss
 .vs/*
