@@ -129,7 +129,8 @@ BOOL APIENTRY DllMain(  HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved 
 	else if ( fdwReason == DLL_PROCESS_DETACH )
 	{
 #if _MSC_VER > 1000
-		clearAtlResource();
+		if ( !lpvReserved )	// the process goes on, only this library is unloaded
+			clearAtlResource();
 #endif // _MSC_VER > 1000
 	}
 

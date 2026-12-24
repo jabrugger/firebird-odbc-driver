@@ -28,6 +28,8 @@
 #if !defined(_TransactionResourceAsync_H_)
 #define _TransactionResourceAsync_H_
 
+#include <mutex>
+
 namespace OdbcJdbcLibrary {
 
 enum TRSTATE
@@ -50,12 +52,20 @@ class OdbcConnection;
 class TransactionResourceAsync : public ITransactionResourceAsync
 {
 private:
-	ULONG useCount;
+	LONG useCount;
 	TRSTATE enTrState;
-public:
+
+	// Commits and rollbacks arrive on threads of the DTC. This keeps the
+	// connection from closing in the middle of one.
+	std::recursive_mutex mutex;
+
 	ITransactionEnlistmentAsync	*enlist;
+	IResourceManager *resourceManager;
 	LONG isoLevel;
 	OdbcConnection	*odbcConnection;
+
+	void rollback( void );
+	void finish( TRSTATE enState );
 
 public:
 	TransactionResourceAsync();
@@ -71,9 +81,9 @@ public:
 	STDMETHODIMP_ (ULONG)Release( void );
 
 public:
-	TRSTATE getState( void ) { return enTrState; }
-	void setState( TRSTATE enState ) { enTrState = enState; }
-
+	bool enlistIn( ITransaction *transaction, IResourceManager *manager, OdbcConnection *connection );
+	void detachConnection( void );
+	bool isEnlisted( void );
 };
 
 }; // end namespace OdbcJdbcLibrary

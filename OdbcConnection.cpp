@@ -332,6 +332,7 @@ OdbcConnection::OdbcConnection(OdbcEnv *parent)
 #ifdef _WINDOWS
 #if _MSC_VER > 1000
 	enlistConnect = false;
+	enlistment = NULL;
 #endif // _MSC_VER > 1000
 	WcsToMbs			= _WcsToMbs;
 	MbsToWcs			= _MbsToWcs;
@@ -357,6 +358,10 @@ OdbcConnection::~OdbcConnection()
 
 void OdbcConnection::releaseObjects()
 {
+#if defined(_WINDOWS) && _MSC_VER > 1000
+	releaseEnlistment();
+#endif
+
 	// When this connection joined the shared transaction, hold the common
 	// EnvShare lock across statement teardown and close() so a concurrent
 	// SQLEndTran or statement on another member cannot observe this connection
@@ -467,7 +472,10 @@ SQLRETURN OdbcConnection::sqlSetConnectAttr( SQLINTEGER attribute, SQLPOINTER va
 							  "Unable start DTC transaction : library 'xolehlp.dll' failed to load" );
 		}
 
-		enlistTransaction( value );
+		if ( !enlistTransaction( value ) )
+			return sqlReturn( SQL_ERROR,
+							  "HY000",
+							  "Unable to enlist the connection in the DTC transaction" );
 		autoCommit = false;
 		if ( connection )
 			connection->setAutoCommit( autoCommit );
@@ -1122,10 +1130,8 @@ SQLRETURN OdbcConnection::sqlGetFunctions(SQLUSMALLINT functionId, SQLUSMALLINT 
 		return sqlSuccess();
 	}
 
-	/***
-	if (functionId >= 0 && functionId < SQL_API_ODBC3_ALL_FUNCTIONS_SIZE  * 16)
+	if (functionId >= SQL_API_ODBC3_ALL_FUNCTIONS_SIZE * 16)
 		return sqlReturn (SQL_ERROR, "HY095", "Function type out of range");
-	***/
 
 	*supportedPtr = (SQL_FUNC_EXISTS (functionsBitmap, functionId)) ? SQL_TRUE : SQL_FALSE;
 
@@ -1189,12 +1195,12 @@ SQLRETURN OdbcConnection::sqlGetInfo( SQLUSMALLINT type, SQLPOINTER ptr, SQLSMAL
 	char temp [256];
 #endif
 	int slot = INFO_SLOT (type);
-	InfoItem *item = infoItems + slot;
 	int n;
 
-	if ( slot < 0 || slot >= INFO_SLOTS || item->type == infoNone )
+	if ( slot < 0 || slot >= INFO_SLOTS || infoItems[slot].type == infoNone )
 		return sqlReturn (SQL_ERROR, "HY096", "Information type out of range");
 
+	InfoItem *item = infoItems + slot;
 	const char *string = item->value;
 	uintptr_t value = (uintptr_t) item->value;
 	DatabaseMetaData *metaData = NULL;
@@ -1554,7 +1560,7 @@ SQLRETURN OdbcConnection::sqlGetInfo( SQLUSMALLINT type, SQLPOINTER ptr, SQLSMAL
 
 	case infoShort:
 #ifdef DEBUG
-		sprintf (temp, "  %s (short) %d\n", item->name, value);
+		sprintf (temp, "  %s (short) %d\n", item->name, (int) value);
 		OutputDebugString (temp);
 #endif
 		*((SQLUSMALLINT*) ptr) = (SQLUSMALLINT) value;
@@ -1564,21 +1570,13 @@ SQLRETURN OdbcConnection::sqlGetInfo( SQLUSMALLINT type, SQLPOINTER ptr, SQLSMAL
 
 	case infoLong:
 #ifdef DEBUG
-		sprintf (temp, "  %s (int) %d\n", item->name, value);
+		sprintf (temp, "  %s (int) %d\n", item->name, (int) value);
 		OutputDebugString (temp);
 #endif
-		if ( maxLength == sizeof (SQLUSMALLINT) )
-		{
-			*((SQLUSMALLINT*) ptr) = (SQLUSMALLINT)value;
-			if (actualLength)
-				*actualLength = sizeof (SQLUSMALLINT);
-		}
-		else
-		{
-			*((SQLUINTEGER*) ptr) = value;
-			if (actualLength)
-				*actualLength = sizeof (SQLUINTEGER);
-		}
+		// BufferLength is only for texts: the item alone decides the size.
+		*((SQLUINTEGER*) ptr) = (SQLUINTEGER) value;
+		if (actualLength)
+			*actualLength = sizeof (SQLUINTEGER);
 		break;
 
 	case infoUnsupported:

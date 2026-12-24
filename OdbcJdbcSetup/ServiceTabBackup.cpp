@@ -192,7 +192,6 @@ void CServiceTabBackup::onStartBackup()
 
 	try
 	{
-		DWORD dwWritten;
 		int lengthOut;
 		int pos = 0;
 		char buffer[1024];
@@ -224,18 +223,14 @@ void CServiceTabBackup::onStartBackup()
 					pos += 5;
 					SendMessage( hWndBar, PBM_SETPOS, (WPARAM)pos , (LPARAM)NULL );
 					*pt = UPPER( *pt );
-					pt -= 7; // offest '<UL><B>' size = 7
-					lengthOut -= pt - buffer;
-					memcpy( pt, "<UL><B>", 7 );
-					strcpy( &pt[lengthOut], "</UL></B>" );
-					lengthOut += 9; // offest '</UL></B>' size = 9
-					WriteFile( hTmpFile, pt, lengthOut, &dwWritten, NULL );
+					writeToLogFile( "<UL><B>" );
+					writeTextToLogFile( pt );
+					writeToLogFile( "</UL></B>" );
 					continue;
 				}
 
-				strcpy( &buffer[lengthOut], "<br>" );
-				lengthOut += 4;
-				WriteFile( hTmpFile, buffer, lengthOut, &dwWritten, NULL );
+				writeTextToLogFile( buffer );
+				writeToLogFile( "<br>" );
 			}
 
 			writeFooterToLogFile();

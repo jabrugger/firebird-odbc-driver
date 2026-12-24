@@ -64,6 +64,9 @@ IscResultSet::~IscResultSet()
 	{
 		fprintf (stdout, "Failed while deleting IscResultSet (exception: \"%s\")\n", ex.what()); 
 	}
+	catch ( ... )
+	{
+	}
 }
 
 StatementMetaData* IscResultSet::getMetaData()
@@ -395,7 +398,7 @@ void IscResultSet::setNull(int index)
 
 const char* IscResultSet::getString(int id)
 {
-	return getValue (id)->getString(conversions + id - 1);
+	return getValue (id)->getString(conversions ? conversions + id - 1 : NULL);
 }
 
 

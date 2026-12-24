@@ -106,6 +106,8 @@ add_executable(firebird_odbc_tests
     test_client_library.cpp
 
     test_multithread.cpp
+    test_memory_safety.cpp
+    test_dtc.cpp
 
 )
 
@@ -120,6 +122,22 @@ if(GTest_FOUND)
     target_link_libraries(firebird_odbc_tests PRIVATE GTest::gtest ODBC::ODBC)
 else()
     target_link_libraries(firebird_odbc_tests PRIVATE gtest ODBC::ODBC)
+endif()
+
+# ---------------------------------------------------------------------------
+# Unit tests of the IscDbc classes (only when built as part of the driver)
+# ---------------------------------------------------------------------------
+if(TARGET IscDbc)
+    target_sources(firebird_odbc_tests PRIVATE
+        test_iscdbc_unit.cpp
+        test_service_manager.cpp
+        $<TARGET_OBJECTS:IscDbc>
+    )
+    if(WIN32)
+        # The driver supplies these text conversions to IscDbc.
+        target_sources(firebird_odbc_tests PRIVATE ../MbsAndWcs.cpp)
+    endif()
+    target_link_libraries(firebird_odbc_tests PRIVATE ${CMAKE_DL_LIBS})
 endif()
 
 # ---------------------------------------------------------------------------

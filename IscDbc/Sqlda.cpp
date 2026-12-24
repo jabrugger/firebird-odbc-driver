@@ -54,6 +54,7 @@
 #include <memory.h>
 #include <stdio.h>
 #include <string.h>
+#include <algorithm>
 #include "IscDbc.h"
 #include "Sqlda.h"
 #include "SQLError.h"
@@ -437,6 +438,7 @@ bool Sqlda::checkAndRebuild()
 			if (execMeta)
 			{
 				execMeta->release();
+				execMeta = nullptr;
 			}
 
 			execMeta = build_new_meta();
@@ -479,6 +481,9 @@ bool Sqlda::checkAndRebuild()
 	}
 
 	{
+		const char* const bufferBegin = buffer.data();
+		const char* const bufferEnd = bufferBegin + buffer.size();
+
 		for (const auto& var : sqlvar)
 		{
 			if (var.eff_sqlind != var.sqlind)
@@ -488,7 +493,18 @@ bool Sqlda::checkAndRebuild()
 
 			if (var.eff_sqldata != var.sqldata && *var.eff_sqlind != sqlNull)
 			{
-				memcpy(var.eff_sqldata, var.sqldata, var.sqllen);
+				// A VARYING area starts with the length of the text.
+				auto areaSize = [](const SqlProperties& prop) -> size_t
+				{
+					return prop.sqllen + (prop.sqltype == SQL_VARYING ? sizeof(short) : 0);
+				};
+
+				size_t length = areaSize(var);
+				// The parameter's own area keeps the size it was prepared with.
+				if (var.sqldata >= bufferBegin && var.sqldata < bufferEnd)
+					length = (std::min)(length, areaSize(var.orgSqlProperties));
+
+				memcpy(var.eff_sqldata, var.sqldata, length);
 			}
 		}
 	}

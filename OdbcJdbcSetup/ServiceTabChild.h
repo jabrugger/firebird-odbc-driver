@@ -56,6 +56,8 @@ public:
 	virtual bool viewLogFile();
 	virtual void writeHeadToLogFile();
 	virtual void writeFooterToLogFile();
+	void writeToLogFile( const char *html );
+	void writeTextToLogFile( const char *text );
 	CServiceTabChild* getObject();
 
 public:

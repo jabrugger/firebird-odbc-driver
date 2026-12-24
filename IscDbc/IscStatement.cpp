@@ -128,7 +128,13 @@ IscStatement::IscStatement(IscConnection *connect) :
 IscStatement::~IscStatement()
 {
 	FOR_OBJECTS (IscResultSet*, resultSet, &resultSets)
-		resultSet->close();
+		try
+		{
+			resultSet->close();
+		}
+		catch (...)
+		{
+		}
 	END_FOR;
 
 	try
