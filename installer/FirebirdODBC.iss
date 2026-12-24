@@ -59,6 +59,8 @@ en.OldRemovalFailed=The previous 32-bit installation could not be removed (code 
 es.OldRemovalFailed=No se pudo quitar la instalación anterior de 32 bits (código %1). Desinstálela y vuelva a ejecutar este instalador.
 en.UseX64Setup=The 64-bit driver is installed. Please run the x64 setup instead.
 es.UseX64Setup=El driver de 64 bits está instalado. Ejecute el instalador x64.
+en.NewerInstalled=A newer version of the driver is installed (%1). To go back to this one, uninstall it first.
+es.NewerInstalled=Hay instalada una versión más nueva del driver (%1). Para volver a esta, desinstale primero la otra.
 
 [Files]
 Source: "..\Install\IDPLicense.txt"; DestDir: "{app}"
@@ -135,6 +137,21 @@ begin
 end;
 #endif
 
+// Builds of the same version only differ in the fourth number, which does not count here.
+function NewerInstalled: String;
+var
+  Installed, Mine: Int64;
+  Version: String;
+begin
+  Result := '';
+  if GetPackedVersion(ExpandConstant('{sys}\{#DllName}'), Installed) and StrToVersion('{#NumericVersion}', Mine)
+     and (Installed div 65536 > Mine div 65536) then
+  begin
+    GetVersionNumbersString(ExpandConstant('{sys}\{#DllName}'), Version);
+    Result := FmtMessage(CustomMessage('NewerInstalled'), [Version]);
+  end;
+end;
+
 // Runs before any file is copied: removing the MSI afterwards would delete the new driver.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 #if Arch == "x86"
@@ -142,6 +159,8 @@ var
   ProductCode: String;
 #endif
 begin
+  Result := NewerInstalled;
+  if Result <> '' then exit;
 #if Arch == "x64"
   Result := RemoveMsi('{#MsiX64}', NeedsRestart);
   if Result = '' then Result := RemoveMsi('{#MsiX86}', NeedsRestart);

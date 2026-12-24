@@ -105,6 +105,13 @@ Write-Host '== Fresh install'
 Install-New
 Add-TestDsn
 Assert-Installed
+if ($PreviousSetup) {
+    Write-Host '== An older version does not replace a newer one'
+    $p = Start-Process $PreviousSetup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$work\older.log" -Wait -PassThru
+    if ($p.ExitCode -eq 0) { throw 'The older version was installed over the newer one' }
+    if (-not (Select-String -Path "$work\older.log" -Pattern 'newer version|más nueva' -Quiet)) { throw "The older version failed for another reason (exit code $($p.ExitCode))" }
+    Assert-Installed
+}
 Uninstall-New
 Remove-OdbcDsn -Name $dsn -DsnType System -Platform $script:platform
 

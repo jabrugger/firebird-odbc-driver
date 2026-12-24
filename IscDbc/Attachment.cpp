@@ -31,6 +31,10 @@
 
 #include <algorithm>
 #include <memory>
+#include <mutex>
+#include <set>
+#include <string>
+#include <utility>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -56,6 +60,144 @@ static char databaseInfoItems [] = {
 using namespace Firebird;
 
 namespace IscDbcLibrary {
+
+namespace {
+
+// The client and the engine of Firebird 3 for Windows are built with Visual
+// C++ 2010, whose static variables are not safe between threads. Each class
+// fills its table of methods when its first object is created, so a second
+// thread could call through an incomplete table and end the application.
+//
+// The first connection to each database is therefore made alone, and uses
+// every kind of object once. A database is enough of a key: its name decides
+// whether the embedded engine or the network is used.
+class FirstUse
+{
+public:
+	FirstUse( CFbDll * client, const char * dbName )
+	{
+#ifdef _WINDOWS
+		if ( client->_clientVersion >= 0x0400 )
+			return;
+
+		key = { client->_Handle, dbName };
+		if ( isKnown() )
+			return;
+
+		alone = std::unique_lock<std::mutex>( aloneMutex );
+		if ( isKnown() )
+			alone.unlock();
+#endif
+	}
+
+	void complete( CFbDll * client, IAttachment * database )
+	{
+#ifdef _WINDOWS
+		if ( !alone.owns_lock() || !useEveryObject( client, database ) )
+			return;
+
+		// If the library were unloaded, its tables would be filled again.
+		HMODULE pinned;
+		GetModuleHandleExA( GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+			(LPCSTR)client->_get_master_interface, &pinned );
+
+		std::lock_guard<std::mutex> guard( knownMutex );
+		known.insert( key );
+#endif
+	}
+
+#ifdef _WINDOWS
+private:
+	bool isKnown()
+	{
+		std::lock_guard<std::mutex> guard( knownMutex );
+		return known.count( key ) != 0;
+	}
+
+	static bool useEveryObject( CFbDll * client, IAttachment * database )
+	{
+		ThrowStatusWrapper status( client->_status );
+		ITransaction * transaction = nullptr;
+		IStatement * statement = nullptr;
+		IMessageMetadata * input = nullptr;
+		IMessageMetadata * output = nullptr;
+		IMetadataBuilder * builder = nullptr;
+		IMessageMetadata * built = nullptr;
+		IResultSet * cursor = nullptr;
+		IBlob * blob = nullptr;
+		bool done = false;
+
+		try
+		{
+			transaction = database->startTransaction( &status, 0, nullptr );
+			statement = database->prepare( &status, transaction, 0,
+				"select cast('x' as blob) from rdb$database", SQL_DIALECT_V6, IStatement::PREPARE_PREFETCH_METADATA );
+			input = statement->getInputMetadata( &status );
+			output = statement->getOutputMetadata( &status );
+			builder = output->getBuilder( &status );
+			built = builder->getMetadata( &status );
+
+			std::vector<unsigned char> row( output->getMessageLength( &status ) );
+			cursor = statement->openCursor( &status, transaction, input, nullptr, output, 0 );
+			if ( cursor->fetchNext( &status, row.data() ) == IStatus::RESULT_OK )
+			{
+				ISC_QUAD id;
+				memcpy( &id, row.data() + output->getOffset( &status, 0 ), sizeof (id) );
+				blob = database->openBlob( &status, transaction, &id, 0, nullptr );
+				char text [8];
+				unsigned length = 0;
+				blob->getSegment( &status, sizeof (text), text, &length );
+				blob->close( &status );
+				blob = nullptr;
+			}
+			cursor->close( &status );
+			cursor = nullptr;
+			statement->free( &status );
+			statement = nullptr;
+
+			statement = database->prepare( &status, transaction, 0,
+				"execute block as begin end", SQL_DIALECT_V6, 0 );
+			statement->execute( &status, transaction, nullptr, nullptr, nullptr, nullptr );
+			statement->free( &status );
+			statement = nullptr;
+
+			transaction->rollback( &status );
+			transaction = nullptr;
+			done = true;
+		}
+		catch ( const FbException & )
+		{
+			// The connection is good. The next one will try again.
+		}
+
+		if ( blob ) blob->release();
+		if ( cursor ) cursor->release();
+		if ( built ) built->release();
+		if ( builder ) builder->release();
+		if ( output ) output->release();
+		if ( input ) input->release();
+		if ( statement ) statement->release();
+		if ( transaction ) transaction->release();
+
+		return done;
+	}
+
+	static std::mutex aloneMutex;
+	static std::mutex knownMutex;
+	static std::set<std::pair<HMODULE, std::string>> known;
+
+	std::pair<HMODULE, std::string> key;
+	std::unique_lock<std::mutex> alone;
+#endif
+};
+
+#ifdef _WINDOWS
+std::mutex FirstUse::aloneMutex;
+std::mutex FirstUse::knownMutex;
+std::set<std::pair<HMODULE, std::string>> FirstUse::known;
+#endif
+
+} // anonymous namespace
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -192,6 +334,7 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 	if( !GDS )
 		loadClientLiblary( properties );
 
+	FirstUse firstUse( GDS, dbName );
 	const char *dialect = properties->findValue ("dialect", NULL);
 
 	isRoles = false;
@@ -353,6 +496,8 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 		}
 		return;
 	}
+
+	firstUse.complete( GDS, databaseHandle );
 
 	char result [2048];
 	databaseDialect = SQL_DIALECT_V5;

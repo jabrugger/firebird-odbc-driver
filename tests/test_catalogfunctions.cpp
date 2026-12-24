@@ -724,3 +724,22 @@ TEST_F(TypeInfoTest, EveryFilterMatchesAllTypes) {
         EXPECT_EQ(filtered.at(entry.first), entry.second);
     }
 }
+
+// The name of the type was built in a buffer of 80 bytes.
+TEST_F(CatalogFunctionsTest, TypeNameOfAnArrayWithManyDimensions) {
+    std::string bounds;
+    for (int i = 0; i < 16; ++i) bounds += i ? ",-10001:-10000" : "-10001:-10000";
+    TempTable table(this, "ODBC_TEST_ARRAY_DIMS", ("ID INTEGER, A INTEGER [" + bounds + "]").c_str());
+
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLColumns(hStmt, nullptr, 0, nullptr, 0,
+        (SQLCHAR*)"ODBC_TEST_ARRAY_DIMS", SQL_NTS, (SQLCHAR*)"A", SQL_NTS)))
+        << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLFetch(hStmt))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    char name[512] = {};
+    SQLLEN length = 0;
+    ASSERT_EQ(SQLGetData(hStmt, 6, SQL_C_CHAR, name, sizeof(name), &length), SQL_SUCCESS);
+    const std::string expected = "INTEGER[" + bounds + "]";
+    // The column of the catalog may be shorter than the name.
+    EXPECT_GE(length, 63);
+    EXPECT_EQ(expected.substr(0, strlen(name)), name);
+}

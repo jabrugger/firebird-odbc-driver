@@ -79,9 +79,6 @@ TEST_F(DescriptorTest, SetARDFieldAndBindCol) {
 // ===== SQLCopyDesc =====
 
 TEST_F(DescriptorTest, CopyDescARDToExplicit) {
-#ifndef _WIN32
-    GTEST_SKIP() << "Hangs on Linux: SQLDisconnect deadlocks in mutex after SQLCopyDesc";
-#endif
     // Allocate an explicit descriptor
     SQLHDESC hExplicitDesc = SQL_NULL_HDESC;
     SQLRETURN ret = SQLAllocHandle(SQL_HANDLE_DESC, hDbc, &hExplicitDesc);
