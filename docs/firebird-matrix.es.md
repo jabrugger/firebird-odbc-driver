@@ -2,16 +2,16 @@
 
 # Matriz de compatibilidad del driver ODBC
 
-Resultados de [esta ejecución de la CI](https://github.com/jabrugger/firebird-odbc-driver/actions/runs/51646790427) con el código de 4.0.0-rc1. Las mismas pruebas corren en cada cambio.
+Resultados de [esta ejecución de la CI](https://github.com/jabrugger/firebird-odbc-driver/actions/runs/51657744504) con el código de 4.0.0-rc1. Las mismas pruebas corren en cada cambio.
 
 | Sistema | Firebird | Pruebas | Aprobadas | Omitidas | Fallidas |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Windows x64 | [3.0.14](https://github.com/FirebirdSQL/firebird/releases/tag/v3.0.14) | 869 | 850 | 19 | 0 |
-| Windows x64 | [4.0.7](https://github.com/FirebirdSQL/firebird/releases/tag/v4.0.7) | 869 | 866 | 3 | 0 |
-| Windows x64 | [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 869 | 866 | 3 | 0 |
-| Windows x86 | [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 869 | 866 | 3 | 0 |
-| Linux x64 | [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 857 | 849 | 8 | 0 |
-| Linux ARM64 | [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 857 | 849 | 8 | 0 |
+| Windows x64 | [3.0.14](https://github.com/FirebirdSQL/firebird/releases/tag/v3.0.14) | 911 | 892 | 19 | 0 |
+| Windows x64 | [4.0.7](https://github.com/FirebirdSQL/firebird/releases/tag/v4.0.7) | 911 | 908 | 3 | 0 |
+| Windows x64 | [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 911 | 908 | 3 | 0 |
+| Windows x86 | [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 911 | 908 | 3 | 0 |
+| Linux x64 | [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 901 | 893 | 8 | 0 |
+| Linux ARM64 | [5.0.4](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4) | 901 | 893 | 8 | 0 |
 
 Un grupo de 197 de estas pruebas corre dos veces más, sobre una base con juego de caracteres ISO8859_1: 0 fallidas en todos los sistemas.
 
