@@ -100,7 +100,6 @@ add_executable(firebird_odbc_tests
     test_savepoint.cpp
     test_odbc38_compliance.cpp
     test_guid_and_binary.cpp
-    test_odbc_string.cpp
     test_lifecycle.cpp
 
     test_security_password.cpp

@@ -37,7 +37,7 @@ jobs:
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
-          & $iscc /DAppVersion=3.9.0 /DArch=x64 /DOutputName=previous `
+          & $iscc /DAppVersion=3.9.0 /DNumericVersion=3.9.0.0 /DArch=x64 /DOutputName=previous `
             "/DDriverPath=$PWD\build64\Release\FirebirdODBC.dll" `
             "/DDriverPathX86=$PWD\build32\Release\FirebirdODBC.dll" `
             "/O$PWD\out" installer\FirebirdODBC.iss

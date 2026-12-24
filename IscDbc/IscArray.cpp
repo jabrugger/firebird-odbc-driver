@@ -261,8 +261,7 @@ int	CAttrArray::getBufferLength()
 JString CAttrArray::getFbSqlType()
 {
 	char temp [30];
-	char name [80];
-	char * ch = temp;
+	const char * ch = temp;
 	signed char sqlscale = (signed char)arrDesc.array_desc_scale;
 	unsigned short sqllen = arrDesc.array_desc_length;
 
@@ -356,18 +355,17 @@ JString CAttrArray::getFbSqlType()
 		ch = "*unknown type*";
 	}
 
-	int len = sprintf (name, "%s[", ch);
-	ch = name + len;
+	std::string name( ch );
 	for(int i = 0; i < arrDesc.array_desc_dimensions; i++)
 	{
-		len = sprintf ( ch , "%d:%d,", arrDesc.array_desc_bounds[i].array_bound_lower
-									, arrDesc.array_desc_bounds[i].array_bound_upper);
-		ch += len;
+		name += i ? ',' : '[';
+		name += std::to_string( arrDesc.array_desc_bounds[i].array_bound_lower );
+		name += ':';
+		name += std::to_string( arrDesc.array_desc_bounds[i].array_bound_upper );
 	}
-	*(ch-1) = ']';
-	*ch = '\0';
+	name += ']';
 
-	return name;
+	return name.c_str();
 }
 
 //////////////////////////////////////////////////////////////////////
