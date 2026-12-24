@@ -859,10 +859,11 @@ SQLRETURN SQL_API SQLParamOptions( SQLHSTMT hStmt, SQLULEN cRow, SQLULEN *piRow 
 	TRACE("SQLParamOptions");
 	GUARD_HSTMT( hStmt );
 
-	((OdbcStatement*) hStmt)->sqlSetStmtAttr( SQL_ATTR_PARAMSET_SIZE, (SQLPOINTER)cRow, 0 );
-	((OdbcStatement*) hStmt)->sqlSetStmtAttr( SQL_ATTR_PARAMS_PROCESSED_PTR, (SQLPOINTER)piRow, 0 );
+	SQLRETURN ret = ((OdbcStatement*) hStmt)->sqlSetStmtAttr( SQL_ATTR_PARAMSET_SIZE, (SQLPOINTER)cRow, 0 );
+	if ( !SQL_SUCCEEDED( ret ) )
+		return ret;
 
-	return SQL_SUCCESS;
+	return ((OdbcStatement*) hStmt)->sqlSetStmtAttr( SQL_ATTR_PARAMS_PROCESSED_PTR, (SQLPOINTER)piRow, 0 );
 }
 
 ///// SQLPrimaryKeys /////

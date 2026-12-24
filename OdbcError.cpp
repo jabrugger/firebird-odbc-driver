@@ -651,10 +651,7 @@ SQLRETURN OdbcError::sqlGetDiagField(int diagId, SQLPOINTER ptr, int msgBufferLe
 			break;
 
 		case SQL_DIAG_SERVER_NAME:
-			if ( connection && connection->connection )
-				string = connection->getMetaData()->getDatabaseProductName();
-			else
-				string = "";
+			string = connection ? connection->dsn.getString() : "";	// as SQL_DATA_SOURCE_NAME
 			break;
 		
 		case SQL_DIAG_MESSAGE_TEXT:

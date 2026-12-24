@@ -119,6 +119,9 @@ SQLRETURN OdbcEnv::sqlEndTran(int operation)
 	clearErrors();
 	SQLRETURN ret = SQL_SUCCESS;
 
+	if (operation != SQL_COMMIT && operation != SQL_ROLLBACK)
+		return sqlReturn (SQL_ERROR, "HY012", "Invalid transaction operation code");
+
 	if ( !envShare || !envShare->getCountConnection() )
 		for (OdbcConnection *connection = connections; connection;
 			 connection = (OdbcConnection*) connection->next)
@@ -230,7 +233,11 @@ SQLRETURN OdbcEnv::sqlSetEnvAttr(int attribute, SQLPOINTER value, int length)
 		switch (attribute)
 		{
 		case SQL_ATTR_CONNECTION_POOLING:
+			break;
+
 		case SQL_ATTR_OUTPUT_NTS:
+			if ((uintptr_t)value != SQL_TRUE)
+				return sqlReturn (SQL_ERROR, "HYC00", "Strings are always null-terminated");
 			break;
 
 		case SQL_ATTR_ODBC_VERSION:
@@ -259,6 +266,24 @@ SQLRETURN OdbcEnv::sqlSetEnvAttr(int attribute, SQLPOINTER value, int length)
 	}
 			
 	return sqlSuccess();
+}
+
+void OdbcEnv::returnName(SQLCHAR *buffer, int bufferLength, SQLSMALLINT *lengthPtr, const char *name)
+{
+	const int length = (int)strlen(name);
+
+	if ( lengthPtr )
+		*lengthPtr = (SQLSMALLINT)length;
+
+	if ( buffer && bufferLength > 0 )
+	{
+		const int copied = MIN(length, bufferLength - 1);
+		memcpy (buffer, name, copied);
+		buffer[copied] = 0;
+
+		if ( copied < length )
+			postError ("01004", "String data, right truncated");
+	}
 }
 
 SQLRETURN OdbcEnv::sqlDrivers(SQLUSMALLINT direction,
@@ -305,40 +330,11 @@ SQLRETURN OdbcEnv::sqlDrivers(SQLUSMALLINT direction,
 		return SQL_NO_DATA;
 	}
 
-	if ( serverName && bufferLength1)
-	{
-		int lenDrv = (int)strlen(activeDrv);
-		int len = MIN(lenDrv, (int)MAX(0, (int)bufferLength1-1));
-		 
-		if ( len > 0 ) 
-			memcpy (serverName, activeDrv, len);
+	returnName (serverName, bufferLength1, nameLength1Ptr, activeDrv);
+	returnName (description, bufferLength2, nameLength2Ptr, DRIVER_FULL_NAME);
 
-		((char*) (serverName)) [len] = 0;
-		
-		if ( nameLength1Ptr )
-			*nameLength1Ptr = len;
-
-		if (len && len < lenDrv)
-			postError ("01004", "String data, right truncated");
-	}
-
-	if ( description && bufferLength2)
-	{
-		int lenDes = (int)strlen(DRIVER_FULL_NAME);
-		int len = MIN(lenDes, (int)MAX(0, (int)bufferLength2-1));
-		 
-		if ( len > 0 ) 
-			memcpy (description, DRIVER_FULL_NAME, len);
-
-		((char*) (description)) [len] = 0;
-
-		if ( nameLength2Ptr )
-			*nameLength2Ptr = len;
-
-		if (len && len < lenDes)
-			postError ("01004", "String data, right truncated");
-	}
-
+#else
+	return sqlReturn (SQL_ERROR, "IM001", "Driver does not support this function");
 #endif
 
 	return sqlSuccess();
@@ -396,40 +392,11 @@ SQLRETURN OdbcEnv::sqlDataSources(SQLUSMALLINT direction,
 		return SQL_NO_DATA;
 	}
 
-	if ( serverName && bufferLength1)
-	{
-		int lenDSN = (int)strlen(activeDSN);
-		int len = MIN(lenDSN, (int)MAX(0, (int)bufferLength1-1));
-		 
-		if ( len > 0 ) 
-			memcpy (serverName, activeDSN, len);
+	returnName (serverName, bufferLength1, nameLength1Ptr, activeDSN);
+	returnName (description, bufferLength2, nameLength2Ptr, DRIVER_FULL_NAME);
 
-		((char*) (serverName)) [len] = 0;
-		
-		if ( nameLength1Ptr )
-			*nameLength1Ptr = len;
-
-		if (len && len < lenDSN)
-			postError ("01004", "String data, right truncated");
-	}
-
-	if ( description && bufferLength2)
-	{
-		int lenDes = (int)strlen(DRIVER_FULL_NAME);
-		int len = MIN(lenDes, (int)MAX(0, (int)bufferLength2-1));
-		 
-		if ( len > 0 ) 
-			memcpy (description, DRIVER_FULL_NAME, len);
-
-		((char*) (description)) [len] = 0;
-
-		if ( nameLength2Ptr )
-			*nameLength2Ptr = len;
-
-		if (len && len < lenDes)
-			postError ("01004", "String data, right truncated");
-	}
-
+#else
+	return sqlReturn (SQL_ERROR, "IM001", "Driver does not support this function");
 #endif
 
 	return sqlSuccess();
@@ -461,7 +428,7 @@ BOOL OdbcEnv::getDrivers()
 
 		if ( strstr(bufferDrv, "*.fdb") || strstr(bufferDrv, "*.gdb") )
 		{
-			memcpy(ptStrSave,ptStr,nLen);
+			memmove(ptStrSave,ptStr,nLen);
 			ptStrSave += nLen;
 		}
 
@@ -484,6 +451,8 @@ bool OdbcEnv::getDataSources( SQLUSMALLINT wConfigMode )
 
 	clearErrors();
 
+	UWORD savedMode = ODBC_BOTH_DSN;
+	SQLGetConfigMode( &savedMode );
 	SQLSetConfigMode( wConfigMode );
 
     nRead = SQLGetPrivateProfileString(odbcDataSources, NULL, "", listDSN, sizeof(listDSN),odbcIniFileName);
@@ -499,15 +468,17 @@ bool OdbcEnv::getDataSources( SQLUSMALLINT wConfigMode )
 
 		n = SQLGetPrivateProfileString(odbcDataSources, ptStr, "", bufferDSN, sizeof(bufferDSN),odbcIniFileName);
 
-		if ( !memcmp(bufferDSN, DRIVER_FULL_NAME, lenName) )
+		if ( !strncmp(bufferDSN, DRIVER_FULL_NAME, lenName) )
 		{
-			memcpy(ptStrSave,ptStr,nLen);
+			memmove(ptStrSave,ptStr,nLen);
 			ptStrSave += nLen;
 		}
 
 		ptStr = ptStrEnd;
 	}
 	
+	SQLSetConfigMode( savedMode );
+
 	*ptStrSave = '\0';
 	activeDSN = endDSN = listDSN;
 

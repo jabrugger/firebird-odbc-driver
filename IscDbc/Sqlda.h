@@ -199,6 +199,7 @@ public:
 	int getScale(int index);
 	int getPrecision(int index);
 	int getNumPrecRadix(int index);
+	int getOctetLength(int index);
 	const char* getColumnLabel(int index);
 	const char* getColumnName(int index);
 	int getColumnDisplaySize(int index);

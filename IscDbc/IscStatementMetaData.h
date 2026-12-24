@@ -40,6 +40,7 @@ public:
 	virtual int getScale (int index);
 	virtual int getPrecision (int index);
 	virtual int getNumPrecRadix (int index);
+	virtual int getOctetLength (int index);
 	virtual int getColumnType (int index, int &realSqlType);
 	virtual int getColumnCount();
 	virtual int getColumnDisplaySize(int index);

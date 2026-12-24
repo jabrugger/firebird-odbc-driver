@@ -1301,6 +1301,13 @@ static double numberAsDouble(const DescRecord* from, Source value)
 	return (double)value;
 }
 
+// The application is told when a result loses its decimals.
+int OdbcConvert::fractionLost(const DescRecord* to)
+{
+	return to->isIndicatorSqlDa ? SQL_SUCCESS
+		: parentStmt->sqlReturn(SQL_SUCCESS_WITH_INFO, "01S07", "Fractional truncation");
+}
+
 // Stores a number, failing with 22003 when an integer target cannot hold it.
 template<typename Target, typename Source>
 int OdbcConvert::storeNumber(DescRecord* from, DescRecord* to, Target* target, Source value)
@@ -1312,12 +1319,14 @@ int OdbcConvert::storeNumber(DescRecord* from, DescRecord* to, Target* target, S
 		const UQUAD signBit = (UQUAD)1 << (sizeof(Target) * 8 - 1);
 		const UQUAD highest = toUnsigned ? signBit - 1 + signBit : signBit - 1;
 		bool fits;
+		bool exact = true;
 		UQUAD bits = 0;
 
 		if constexpr (std::is_floating_point_v<Source>)
 		{
 			const double whole = std::trunc((double)value);
 			const double limit = (double)highest + 1.0;
+			exact = whole == (double)value;
 			fits = whole < limit && whole >= (toUnsigned ? 0.0 : -(double)signBit);	// NaN fails
 			if (fits)
 				bits = whole < 0 ? (UQUAD)0 - (UQUAD)(-whole) : (UQUAD)whole;
@@ -1341,6 +1350,8 @@ int OdbcConvert::storeNumber(DescRecord* from, DescRecord* to, Target* target, S
 		if (!fits)
 			return parentStmt->sqlReturn(SQL_ERROR, "22003", "Numeric value out of range");
 		*target = (Target)(Unsigned)bits;
+		if (!exact)
+			return fractionLost(to);
 	}
 	else if constexpr (std::is_integral_v<Source> && !std::is_same_v<Source, bool>)
 		*target = isUnsignedBuffer(from)
@@ -1376,6 +1387,7 @@ int OdbcConvert::convBigintTo##TYPE_TO(DescRecord * from, DescRecord * to)						
 																								\
 	QUAD val = loadQuad(getAdressBindDataFrom( (char*)from->dataPtr ));							\
 																								\
+	bool exact = true;																			\
 	if ( to->scale != from->scale )																\
 	{																							\
 		if ( to->scale > from->scale )															\
@@ -1391,6 +1403,7 @@ int OdbcConvert::convBigintTo##TYPE_TO(DescRecord * from, DescRecord * to)						
 			const QUAD divisor = listScale[from->scale - to->scale];	\
 			const QUAD remainder = val % divisor;	\
 			val /= divisor;	\
+			exact = !remainder;	\
 			if ( to->scale && remainder >= divisor / 2 )	\
 				++val;	\
 			else if ( to->scale && remainder <= -(divisor / 2) )	\
@@ -1398,7 +1411,8 @@ int OdbcConvert::convBigintTo##TYPE_TO(DescRecord * from, DescRecord * to)						
 		}																						\
 	}																							\
 																								\
-	return storeNumber(from, to, (C_TYPE_TO*)pointer, val);	\
+	const int rc = storeNumber(from, to, (C_TYPE_TO*)pointer, val);	\
+	return rc == SQL_SUCCESS && !exact ? fractionLost(to) : rc;	\
 }																								\
 
 #define ODBCCONVERT_WITH_SCALE_CONV(TYPE_FROM,C_TYPE_FROM,TYPE_TO,C_TYPE_TO)					\
@@ -1511,10 +1525,11 @@ int OdbcConvert::conv##TYPE_FROM##To##TYPE_TO(DescRecord * from, DescRecord * to
 	C_TYPE_FROM valFrom = *(C_TYPE_FROM*)getAdressBindDataFrom((char*)from->dataPtr);			\
 	if ( to->scale )																			\
 		valFrom *= (C_TYPE_FROM)(QUAD)listScale[to->scale];										\
-	if ( valFrom < 0 )valFrom -= 0.5;															\
-	else valFrom += 0.5;																		\
+	const double value = (double)valFrom;														\
+	const double rounded = std::trunc(value < 0 ? value - 0.5 : value + 0.5);					\
 																								\
-	return storeNumber(from, to, (C_TYPE_TO*)pointer, valFrom);	\
+	const int rc = storeNumber(from, to, (C_TYPE_TO*)pointer, rounded);							\
+	return rc == SQL_SUCCESS && rounded != value ? fractionLost(to) : rc;						\
 }																								\
 
 // Exact integer and scaled-integer conversion. Format independently of
@@ -2734,14 +2749,15 @@ int OdbcConvert::convDateTimeToTagDate(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULL( tagDt );
 
-	int nday = LO_LONG ( loadQuad(getAdressBindDataFrom((char*)from->dataPtr)) );
+	const QUAD number = loadQuad(getAdressBindDataFrom((char*)from->dataPtr));
+	int nday = LO_LONG(number);
 
 	decode_sql_date(nday, tagDt->day, tagDt->month, tagDt->year);
 
 	if ( indicatorTo && !to->isIndicatorSqlDa )
 		setIndicatorPtr(indicatorTo, sizeof(tagDATE_STRUCT), to);
 
-	return SQL_SUCCESS;
+	return HI_LONG(number) ? fractionLost(to) : SQL_SUCCESS;
 }
 
 int OdbcConvert::convDateTimeToTagTime(DescRecord * from, DescRecord * to)
@@ -3502,8 +3518,12 @@ int OdbcConvert::textToNumber(DescRecord* to, Target* target, const Unit* text, 
 		// A dropped integer digit that the scale does not shift out means overflow.
 		if (dropped && exponent >= dropped)
 			return outOfRange();
+		bool exact = true;
 		for (; exponent < 0 && mantissa; ++exponent)
+		{
+			exact = exact && mantissa % 10 == 0;
 			mantissa /= 10;
+		}
 		for (; exponent > 0 && mantissa; --exponent)
 		{
 			if (mantissa > limit / 10)
@@ -3520,6 +3540,8 @@ int OdbcConvert::textToNumber(DescRecord* to, Target* target, const Unit* text, 
 			return outOfRange();
 		const UQUAD bits = negative ? (UQUAD)0 - mantissa : mantissa;
 		memcpy(target, &bits, sizeof(Target));		// little-endian low bytes
+		if (!exact)
+			return fractionLost(to);
 	}
 	return SQL_SUCCESS;
 }
