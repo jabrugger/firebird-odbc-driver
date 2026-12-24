@@ -45,9 +45,9 @@ public:
 	virtual int	  getSegment (int offset, int length, void* address);
 	virtual int	  getSegmentLength (int pos);
 	virtual void  writeBlob(char * sqldata) {};
-	virtual void  writeStreamHexToBlob(char * sqldata) {};
+	virtual bool  writeStreamHexToBlob(char * sqldata) { return true; }
 	virtual void  writeBlob(char * sqldata, char *data, int length) {};
-	virtual void  writeStringHexToBlob(char * sqldata, char *data, int length) {};
+	virtual bool  writeStringHexToBlob(char * sqldata, char *data, int length) { return true; }
 	virtual void  directCreateBlob( char * sqldata ) {};
 	virtual void  directOpenBlob(char * sqldata ) {};
 	virtual bool  directFetchBlob(char *data, int length, int &lengthRead) { return false; }
@@ -60,7 +60,6 @@ public:
 	int length();
 	void getHexString(int pos, int length, void * address);
 	void getBytes (int pos, int length, void *address);
-	void getBytesW (int pos, int length, void *address);
 	void getBinary (int pos, int length, void * address);
 	BinaryBlob (int minSegmentSize);
 	BinaryBlob();

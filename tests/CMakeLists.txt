@@ -109,6 +109,7 @@ add_executable(firebird_odbc_tests
     test_multithread.cpp
     test_silent_data_loss.cpp
     test_array_reading.cpp
+    test_text_to_binary_blob.cpp
     test_memory_safety.cpp
     test_dtc.cpp
     test_odbc_conformance.cpp

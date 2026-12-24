@@ -26,6 +26,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <ctype.h>
+#include <vector>
 
 #include "IscDbc.h"
 #include "Connection.h"
@@ -59,16 +60,16 @@ IscBlob::IscBlob()
 	enType = enTypeBlob;
 }
 
-IscBlob::IscBlob(IscStatement *stmt, char* buf, short sqlsubtype)
+IscBlob::IscBlob(IscStatement *stmt, char* buf, short sqlsubtype) : IscBlob()
 {
-	directBlob = false;
 	bind (stmt, buf);
 	setType(sqlsubtype);
 }
 
 IscBlob::~IscBlob()
 {
-
+	if ( directBlobHandle )		// the application did not read it to the end
+		directBlobHandle->release();
 }
 
 void IscBlob::setType(short sqlsubtype)
@@ -204,31 +205,46 @@ void IscBlob::writeBlob(char * sqldata)
 	}
 }
 
-void IscBlob::writeStreamHexToBlob(char * sqldata)
+static int hexDigit(char c)
 {
-	IscConnection * connection = statement->connection;
-	CFbDll * GDS = connection->GDS;
-	IBlob* blobHandle = NULL;
-	ITransaction* transactionHandle = statement->startTransaction();
+	return c >= '0' && c <= '9' ? c - '0'
+		 : c >= 'A' && c <= 'F' ? c - 'A' + 10
+		 : c >= 'a' && c <= 'f' ? c - 'a' + 10
+		 : -1;
+}
 
-	ThrowStatusWrapper status( GDS->_status );
-	try
+bool IscBlob::writeStreamHexToBlob(char * sqldata)
+{
+	// The two digits of a byte may arrive in different pieces.
+	std::vector<char> bytes;
+	int high = -1;
+
+	for ( int len, offset = 0; (len = getSegmentLength (offset)) != 0; offset += len )
 	{
-		blobHandle = connection->databaseHandle->createBlob( &status, transactionHandle, (ISC_QUAD*)sqldata, 0, NULL );
+		const char *text = (const char*)getSegment (offset);
 
-		for ( int len, offset = 0; len = getSegmentLength (offset); offset += len )
+		for ( int i = 0; i < len; ++i )
 		{
-			blobHandle->putSegment( &status, len/2, convStrHexToBinary ( (char*)getSegment (offset), len ) );
-		}
+			const int digit = hexDigit( text[i] );
 
-		blobHandle->close( &status );
-		blobHandle = nullptr;
+			if ( digit < 0 )
+				return false;
+
+			if ( high < 0 )
+				high = digit;
+			else
+			{
+				bytes.push_back( (char)( high << 4 | digit ) );
+				high = -1;
+			}
+		}
 	}
-	catch( const FbException& error )
-	{
-		if( blobHandle ) blobHandle->release();
-		THROW_ISC_EXCEPTION ( connection, error.getStatus() );
-	}
+
+	if ( high >= 0 )
+		return false;
+
+	writeBlob( sqldata, bytes.data(), (int)bytes.size() );
+	return true;
 }
 
 void IscBlob::writeBlob(char * sqldata, char *data, int length)
@@ -242,11 +258,6 @@ void IscBlob::writeBlob(char * sqldata, char *data, int length)
 	try
 	{
 		blobHandle = connection->databaseHandle->createBlob( &status, transactionHandle, (ISC_QUAD*)sqldata, 0, NULL );
-
-		for ( int len, offset = 0; len = getSegmentLength (offset); offset += len )
-		{
-			blobHandle->putSegment( &status, len/2, convStrHexToBinary ( (char*)getSegment (offset), len ) );
-		}
 
 		if ( length )
 		{
@@ -274,15 +285,32 @@ void IscBlob::writeBlob(char * sqldata, char *data, int length)
 	}
 }
 
-void  IscBlob::writeStringHexToBlob(char * sqldata, char *data, int length)
+bool IscBlob::writeStringHexToBlob(char * sqldata, char *data, int length)
 {
-	if ( isBlob() )
+	if ( !isBlob() )
 	{
-		Stream::convStrHexToBinary (data, length);
-		writeBlob(sqldata, data, length/2);
+		writeBlob( sqldata, data, length );
+		return true;
 	}
-	else
-		writeBlob(sqldata, data, length);
+
+	if ( length % 2 )
+		return false;
+
+	std::vector<char> bytes( length / 2 );
+
+	for ( size_t i = 0; i < bytes.size(); ++i )
+	{
+		const int high = hexDigit( data[2 * i] );
+		const int low = hexDigit( data[2 * i + 1] );
+
+		if ( high < 0 || low < 0 )
+			return false;
+
+		bytes[i] = (char)( high << 4 | low );
+	}
+
+	writeBlob( sqldata, bytes.data(), (int)bytes.size() );
+	return true;
 }
 
 //

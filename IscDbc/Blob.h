@@ -18,7 +18,6 @@ public:
 	virtual int		release() = 0;
 	virtual void	clear() = 0;
 	virtual void	getBytes (int pos, int length, void *buffer) = 0;
-	virtual void	getBytesW (int pos, int length, void *buffer) = 0;
 	virtual void	getBinary (int pos, int length, void *buffer) = 0;
 	virtual void	getHexString (int pos, int length, void *buffer) = 0;
 	virtual int		length() = 0;
@@ -27,9 +26,9 @@ public:
 	virtual void	putLongSegment (int length, const char *data) = 0;
 	virtual void	*getSegment (int pos) = 0;
 	virtual void	writeBlob(char * sqldata) = 0;
-	virtual void	writeStreamHexToBlob(char * sqldata) = 0;
+	virtual bool	writeStreamHexToBlob(char * sqldata) = 0;
 	virtual void	writeBlob(char * sqldata, char *data, int length) = 0;
-	virtual void	writeStringHexToBlob(char * sqldata, char *data, int length) = 0;
+	virtual bool	writeStringHexToBlob(char * sqldata, char *data, int length) = 0;
 	virtual void	directCreateBlob( char * sqldata ) = 0;
 	virtual void	directOpenBlob(char * sqldata) = 0;
 	virtual bool	directFetchBlob(char *data, int length, int &lengthRead) = 0;

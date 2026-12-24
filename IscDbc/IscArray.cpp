@@ -845,7 +845,7 @@ void IscArray::convStringToArray( char *data, int length )
 		memset ( ptDst, ' ', arrSizeElement * ( arrCountElement - i) );
 }
 
-void IscArray::writeStringHexToBlob(char * sqldata, char *data, int length)
+bool IscArray::writeStringHexToBlob(char * sqldata, char *data, int length)
 {
 	ISC_STATUS statusVector [20];
 	IscConnection * connection = statement->connection;
@@ -871,6 +871,8 @@ void IscArray::writeStringHexToBlob(char * sqldata, char *data, int length)
 
 	if ( ret )
 		THROW_ISC_EXCEPTION_LEGACY (connection, statusVector);
+
+	return true;
 }
 
 void IscArray::writeArray(Value * value)

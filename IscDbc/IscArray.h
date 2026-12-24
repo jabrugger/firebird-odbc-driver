@@ -72,9 +72,9 @@ public:
 	void getBytesFromArray();
 	void fetchArrayToString();
 	void writeBlob(char * sqldata);
-	void writeStreamHexToBlob(char * sqldata) {};
+	bool writeStreamHexToBlob(char * sqldata) { return true; }
 	void writeBlob(char * sqldata, char *data, ISC_LONG length);
-	void writeStringHexToBlob(char * sqldata, char *data, int length);
+	bool writeStringHexToBlob(char * sqldata, char *data, int length);
 	void writeArray(Value * value);
 
 	void init();

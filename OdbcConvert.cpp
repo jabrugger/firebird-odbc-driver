@@ -3484,10 +3484,10 @@ int OdbcConvert::convBinaryToBlob(DescRecord * from, DescRecord * to)
 
 	len = MIN( len, (int)MAX(0, (int)to->length));
 
-	if( len > 0 )
+	Blob *& blob = to->dataBlobPtr;
+
+	if ( len > 0 || !blob->isArray() )
 	{
-		Blob *& blob = to->dataBlobPtr;
-		
 		if ( blob->isArray() )
 		{
 			blob->clear();
@@ -3896,10 +3896,10 @@ int OdbcConvert::convStringToBlob(DescRecord * from, DescRecord * to)
 
 	len = MIN( len, (int)MAX(0, (int)to->length));
 
-	if( len > 0 )
-		to->dataBlobPtr->writeStringHexToBlob(pointerTo, pointerFrom, len);
-	else		
+	if ( len <= 0 && to->dataBlobPtr->isArray() )
 		setIndicatorPtr(indicatorTo, SQL_NULL_DATA, to);
+	else if ( !to->dataBlobPtr->writeStringHexToBlob(pointerTo, pointerFrom, len) )
+		return parentStmt->sqlReturn( SQL_ERROR, "22018", "The text for a binary BLOB must have two hexadecimal digits for each byte" );
 
 	return ret;
 }
@@ -3927,15 +3927,14 @@ int OdbcConvert::convStringWToBlob(DescRecord * from, DescRecord * to)
 	lenMbs = (SQLUINTEGER)to->WcsToMbs( NULL, source.data(), 0 );
 	lenMbs = MIN( lenMbs, (int)MAX(0, (int)to->length));
 
+	std::vector<char> text( lenMbs + 1 );
 	if ( lenMbs > 0 )
-	{
-		char* tempValue = new char[lenMbs + 1];
-		lenMbs = (SQLUINTEGER)to->WcsToMbs( tempValue, source.data(), lenMbs );
-		to->dataBlobPtr->writeStringHexToBlob(pointerTo, tempValue, lenMbs);
-		delete [] tempValue;
-	}
-	else		
+		lenMbs = (SQLUINTEGER)to->WcsToMbs( text.data(), source.data(), lenMbs );
+
+	if ( lenMbs <= 0 && to->dataBlobPtr->isArray() )
 		setIndicatorPtr(indicatorTo, SQL_NULL_DATA, to);
+	else if ( !to->dataBlobPtr->writeStringHexToBlob(pointerTo, text.data(), lenMbs) )
+		return parentStmt->sqlReturn( SQL_ERROR, "22018", "The text for a binary BLOB must have two hexadecimal digits for each byte" );
 
 	return ret;
 }
@@ -3951,10 +3950,10 @@ int OdbcConvert::convStreamHexStringToBlob(DescRecord * from, DescRecord * to)
 
 	Blob * blob = from->dataBlobPtr;
 
-	if ( blob->isBlob() )
-		blob->writeStreamHexToBlob( pointerTo );
-	else
+	if ( !blob->isBlob() )
 		blob->writeBlob( pointerTo );
+	else if ( !blob->writeStreamHexToBlob( pointerTo ) )
+		return parentStmt->sqlReturn( SQL_ERROR, "22018", "The text for a binary BLOB must have two hexadecimal digits for each byte" );
 
 	return SQL_SUCCESS;
 }
