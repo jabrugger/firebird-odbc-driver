@@ -2682,13 +2682,10 @@ SQLRETURN OdbcStatement::sqlSetCursorName(SQLCHAR * name, int nameLength)
 			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
 		if (!name) return sqlReturn(SQL_ERROR, "HY009", "Null cursor name");
 		cursorName = inputText(name, nameLength).c_str();
-		if( statement->isActiveNone() )
-			setPreCursorName = true;
-		else
-		{
+		if ( resultSet && isServerCursorPositioned() )
 			statement->setCursorName (cursorName);
-			setPreCursorName = false;
-		}
+		else
+			setPreCursorName = true;	// given to the server when the statement is executed
 	}
 	catch (const SQLException &ex)
 	{
@@ -3296,7 +3293,9 @@ SQLRETURN OdbcStatement::executeStatement()
 	statement->executeStatement();
 	sqlDiagRowCount = statement->getUpdateCount();	// -1 for a query
 
-	if ( statement->isActiveSelectForUpdate() || setPreCursorName )
+	// Without a name in the server, UPDATE ... WHERE CURRENT OF is an error.
+	// With it, a cursor that read ahead would change another row.
+	if ( (statement->isActiveSelectForUpdate() || setPreCursorName) && isServerCursorPositioned() )
 		statement->setCursorName(cursorName);
 
 	if ( statement->getMoreResults() )

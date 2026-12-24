@@ -143,6 +143,9 @@ public:
 	OdbcStatement(OdbcConnection *connect, int statementNumber);
 	~OdbcStatement();
 	void close();
+	// Whether the row of the application is the row of the cursor in the server.
+	// The rows of a static cursor and of a rowset are read ahead.
+	bool isServerCursorPositioned(){ return !isStaticCursor() && applicationRowDescriptor->headArraySize <= 1; }
 	bool isStaticCursor(){ return cursorType != SQL_CURSOR_FORWARD_ONLY && cursorScrollable == SQL_SCROLLABLE || isResultSetFromSystemCatalog; }
 	int getCurrentFetched(){ return countFetched; }
 	bool getSchemaFetchData(){ return applicationRowDescriptor->headBindType != 0; }
