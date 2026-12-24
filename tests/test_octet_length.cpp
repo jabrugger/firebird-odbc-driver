@@ -235,8 +235,9 @@ TEST_F(OctetLengthTest, OtherMultibyteCharacterSets) {
                 EXPECT_TRUE(SQL_SUCCEEDED(Send("INSERT INTO ODBC_TEST_OCTETS VALUES (" + std::to_string(id) + ", ?)", SQL_C_CHAR,
                                                Times(count, c.character), piece))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
                 EXPECT_EQ(state, count == 10 ? "" : "01004");
-                EXPECT_EQ(Read("SELECT HEX_ENCODE(CAST(V AS VARCHAR(40) CHARACTER SET OCTETS)) FROM ODBC_TEST_OCTETS WHERE ID = " + std::to_string(id)),
-                          Times(10, c.utf8));
+                // Compared by the server with the bytes in UTF-8 (HEX_ENCODE needs Firebird 4)
+                EXPECT_EQ(Read("SELECT COUNT(*) FROM ODBC_TEST_OCTETS WHERE ID = " + std::to_string(id) +
+                               " AND CAST(V AS VARCHAR(40) CHARACTER SET OCTETS) = X'" + Times(10, c.utf8) + "'"), "1");
             }
 }
 
