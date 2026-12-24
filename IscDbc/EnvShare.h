@@ -27,6 +27,7 @@
 #define _EnvShare_H_
 
 #include <string.h>
+#include <mutex>
 #include "Connection.h"
 #include "ListParamTransaction.h"
 
@@ -44,7 +45,7 @@ public:
 	void commitRetaining();
 	void rollbackRetaining();
 	void	startTransaction();
-	int		getCountConnection () { return countConnection; }
+	int		getCountConnection ();
 	void	sqlEndTran(int operation);
 
 	bool	addConnection (IscConnection * connect);
@@ -53,6 +54,17 @@ public:
 	void	clear();
 	void	commit();
 	void	rollback();
+
+	// Serializes the shared transaction's lifecycle from the ODBC layer: the
+	// guard that protects statement operations on a shared connection also
+	// takes this lock, so no member executes while another ends the shared
+	// ITransaction. Lock order: environment -> connection -> EnvShare.
+	void	lockShare();
+	void	unlockShare();
+
+	// True if any member connection has an open cursor (so the shared
+	// transaction must be retained, not committed/rolled back for good).
+	bool	hasActiveCursor();
 
 	void	addParamTransactionToList( CNodeParamTransaction &par );
 	bool	findParamTransactionFromList( CNodeParamTransaction &par );
@@ -65,6 +77,16 @@ public:
 
 	ListParamTransaction *listTransaction;
 	JString			databaseServerName;
+
+private:
+	// Serializes the shared mutable state of the environment share: the
+	// connections[] array, countConnection, transactionHandle and the
+	// transaction parameter list. Every connection that opts into a shared
+	// transaction (SQL_ATTR_HANDLE_DBC_SHARE) touches this state concurrently,
+	// so add/remove/start/commit/rollback and the searches all lock it.
+	// Recursive because commit()/rollback() call endTransaction() and
+	// removeConnection() calls rollback().
+	std::recursive_mutex	mutex;
 };
 
 }; // end namespace IscDbcLibrary

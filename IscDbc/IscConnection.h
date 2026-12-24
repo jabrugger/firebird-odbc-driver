@@ -102,6 +102,8 @@ public:
 	EnvironmentShare* getEnvironmentShare();
 	virtual void connectionToEnvShare();
 	virtual void connectionFromEnvShare();
+	virtual bool isSharedTransaction() override;
+	bool hasActiveCursor();
 	int	getUseAppOdbcVersion () { return useAppOdbcVersion; }
 	void setUseAppOdbcVersion ( int appOdbcVersion ) { useAppOdbcVersion = appOdbcVersion; }
 	JString getDatabaseServerName();

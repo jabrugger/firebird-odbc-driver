@@ -53,13 +53,24 @@ EnvShare::~EnvShare()
 
 void EnvShare::clear()
 {
+	std::lock_guard<std::recursive_mutex> lock(mutex);
+
 	memset( connections, 0, sizeof (connections) );
 	countConnection = 0;
 	transactionHandle = NULL;
 }
 
+int EnvShare::getCountConnection()
+{
+	std::lock_guard<std::recursive_mutex> lock(mutex);
+
+	return countConnection;
+}
+
 bool EnvShare::addConnection (IscConnection * connect)
 {
+	std::lock_guard<std::recursive_mutex> lock(mutex);
+
 	if ( countConnection >= MAX_COUNT_DBC_SHARE )
 		return false;
 	
@@ -79,6 +90,8 @@ bool EnvShare::addConnection (IscConnection * connect)
 
 void EnvShare::removeConnection (IscConnection * connect)
 {
+	std::lock_guard<std::recursive_mutex> lock(mutex);
+
 	for (int i = 0; i < countConnection; i++ )
 		if ( connections[i] == connect )
 		{
@@ -101,6 +114,8 @@ void EnvShare::removeConnection (IscConnection * connect)
 // Forgets the finished transaction in every connection that joined it.
 void EnvShare::endTransaction()
 {
+	std::lock_guard<std::recursive_mutex> lock(mutex);
+
 	transactionHandle = nullptr;
 
 	for (int i = 0; i < countConnection; i++ )
@@ -113,6 +128,8 @@ void EnvShare::endTransaction()
 
 void EnvShare::startTransaction()
 {
+	std::lock_guard<std::recursive_mutex> lock(mutex);
+
 	if ( transactionHandle )
 		return;
 
@@ -153,19 +170,62 @@ void EnvShare::startTransaction()
 
 void EnvShare::sqlEndTran(int operation)
 {
-	switch (operation)
-	{
-	case 0: // SQL_COMMIT
-		commit();
-		break;
+	std::lock_guard<std::recursive_mutex> lock(mutex);
 
-	case 1: // SQL_ROLLBACK
-		rollback();
+	// Behave like a single connection's commitAuto/rollbackAuto: if any member
+	// has an open cursor the shared transaction is retained so the cursor and
+	// statement stay coherent; otherwise it is ended for good.
+	if ( hasActiveCursor() )
+	{
+		switch (operation)
+		{
+		case 0: // SQL_COMMIT
+			commitRetaining();
+			break;
+
+		case 1: // SQL_ROLLBACK
+			rollbackRetaining();
+		}
 	}
+	else
+	{
+		switch (operation)
+		{
+		case 0: // SQL_COMMIT
+			commit();
+			break;
+
+		case 1: // SQL_ROLLBACK
+			rollback();
+		}
+	}
+}
+
+void EnvShare::lockShare()
+{
+	mutex.lock();
+}
+
+void EnvShare::unlockShare()
+{
+	mutex.unlock();
+}
+
+bool EnvShare::hasActiveCursor()
+{
+	std::lock_guard<std::recursive_mutex> lock(mutex);
+
+	for (int i = 0; i < countConnection; i++ )
+		if ( connections[i]->hasActiveCursor() )
+			return true;
+
+	return false;
 }
 
 void EnvShare::commit()
 {
+	std::lock_guard<std::recursive_mutex> lock(mutex);
+
 	if ( transactionHandle && countConnection )
 	{
 		CFbDll *GDS = connections[0]->GDS;
@@ -186,6 +246,8 @@ void EnvShare::commit()
 
 void EnvShare::rollback()
 {
+	std::lock_guard<std::recursive_mutex> lock(mutex);
+
 	if ( transactionHandle && countConnection )
 	{
 		CFbDll *GDS = connections[0]->GDS;
@@ -209,6 +271,8 @@ void EnvShare::rollback()
 
 void EnvShare::commitRetaining()
 {
+	std::lock_guard<std::recursive_mutex> lock(mutex);
+
 	if ( transactionHandle && countConnection )
 	{
 		CFbDll *GDS = connections[0]->GDS;
@@ -227,6 +291,8 @@ void EnvShare::commitRetaining()
 
 void EnvShare::rollbackRetaining()
 {
+	std::lock_guard<std::recursive_mutex> lock(mutex);
+
 	if ( transactionHandle && countConnection )
 	{
 		CFbDll *GDS = connections[0]->GDS;
@@ -245,6 +311,8 @@ void EnvShare::rollbackRetaining()
 
 void EnvShare::addParamTransactionToList( CNodeParamTransaction &par )
 {
+	std::lock_guard<std::recursive_mutex> lock(mutex);
+
 	int node;
 
 	if ( !listTransaction )
@@ -257,6 +325,8 @@ void EnvShare::addParamTransactionToList( CNodeParamTransaction &par )
 
 bool EnvShare::findParamTransactionFromList( CNodeParamTransaction &par )
 {
+	std::lock_guard<std::recursive_mutex> lock(mutex);
+
 	if ( !listTransaction )
 		return false;
 
@@ -270,6 +340,8 @@ bool EnvShare::findParamTransactionFromList( CNodeParamTransaction &par )
 
 JString EnvShare::getDatabaseServerName()
 {
+	std::lock_guard<std::recursive_mutex> lock(mutex);
+
 	if ( databaseServerName.IsEmpty() )
 	{
 		ULONG nSize = 256;

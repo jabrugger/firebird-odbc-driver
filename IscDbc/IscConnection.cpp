@@ -647,7 +647,7 @@ void IscConnection::parseReservingTable( char *& string, char *& tpbBuffer, shor
 	char *beg = tpbBuffer + 2;
 	char *end;
 	char quote;
-	char delimiter = *metaData->getIdentifierQuoteString();
+	char delimiter = *getMetaData()->getIdentifierQuoteString();
 	delimiter = delimiter == ' ' || attachment->databaseDialect < 3 ? 0 : delimiter;
 	bool autoQuoted = delimiter && attachment->autoQuotedIdentifier;
 
@@ -1332,7 +1332,7 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 	int statusQuote = 0;
 	int statusBracket = 0;
 	char quote;
-	char delimiter = *metaData->getIdentifierQuoteString();
+	char delimiter = *getMetaData()->getIdentifierQuoteString();
 	delimiter = delimiter == ' ' || attachment->databaseDialect < 3 ? 0 : delimiter;
 
 	bool autoRemoveSchemaFromIdentifier = attachment->useSchemaIdentifier == 1;
@@ -2189,6 +2189,21 @@ void IscConnection::connectionFromEnvShare()
 	shareConnected = false;
 }
 
+bool IscConnection::isSharedTransaction()
+{
+	return shareConnected;
+}
+
+bool IscConnection::hasActiveCursor()
+{
+	FOR_OBJECTS (IscStatement*, statement, &statements)
+		if ( statement->isActiveCursor() )
+			return true;
+	END_FOR;
+
+	return false;
+}
+
 JString IscConnection::getDatabaseServerName()
 {
 	if ( attachment->databaseServerName.IsEmpty() )
@@ -2240,6 +2255,15 @@ CallableStatement* IscConnection::prepareCall(const char * sqlString)
 
 void IscConnection::commitAuto()
 {
+	// The shared transaction is one ITransaction used by every member, so the
+	// decision to retain (any member has an open cursor) must look at all of
+	// them, not just this connection's statements.
+	if ( shareConnected )
+	{
+		environmentShare.sqlEndTran(0); // SQL_COMMIT
+		return;
+	}
+
 	bool callRetaining = false;
 
 	FOR_OBJECTS (IscStatement*, statement, &statements)
@@ -2257,6 +2281,12 @@ void IscConnection::commitAuto()
 
 void IscConnection::rollbackAuto()
 {
+	if ( shareConnected )
+	{
+		environmentShare.sqlEndTran(1); // SQL_ROLLBACK
+		return;
+	}
+
 	bool callRetaining = false;
 
 	FOR_OBJECTS (IscStatement*, statement, &statements)
