@@ -81,6 +81,7 @@ private:
 	template<typename Number, typename Character>
 	int integerToText(DescRecord* from, DescRecord* to);
 	template<class Character> int putNumberText(DescRecord* to, SQLLEN* indicator, const Character* start, size_t count, size_t whole);
+	template<class Character> int numericToText(DescRecord* from, DescRecord* to);
 	template<class Number, class Character> int floatToText(DescRecord* from, DescRecord* to);
 	int fractionLost(const DescRecord* to);
 	template<typename Target, typename Source>
@@ -220,6 +221,8 @@ public:
 	int convTagNumericToFloat(DescRecord * from, DescRecord * to);
 	int convTagNumericToDouble(DescRecord * from, DescRecord * to);
 	int convTagNumericToBigint(DescRecord * from, DescRecord * to);
+	int convTagNumericToString(DescRecord * from, DescRecord * to);
+	int convTagNumericToStringW(DescRecord * from, DescRecord * to);
 
 // Date
 	int convDateToLong(DescRecord * from, DescRecord * to);

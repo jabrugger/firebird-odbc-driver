@@ -94,6 +94,9 @@ public:
 							SQLSMALLINT *TypePtr, SQLSMALLINT *SubTypePtr, SQLLEN *LengthPtr, SQLSMALLINT *PrecisionPtr, 
 							SQLSMALLINT *ScalePtr, SQLSMALLINT *NullablePtr);
 	DescRecord* getDescribedRecord( int recNumber );
+	SQLSMALLINT getConciseSqlType( DescRecord *record );
+	static SQLSMALLINT verboseSqlType( int conciseSqlType );
+	static SQLSMALLINT datetimeIntervalCodeOf( int conciseSqlType );
 	SQLLEN getOctetLength( int recNumber, DescRecord *record );
 	SQLRETURN sqlSetDescRec( SQLSMALLINT recNumber, SQLSMALLINT type, SQLSMALLINT subType, SQLLEN length,
 							SQLSMALLINT	precision, SQLSMALLINT scale, SQLPOINTER dataPtr, 

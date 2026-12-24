@@ -228,3 +228,83 @@ TEST_F(BinaryParameterTest, DataAtExecution) {
     ASSERT_TRUE(SQL_SUCCEEDED(SQLParamData(hStmt, &token))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
     EXPECT_EQ(Stored(), "8:01000261FF000304;");
 }
+
+// ===== SQL_NUMERIC_STRUCT parameters =====
+
+class NumericStructTest : public OdbcConnectedTest {
+protected:
+    // The digits are the magnitude, as an integer
+    static SQL_NUMERIC_STRUCT Number(const char* digits, int scale, bool negative = false) {
+        SQL_NUMERIC_STRUCT number = {};
+        number.precision = 38;
+        number.scale = (SQLSCHAR)scale;
+        number.sign = negative ? 0 : 1;
+        for (; *digits; ++digits) {
+            unsigned carry = *digits - '0';
+            for (auto& byte : number.val) {
+                carry += byte * 10u;
+                byte = (SQLCHAR)carry;
+                carry >>= 8;
+            }
+        }
+        return number;
+    }
+
+    // What the server has after the parameter was stored in a column of the type
+    std::string Store(const char* type, SQL_NUMERIC_STRUCT number) {
+        TempTable table(this, "ODBC_TEST_NUMSTRUCT", (std::string("V ") + type).c_str());
+        ReallocStmt();
+        SQLLEN ind = sizeof(number);
+        SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_NUMERIC, SQL_NUMERIC, 38, number.scale, &number, sizeof(number), &ind);
+        const SQLRETURN rc = SQLExecDirect(hStmt, (SQLCHAR*)"INSERT INTO ODBC_TEST_NUMSTRUCT VALUES (?)", SQL_NTS);
+        std::string result;
+        if (!SQL_SUCCEEDED(rc))
+            result = GetSqlState(SQL_HANDLE_STMT, hStmt);
+        else {
+            ReallocStmt();
+            ExecDirect("SELECT CAST(V AS VARCHAR(60)) FROM ODBC_TEST_NUMSTRUCT");
+            char text[61] = {};
+            if (SQL_SUCCEEDED(SQLFetch(hStmt)))
+                SQLGetData(hStmt, 1, SQL_C_CHAR, text, sizeof(text), nullptr);
+            result = text;
+        }
+        ReallocStmt();
+        return result;
+    }
+};
+
+TEST_F(NumericStructTest, IntoNumericColumns) {
+    EXPECT_EQ(Store("NUMERIC(18,2)", Number("125", 2)), "1.25");
+    EXPECT_EQ(Store("NUMERIC(18,2)", Number("125", 2, true)), "-1.25");
+    EXPECT_EQ(Store("NUMERIC(18,2)", Number("5", 0)), "5.00");
+    EXPECT_EQ(Store("NUMERIC(18,2)", Number("5", -3)), "5000.00");
+    EXPECT_EQ(Store("NUMERIC(18,2)", Number("1256", 3)), "1.26");
+    EXPECT_EQ(Store("NUMERIC(18,2)", Number("0", 0)), "0.00");
+    EXPECT_EQ(Store("BIGINT", Number("9223372036854775807", 0)), "9223372036854775807");
+    EXPECT_EQ(Store("BIGINT", Number("9223372036854775808", 0, true)), "-9223372036854775808");
+    // More digits than 64 bits, but a value that fits
+    EXPECT_EQ(Store("BIGINT", Number("12300000000000000000000", 20)), "123");
+}
+
+// These used to store another number without any warning
+TEST_F(NumericStructTest, OutOfRangeIsAnError) {
+    EXPECT_EQ(Store("NUMERIC(18,2)", Number("999999999999999999", 0)), "22003");
+    EXPECT_EQ(Store("BIGINT", Number("9223372036854775808", 0)), "22003");
+    EXPECT_EQ(Store("INTEGER", Number("2147483648", 0)), "22003");
+}
+
+TEST_F(NumericStructTest, IntoTextColumns) {
+    EXPECT_EQ(Store("VARCHAR(50)", Number("125", 2)), "1.25");
+    EXPECT_EQ(Store("VARCHAR(50)", Number("5", 3, true)), "-0.005");
+    EXPECT_EQ(Store("VARCHAR(50)", Number("5", -2)), "500");
+    EXPECT_EQ(Store("VARCHAR(50)", Number("0", 2, true)), "0.00");
+    EXPECT_EQ(Store("VARCHAR(50)", Number("99999999999999999999999999999999999999", 4)),
+              "9999999999999999999999999999999999.9999");
+    EXPECT_EQ(Store("VARCHAR(50) CHARACTER SET UTF8", Number("125", 2)), "1.25");
+    EXPECT_EQ(Store("VARCHAR(3)", Number("125", 2)), "22001");
+}
+
+TEST_F(NumericStructTest, IntoDoublePrecision) {
+    EXPECT_DOUBLE_EQ(atof(Store("DOUBLE PRECISION", Number("125", 2, true)).c_str()), -1.25);
+    EXPECT_DOUBLE_EQ(atof(Store("DOUBLE PRECISION", Number("100000000000000000000000000000", 0)).c_str()), 1e29);
+}

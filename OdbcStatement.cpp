@@ -202,6 +202,7 @@ OdbcStatement::OdbcStatement(OdbcConnection *connect, int statementNumber)
 	enFetch = NoneFetch;
     parameterNeedData = 0;	
 	maxRows = 0;
+	forwardRowsFetched = 0;
 	maxLength = 0;
 	applicationRowDescriptor = connection->allocDescriptor (odtApplicationRow);
 	saveApplicationRowDescriptor = applicationRowDescriptor;
@@ -297,6 +298,7 @@ inline StatementMetaData* OdbcStatement::getStatementMetaDataIRD()
 
 void OdbcStatement::clearErrors()
 {
+	sqlDiagRowCount = 0;	// also without messages: a call that affects no rows
 	if ( infoPosted )
 		OdbcObject::clearErrors();
 }
@@ -638,13 +640,14 @@ void OdbcStatement::setResultSet(ResultSet * results, bool fromSystemCatalog)
 	eof = false;
 	countFetched = 0;
 	rowNumber = 0;
+	forwardRowsFetched = 0;
 	indicatorRowNumber = 0;
 	lastRowsetSize = 0;
 	rowNumberParamArray = 0;
 
 	if ( fromSystemCatalog )
 	{
-		setCursorRowCount(resultSet->getCountRowsStaticCursor());
+		setCursorRowCount(limitRowCount(resultSet->getCountRowsStaticCursor()));
 	}
 }
 
@@ -866,6 +869,11 @@ SQLRETURN OdbcStatement::fetchData()
 
 		if ( !eof )
 		{
+			// SQL_ATTR_MAX_ROWS limits the whole result set, not one rowset
+			int nRowLimit = nCountRow;
+			if ( maxRows > 0 && nRowLimit > maxRows - forwardRowsFetched )
+				nRowLimit = maxRows - forwardRowsFetched;
+
 			int rowBindType = applicationRowDescriptor->headBindType;
 			SQLLEN	bindOffsetPtrTmp = bindOffsetPtr ? *bindOffsetPtr : 0;
 			bindOffsetPtr = &bindOffsetPtrTmp;
@@ -873,18 +881,16 @@ SQLRETURN OdbcStatement::fetchData()
 			if ( schemaFetchData )
 			{
 				convert->setBindOffsetPtrTo(bindOffsetPtr, bindOffsetPtr);
-				while ( nRow < nCountRow && (resultSet->*fetchNext)() )
+				while ( nRow < nRowLimit && (resultSet->*fetchNext)() )
 				{
 					++countFetched;
 					++rowNumber; // Should stand only here!!!
+					++forwardRowsFetched;
 
 					results.record(statusPtr, nRow, fetchRetData == SQL_RD_ON ? returnData() : SQL_SUCCESS);
 					
 					bindOffsetPtrTmp += rowBindType;
 					++nRow;
-
-					if (maxRows && nRow == maxRows)
-						break;
 				}
 			}
 			else // if ( schemaExtendedFetchData )
@@ -894,19 +900,17 @@ SQLRETURN OdbcStatement::fetchData()
 				SQLLEN	bindOffsetPtrData = 0;
 				SQLLEN	bindOffsetPtrInd = rowBindOffsetBase;
 				convert->setBindOffsetPtrTo(&bindOffsetPtrData, &bindOffsetPtrInd);
-				while ( nRow < nCountRow && (resultSet->*fetchNext)() )
+				while ( nRow < nRowLimit && (resultSet->*fetchNext)() )
 				{
 					++countFetched;
 					++rowNumber; // Should stand only here!!!
+					++forwardRowsFetched;
 
 					results.record(statusPtr, nRow, fetchRetData == SQL_RD_ON ? returnDataFromExtendedFetch() : SQL_SUCCESS);
 					
 					bindOffsetPtrInd += sizeof(SQLLEN);
 					++bindOffsetPtrTmp;
 					++nRow;
-					
-					if ( maxRows && nRow == maxRows )
-						break;
 				}
 			}
 
@@ -1211,9 +1215,6 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 
 					bindOffsetPtrTmp += rowBindType;
 					++nRow;
-
-					if (maxRows && nRow == maxRows)
-						break;
 				}
 			}
 			else
@@ -1234,9 +1235,6 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 					bindOffsetPtrInd += sizeof(SQLLEN);
 					++bindOffsetPtrTmp;
 					++nRow;
-					
-					if ( maxRows && nRow == maxRows )
-						break;
 				}
 			}
 			
@@ -1399,6 +1397,7 @@ SQLRETURN OdbcStatement::sqlSetPos (SQLUSMALLINT row, SQLUSMALLINT operation, SQ
 	case SQL_REFRESH:
 	case SQL_UPDATE:
 	case SQL_DELETE:
+	case SQL_ADD:
 		return sqlReturn( SQL_ERROR, "HYC00", "Optional feature not implemented" );
 	default:
 		return sqlReturn( SQL_ERROR, "HY092", "Invalid attribute/option identifier" );
@@ -1423,6 +1422,7 @@ SQLRETURN OdbcStatement::sqlBulkOperations( int operation )
 				*this << bulkInsert;
 
 			bulkInsert->statement->rollbackLocal();
+			sqlDiagRowCount = 0;	// no row is left
 		}
 
 		postError(state, ex);
@@ -1522,6 +1522,8 @@ SQLRETURN OdbcStatement::sqlBulkOperations( int operation )
 
 			if ( connection->autoCommit )
 				bulkInsert->statement->commitLocal();
+
+			sqlDiagRowCount = bulkInsert->sqlDiagRowCount;
 
 			if ( bulkInsert->infoPosted )
 				*this << bulkInsert;
@@ -2507,8 +2509,10 @@ SQLRETURN OdbcStatement::sqlBindParameter(int parameter, int type, int cType,
 		imprec->parameterType = type; // SQL_PARAM_INPUT, SQL_PARAM_OUTPUT, SQL_PARAM_INPUT_OUTPUT
 		imprec->type = sqlType;
 		imprec->conciseType = sqlType;
+		imprec->datetimeIntervalCode = 0;
 		imprec->isDefined = false;
 		imprec->isPrepared = false;
+		imprec->isBoundParam = true;
 
 		switch (sqlType)
 		{
@@ -2520,6 +2524,9 @@ SQLRETURN OdbcStatement::sqlBindParameter(int parameter, int type, int cType,
 		 case SQL_CHAR:
 		 case SQL_VARCHAR:
 		 case SQL_LONGVARCHAR:
+		 case SQL_WCHAR:
+		 case SQL_WVARCHAR:
+		 case SQL_WLONGVARCHAR:
 		 case SQL_BINARY:
 		 case SQL_VARBINARY:
 		 case SQL_LONGVARBINARY:
@@ -2534,6 +2541,23 @@ SQLRETURN OdbcStatement::sqlBindParameter(int parameter, int type, int cType,
 		 case SQL_FLOAT:
 		 case SQL_DOUBLE:
 			 imprec->precision = precision;
+			 break;
+		}
+
+		switch (sqlType)
+		{
+		 case SQL_CHAR:
+		 case SQL_VARCHAR:
+		 case SQL_LONGVARCHAR:
+		 case SQL_BINARY:
+		 case SQL_VARBINARY:
+		 case SQL_LONGVARBINARY:
+			 imprec->octetLength = precision;
+			 break;
+		 case SQL_WCHAR:
+		 case SQL_WVARCHAR:
+		 case SQL_WLONGVARCHAR:
+			 imprec->octetLength = precision * (int)sizeof( SQLWCHAR );
 			 break;
 		}
 
@@ -3122,6 +3146,13 @@ bool OdbcStatement::registerOutParameter()
 	return true;
 }
 
+// Only these C types are passed to a BLOB in pieces; any other value is
+// converted by the SQLPutData call that supplies it.
+static bool isStreamedType( int conciseType )
+{
+	return conciseType == SQL_C_CHAR || conciseType == SQL_C_WCHAR || conciseType == SQL_C_BINARY;
+}
+
 // Each set of an array has its own indicators.
 void OdbcStatement::setDataAtExec( bool arrayColumnWiseBinding )
 {
@@ -3215,7 +3246,7 @@ SQLRETURN OdbcStatement::inputParam( bool arrayColumnWiseBinding, bool newParamS
 							return sqlReturn(SQL_ERROR, "HY010", "Missing parameter indicator");
 						*(short*)target->indicatorPtr = SQL_NULL_DATA;
 					}
-					else if (record->isBlobOrArray)
+					else if (record->isBlobOrArray && isStreamedType(record->conciseType))
 					{
 						const SQLRETURN rc = transferDataToBlobParam(record);
 						if (!SQL_SUCCEEDED(rc)) return rc;
@@ -3263,10 +3294,7 @@ SQLRETURN OdbcStatement::executeStatement()
 		return ret;
 
 	statement->executeStatement();
-	if (statement->isActiveModify())
-		sqlDiagRowCount = statement->getUpdateCount();
-	else if (statement->isActiveSelect())
-		sqlDiagRowCount = -1;
+	sqlDiagRowCount = statement->getUpdateCount();	// -1 for a query
 
 	if ( statement->isActiveSelectForUpdate() || setPreCursorName )
 		statement->setCursorName(cursorName);
@@ -3277,7 +3305,7 @@ SQLRETURN OdbcStatement::executeStatement()
 	if ( statement->isActiveSelect() && isStaticCursor() )
 	{
 		resultSet->readStaticCursor(); 
-		setCursorRowCount(resultSet->getCountRowsStaticCursor());
+		setCursorRowCount(limitRowCount(resultSet->getCountRowsStaticCursor()));
 	}
 	else if ( statement->isActiveModify() && statement->getUpdateCount() <= 0 )
 	{
@@ -3334,12 +3362,14 @@ SQLRETURN OdbcStatement::executeStatementParamArray()
 	{
 		*rowCountPt = rowNumberParamArray = 0;
 		updateCountParamArray = 0;
-		sqlDiagRowCount = 0;
 
 		if ( statusPtr )
 			for ( int n = 0; n < nCountRow; ++n )
 				statusPtr[n] = SQL_PARAM_UNUSED;
 	}
+
+	// SQLParamData has cleared the field: count the sets done before it, too
+	sqlDiagRowCount = updateCountParamArray;
 
 	while ( rowNumberParamArray < nCountRow )
 	{
@@ -3396,7 +3426,7 @@ SQLRETURN OdbcStatement::executeStatementParamArray()
 		isProcedureSetDone = isProcedureArray;
 		const int updateCount = statement->getUpdateCount();
 		updateCountParamArray += updateCount;
-		sqlDiagRowCount += updateCount;
+		sqlDiagRowCount = updateCount >= 0 ? updateCountParamArray : -1;	// -1: not known, as in SQLRowCount
 
 		if ( statusPtr )
 			statusPtr[rowNumberParamArray] = ret == SQL_SUCCESS_WITH_INFO ? SQL_PARAM_SUCCESS_WITH_INFO : SQL_PARAM_SUCCESS;
@@ -3429,6 +3459,7 @@ SQLRETURN OdbcStatement::executeProcedure()
 	if ( (ret = executeProcedureParamSet( ret ), ret) && ret != SQL_SUCCESS_WITH_INFO )
 		return ret;
 
+	sqlDiagRowCount = statement->getUpdateCount();
 	setProcedureResultSet();
 	return ret;
 }
@@ -3719,7 +3750,7 @@ SQLRETURN OdbcStatement::sqlPutData(SQLPOINTER value, SQLLEN size) try
 
 	const bool wide = binding->conciseType == SQL_C_WCHAR;
 	const bool text = wide || binding->conciseType == SQL_C_CHAR;
-	const bool variable = text || binding->conciseType == SQL_C_BINARY;
+	const bool variable = isStreamedType(binding->conciseType);
 	if (putState == PutState::Null ||
 		(putState == PutState::Data && (size == SQL_NULL_DATA || size == SQL_DEFAULT_PARAM)))
 		return sqlReturn(SQL_ERROR, "HY020", "Attempt to concatenate a null value");
@@ -3797,9 +3828,9 @@ SQLRETURN OdbcStatement::sqlPutData(SQLPOINTER value, SQLLEN size) try
 	}
 
 	SQLRETURN rc = SQL_SUCCESS;
-	if (binding->isBlobOrArray)
+	if (binding->isBlobOrArray && variable)
 	{
-		if (!binding->dataBlobPtr || !variable)
+		if (!binding->dataBlobPtr)
 			return sqlReturn(SQL_ERROR, "07006", "Unsupported BLOB input type");
 		if (!binding->startedTransfer) binding->beginBlobDataTransfer();
 		if (size) binding->putBlobSegmentData((int)size, value);
@@ -4323,9 +4354,16 @@ SQLRETURN OdbcStatement::sqlColAttribute( int column, int fieldId, SQLPOINTER at
 				value = metaData->getColumnCount();
 			break;
 
-		case SQL_DESC_TYPE:
 		case SQL_DESC_CONCISE_TYPE:
 			value = metaData->getColumnType (column, realSqlType);
+			break;
+
+		case SQL_DESC_TYPE:
+			value = OdbcDesc::verboseSqlType( metaData->getColumnType (column, realSqlType) );
+			break;
+
+		case SQL_DESC_DATETIME_INTERVAL_CODE:
+			value = OdbcDesc::datetimeIntervalCodeOf( metaData->getColumnType (column, realSqlType) );
 			break;
 
 		case SQL_COLUMN_LENGTH:		// ODBC 2: the size of the transferred data
