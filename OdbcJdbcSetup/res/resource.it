@@ -4,13 +4,13 @@ IDS_DLG_TITLE_SETUP, // "Firebird ODBC Setup"
 	"Impostazioni per ODBC Firebird"
 ,
 IDS_BUTTON_FIND_FILE, // "Browse"
-	"Scegli / Cerca"
+	"Sfoglia"
 ,
 IDS_CHECK_READ, // "read (default write)"
-	"read (default write)"
+	"Sola lettura"
 ,
 IDS_CHECK_NOWAIT, // "nowait (default wait)"
-	"nowait (default wait)"
+	"Non attendere i blocchi"
 ,
 IDS_BUTTON_OK, // ""
 	"Conferma"
@@ -19,19 +19,19 @@ IDS_BUTTON_CANCEL, // "Cancel"
 	"Annulla"
 ,
 IDS_STATIC_DSN, // "Data Source Name (DSN)"
-	"Nome della sorgente dei dati (DSN)"
+	"Nome origine dati (DSN)"
 ,
 IDS_STATIC_DESCRIPTION, // "Description"
-	"Description"
+	"Descrizione"
 ,
 IDS_STATIC_DATABASE, // "Database"
 	"Database"
 ,
 IDS_STATIC_ACCOUNT, // "Database Account"
-	"Utente del Database"
+	"Utente"
 ,
 IDS_STATIC_PASSWORD, // "Password"
-	"Parola d'ordine"
+	"Password"
 ,
 IDS_STATIC_DRIVER, // "Driver"
 	"Interfaccia (Driver)"
@@ -40,31 +40,31 @@ IDS_STATIC_ROLE, // "Role"
 	"Ruolo"
 ,
 IDS_STATIC_CHARSET, // "Character Set"
-	"Set di Caratteri"
+	"Set di caratteri"
 ,
 IDS_GROUPBOX_OPTIONS, // "Options"
 	"Opzioni"
 ,
 IDS_GROUPBOX_INIT_TRANSACTION, // "Initializing transaction"
-	" Come inizializzare le transazioni "
+	"Transazioni"
 ,
 IDS_STATIC_CLIENT, // "Client"
-	"Client DLL"
+	"Libreria client (facoltativa)"
 ,
 IDS_GROUPBOX_DIALECT, // "Dialect"
-	" Dialetto "
+	"Dialetto"
 ,
 IDS_GROUPBOX_EXT_PROPERTY, // "Extend property identifier"
-	" Proprieta estese identificatori "
+	"Identificatori"
 ,
 IDS_CHECK_QUOTED, // "quoted identifiers"
-	"identificatori tra doppi apici"
+	"Consenti identificatori tra virgolette"
 ,
 IDS_CHECK_SENSITIVE, // "sensitive identifier"
-	"identificatori sensibili"
+	"Distingui maiuscole e minuscole"
 ,
 IDS_CHECK_AUTOQUOTED, // "autoquoted identifier"
-	"identificatori auto quotati"
+	"Aggiungi le virgolette automaticamente"
 ,
 IDS_BUTTON_TEST_CONNECTION, // "Test connection"
 	"Prova connessione"
@@ -145,29 +145,32 @@ IDS_ERROR_MESSAGE_20, // "Open database '%s' failed"
 	"Open database '%s' failed"
 ,
 IDS_BUTTON_SERVICES, // "Services"
-	"Services"
+	"Servizi"
 ,
 IDS_USESCHEMA_NULL, // "Set null field SCHEMA"
-	"Set null field SCHEMA"
+	"Lascia vuoto lo schema"
 ,
 IDS_USESCHEMA_DEL, // "Remove SCHEMA from SQL query"
-	"Remove SCHEMA from SQL query"
+	"Rimuovi lo schema dal codice SQL"
 ,
 IDS_USESCHEMA_FULL, // "Use full SCHEMA"
-	"Use full SCHEMA"
+	"Usa lo schema"
 ,
 IDS_STATIC_LOCKTIMEOUT, // "lock timeout"
-	"lock timeout"
+	"Attesa massima, in secondi"
 ,
 IDS_CHECK_SFTHREAD, // "safe thread"
-	"safe thread"
+	"Sicuro con i thread (consigliato)"
 ,
 IDS_BUTTON_CLOSE,
 	""
 ,
 IDS_CHECK_COMPAT_MODE,
-	"Abilita la modalita di compatibilita FB4+"
+	"Compatibilità con i tipi di Firebird 4+"
 ,
 IDS_CHECK_WIRE_COMPRESSION,
-	"Abilita la compressione"
+	"Comprimi il traffico di rete"
+,
+IDS_CHECK_COMPAT_ON, // "Enabled"
+	"Attiva"
 }

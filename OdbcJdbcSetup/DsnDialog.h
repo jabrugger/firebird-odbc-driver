@@ -24,6 +24,8 @@
 // DsnDialog.h : header file
 //
 
+#include "../DialogText.h"
+
 namespace OdbcJdbcSetupLibrary {
 
 using namespace classJString;
@@ -38,7 +40,7 @@ struct TranslateString
 	} table[64];
 };
 
-#define _TR( id, msg ) ( currentCP == -1 ? msg : translate[currentCP].table[id].string )
+#define _TR( id, msg ) ( currentCP == -1 ? msg : dialogText( translate[currentCP].table[id].string, msg ) )
 
 /////////////////////////////////////////////////////////////////////////////
 // CDsnDialog dialog
@@ -55,7 +57,6 @@ public:
 				const char **useShemasIdentifier );
 
 // Dialog Data
-	enum { IDD = IDD_DSN_PROPERTIES };
 	HWND    m_hWndParent;
 	HWND    m_hWndDlg;
 	JString	m_database;

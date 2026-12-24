@@ -7,10 +7,10 @@ IDS_BUTTON_FIND_FILE, // "Browse"
 	"Browse"
 ,
 IDS_CHECK_READ, // "read (default write)"
-	"read (default write)"
+	"Read only"
 ,
 IDS_CHECK_NOWAIT, // "nowait (default wait)"
-	"nowait (default wait)"
+	"Do not wait for locks"
 ,
 IDS_BUTTON_OK, // "OK"
 	"OK"
@@ -19,7 +19,7 @@ IDS_BUTTON_CANCEL, // "Cancel"
 	"Cancel"
 ,
 IDS_STATIC_DSN, // "Data Source Name (DSN)"
-	"Data Source Name (DSN)"
+	"Data source name (DSN)"
 ,
 IDS_STATIC_DESCRIPTION, // "Description"
 	"Description"
@@ -28,7 +28,7 @@ IDS_STATIC_DATABASE, // "Database"
 	"Database"
 ,
 IDS_STATIC_ACCOUNT, // "Database Account"
-	"Database Account"
+	"User"
 ,
 IDS_STATIC_PASSWORD, // "Password"
 	"Password"
@@ -40,31 +40,31 @@ IDS_STATIC_ROLE, // "Role"
 	"Role"
 ,
 IDS_STATIC_CHARSET, // "Character Set"
-	"Character Set"
+	"Character set"
 ,
 IDS_GROUPBOX_OPTIONS, // "Options"
 	"Options"
 ,
 IDS_GROUPBOX_INIT_TRANSACTION, // "Transaction"
-	"Transaction"
+	"Transactions"
 ,
 IDS_STATIC_CLIENT, // "Client"
-	"Client"
+	"Client library (optional)"
 ,
 IDS_GROUPBOX_DIALECT, // "Dialect"
 	"Dialect"
 ,
 IDS_GROUPBOX_EXT_PROPERTY, // "Extended identifier properties"
-	"Extended identifier properties"
+	"Identifiers"
 ,
 IDS_CHECK_QUOTED, // "quoted identifiers"
-	"quoted identifiers"
+	"Allow quoted identifiers"
 ,
 IDS_CHECK_SENSITIVE, // "sensitive identifier"
-	"sensitive identifier"
+	"Case sensitive"
 ,
 IDS_CHECK_AUTOQUOTED, // "autoquoted identifier"
-	"autoquoted identifier"
+	"Add quotes automatically"
 ,
 IDS_BUTTON_TEST_CONNECTION, // "Test connection"
 	"Test connection"
@@ -148,26 +148,29 @@ IDS_BUTTON_SERVICES, // "Services"
 	"Services"
 ,
 IDS_USESCHEMA_NULL, // "Set null field SCHEMA"
-	"Set null field SCHEMA"
+	"Leave the schema empty"
 ,
 IDS_USESCHEMA_DEL, // "Remove SCHEMA from SQL query"
-	"Remove SCHEMA from SQL query"
+	"Remove the schema from the SQL"
 ,
 IDS_USESCHEMA_FULL, // "Use full SCHEMA"
-	"Use full SCHEMA"
+	"Use the schema"
 ,
 IDS_STATIC_LOCKTIMEOUT, // "lock timeout"
-	"lock timeout"
+	"Lock timeout, in seconds"
 ,
 IDS_CHECK_SFTHREAD, // "safe thread"
-	"Thread-Safe"
+	"Safe with threads (recommended)"
 ,
 IDS_BUTTON_CLOSE,
 	""
 ,
 IDS_CHECK_COMPAT_MODE,
-	"Enable FB4+ compatibility mode"
+	"Firebird 4+ types compatibility"
 ,
 IDS_CHECK_WIRE_COMPRESSION,
-	"Enable Compression"
+	"Compress network traffic"
+,
+IDS_CHECK_COMPAT_ON, // "Enabled"
+	"Enabled"
 }
