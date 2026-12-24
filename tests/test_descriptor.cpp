@@ -325,6 +325,28 @@ TEST_F(CopyDescCrashTest, SetDescCountAllocatesRecords) {
     SQLFreeHandle(SQL_HANDLE_DESC, hDesc);
 }
 
+// A date has a verbose type, a code, and a concise type. Any of them sets the others.
+TEST_F(CopyDescCrashTest, DateTypeByFields) {
+    SQLHDESC hDesc = SQL_NULL_HDESC;
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLAllocHandle(SQL_HANDLE_DESC, hDbc, &hDesc)));
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLSetDescField(hDesc, 1, SQL_DESC_TYPE, (SQLPOINTER)SQL_DATETIME, 0)));
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLSetDescField(hDesc, 1, SQL_DESC_DATETIME_INTERVAL_CODE, (SQLPOINTER)SQL_CODE_TIMESTAMP, 0)));
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLSetDescField(hDesc, 2, SQL_DESC_CONCISE_TYPE, (SQLPOINTER)SQL_C_TYPE_DATE, 0)));
+
+    const SQLSMALLINT expected[][3] = {{SQL_DATETIME, SQL_CODE_TIMESTAMP, SQL_C_TYPE_TIMESTAMP},
+                                       {SQL_DATETIME, SQL_CODE_DATE, SQL_C_TYPE_DATE}};
+    for (SQLSMALLINT record = 1; record <= 2; ++record) {
+        SQLSMALLINT type = 0, code = 0, concise = 0;
+        SQLGetDescField(hDesc, record, SQL_DESC_TYPE, &type, 0, nullptr);
+        SQLGetDescField(hDesc, record, SQL_DESC_DATETIME_INTERVAL_CODE, &code, 0, nullptr);
+        SQLGetDescField(hDesc, record, SQL_DESC_CONCISE_TYPE, &concise, 0, nullptr);
+        EXPECT_EQ(expected[record - 1][0], type) << record;
+        EXPECT_EQ(expected[record - 1][1], code) << record;
+        EXPECT_EQ(expected[record - 1][2], concise) << record;
+    }
+    SQLFreeHandle(SQL_HANDLE_DESC, hDesc);
+}
+
 TEST_F(CopyDescCrashTest, SetDescCountThenCopyDesc) {
     // This is the exact odbc-crusher scenario: set SQL_DESC_COUNT then SQLCopyDesc
     SQLHDESC hSrc = SQL_NULL_HDESC;

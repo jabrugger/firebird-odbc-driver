@@ -39,6 +39,15 @@ void trace (const char *msg);
 #endif
 #endif
 
+// A C++ exception must not reach the application, which may be written in
+// any language. NULL: the handle may be gone, or the call reads its errors.
+#define END_API(handle)		catch (...) { return OdbcJdbcLibrary::exceptionToError( (OdbcJdbcLibrary::OdbcObject*)(handle) ); }
+
+namespace OdbcJdbcLibrary {
+class OdbcObject;
+SQLRETURN exceptionToError( OdbcObject *object );
+}
+
 #if(DRIVER_LOCKED_LEVEL == DRIVER_LOCKED_LEVEL_ENV)
 
 #define GUARD					SafeDllThread wt

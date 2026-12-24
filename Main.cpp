@@ -104,6 +104,43 @@ void trace (const char *msg)
 
 using namespace OdbcJdbcLibrary;
 
+// Only within a catch block.
+SQLRETURN OdbcJdbcLibrary::exceptionToError( OdbcObject *object )
+{
+	if ( !object )
+		return SQL_ERROR;
+
+	try
+	{
+		object->clearErrors();	// they may be from the previous call
+		try
+		{
+			throw;
+		}
+		catch ( const std::bad_alloc& )
+		{
+			object->postError( "HY001", JString( "Memory allocation error" ) );
+		}
+		catch ( const SQLException &ex )
+		{
+			object->postError( "HY000", ex );
+		}
+		catch ( const std::exception &ex )
+		{
+			object->postError( "HY000", ex );
+		}
+		catch ( ... )
+		{
+			object->postError( "HY000", JString( "Unexpected error" ) );
+		}
+	}
+	catch ( ... )	// no memory for the message either
+	{
+	}
+
+	return SQL_ERROR;
+}
+
 #ifdef _WINDOWS
 HINSTANCE m_hInstance = NULL;
 UINT codePage = CP_ACP;
@@ -167,7 +204,7 @@ static SQLRETURN __SQLAllocHandle( SQLSMALLINT handleType, SQLHANDLE inputHandle
 
 ///// SQLAllocConnect /////	ODBC 1.0	///// Deprecated
 
-SQLRETURN SQL_API SQLAllocConnect( SQLHENV hEnv, SQLHDBC *hDbc )
+SQLRETURN SQL_API SQLAllocConnect( SQLHENV hEnv, SQLHDBC *hDbc ) try
 {
 	if (!hEnv) return SQL_INVALID_HANDLE;
 	TRACE ("SQLAllocConnect");
@@ -175,20 +212,22 @@ SQLRETURN SQL_API SQLAllocConnect( SQLHENV hEnv, SQLHDBC *hDbc )
 
 	return __SQLAllocHandle( SQL_HANDLE_DBC, hEnv, hDbc );
 }
+END_API( hEnv )
 
 ///// SQLAllocEnv /////		ODBC 1.0	///// Deprecated
 
-SQLRETURN SQL_API SQLAllocEnv( SQLHENV *hEnv )
+SQLRETURN SQL_API SQLAllocEnv( SQLHENV *hEnv ) try
 {
 	TRACE ("SQLAllocEnv");
 	GUARD;
 
 	return __SQLAllocHandle( SQL_HANDLE_ENV, SQL_NULL_HANDLE, hEnv );
 }
+END_API( NULL )
 
 ///// SQLAllocStmt /////	ODBC 1.0	///// Deprecated
 
-SQLRETURN SQL_API SQLAllocStmt( SQLHDBC hDbc, SQLHSTMT *hStmt )
+SQLRETURN SQL_API SQLAllocStmt( SQLHDBC hDbc, SQLHSTMT *hStmt ) try
 {
 	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLAllocStmt");
@@ -196,12 +235,13 @@ SQLRETURN SQL_API SQLAllocStmt( SQLHDBC hDbc, SQLHSTMT *hStmt )
 
 	return __SQLAllocHandle( SQL_HANDLE_STMT, hDbc, hStmt );
 }
+END_API( hDbc )
 
 ///// SQLBindCol /////	ODBC 1.0	///// ISO 92
 
 SQLRETURN SQL_API SQLBindCol( SQLHSTMT hStmt, SQLUSMALLINT columnNumber, 
 						   SQLSMALLINT targetType, SQLPOINTER targetValue, 
-						   SQLLEN bufferLength, SQLLEN *strLen_or_Ind )
+						   SQLLEN bufferLength, SQLLEN *strLen_or_Ind ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLBindCol");
@@ -210,23 +250,25 @@ SQLRETURN SQL_API SQLBindCol( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 	return ((OdbcStatement*) hStmt)->sqlBindCol( columnNumber, targetType, targetValue, 
 												bufferLength, strLen_or_Ind );
 }
+END_API( hStmt )
 
 ///// SQLCancel /////	ODBC 1.0	///// Deprecated
 
-SQLRETURN SQL_API SQLCancel( SQLHSTMT hStmt )
+SQLRETURN SQL_API SQLCancel( SQLHSTMT hStmt ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLCancel");
 
 	return ((OdbcStatement*) hStmt)->sqlCancel();
 }
+END_API( hStmt )
 
 ///// SQLColAttributes /////	ODBC 1.0	///// Deprecated
 
 SQLRETURN SQL_API SQLColAttributes( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 								 SQLUSMALLINT fieldIdentifier, SQLPOINTER characterAttribute,
 								 SQLSMALLINT bufferLength, SQLSMALLINT *stringLength,
-								 SQLLEN *numericAttribute )
+								 SQLLEN *numericAttribute ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLColAttributes");
@@ -236,13 +278,14 @@ SQLRETURN SQL_API SQLColAttributes( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 													characterAttribute, bufferLength,
 													stringLength, numericAttribute );
 }
+END_API( hStmt )
 
 ///// SQLConnect /////	ODBC 1.0	///// ISO 92
 
 SQLRETURN SQL_API SQLConnect( SQLHDBC hDbc,
 						   SQLCHAR *serverName, SQLSMALLINT nameLength1,
 						   SQLCHAR *userName, SQLSMALLINT nameLength2,
-						   SQLCHAR *authentication, SQLSMALLINT nameLength3 )
+						   SQLCHAR *authentication, SQLSMALLINT nameLength3 ) try
 {
 	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLConnect");
@@ -259,6 +302,7 @@ SQLRETURN SQL_API SQLConnect( SQLHDBC hDbc,
 												nameLength2, authentication, nameLength3 );
 	return ret;
 }
+END_API( hDbc )
 
 ///// SQLDescribeCol /////	ODBC 1.0	///// ISO 92
 
@@ -266,7 +310,7 @@ SQLRETURN SQL_API SQLDescribeCol( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 							   SQLCHAR *columnName, SQLSMALLINT bufferLength, 
 							   SQLSMALLINT *nameLength, SQLSMALLINT *dataType, 
 							   SQLULEN *columnSize, SQLSMALLINT *decimalDigits,
-							   SQLSMALLINT *nullable )
+							   SQLSMALLINT *nullable ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLDescribeCol");
@@ -276,10 +320,11 @@ SQLRETURN SQL_API SQLDescribeCol( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 												nameLength, dataType, columnSize, decimalDigits,
 												nullable );
 }
+END_API( hStmt )
 
 ///// SQLDisconnect /////	ODBC 1.0	///// ISO 92
 
-SQLRETURN SQL_API SQLDisconnect( SQLHDBC hDbc )
+SQLRETURN SQL_API SQLDisconnect( SQLHDBC hDbc ) try
 {
 	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLDisconnect");
@@ -294,6 +339,7 @@ SQLRETURN SQL_API SQLDisconnect( SQLHDBC hDbc )
 
 	return connection->sqlDisconnect();
 }
+END_API( hDbc )
 
 ///// SQLError /////	ODBC 1.0	///// Deprecated
 
@@ -301,7 +347,7 @@ SQLRETURN SQL_API SQLError( SQLHENV hEnv,
 						   SQLHDBC hDbc, SQLHSTMT hStmt,
 						   SQLCHAR *sqlState, SQLINTEGER *nativeErrorCode,
 						   SQLCHAR *msgBuffer, SQLSMALLINT msgBufferLength,
-						   SQLSMALLINT *msgLength )
+						   SQLSMALLINT *msgLength ) try
 {
 	if (!hEnv && !hDbc && !hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLError");
@@ -324,10 +370,11 @@ SQLRETURN SQL_API SQLError( SQLHENV hEnv,
 
 	return SQL_ERROR;
 }
+END_API( NULL )
 
 ///// SQLExecDirect /////	ODBC 1.0	///// ISO 92
 
-SQLRETURN SQL_API SQLExecDirect( SQLHSTMT hStmt, SQLCHAR *statementText, SQLINTEGER textLength )
+SQLRETURN SQL_API SQLExecDirect( SQLHSTMT hStmt, SQLCHAR *statementText, SQLINTEGER textLength ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLExecDirect");
@@ -335,10 +382,11 @@ SQLRETURN SQL_API SQLExecDirect( SQLHSTMT hStmt, SQLCHAR *statementText, SQLINTE
 
 	return ((OdbcStatement*) hStmt)->sqlExecDirect( statementText, textLength );
 }
+END_API( hStmt )
 
 ///// SQLExecute /////	ODBC 1.0	///// ISO 92
 
-SQLRETURN SQL_API SQLExecute( SQLHSTMT hStmt )
+SQLRETURN SQL_API SQLExecute( SQLHSTMT hStmt ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLExecute");
@@ -346,10 +394,11 @@ SQLRETURN SQL_API SQLExecute( SQLHSTMT hStmt )
 
 	return ((OdbcStatement*) hStmt)->sqlExecute();
 }
+END_API( hStmt )
 
 ///// SQLFetch /////	ODBC 1.0	///// ISO 92
 
-SQLRETURN SQL_API SQLFetch( SQLHSTMT hStmt )
+SQLRETURN SQL_API SQLFetch( SQLHSTMT hStmt ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLFetch");
@@ -357,10 +406,11 @@ SQLRETURN SQL_API SQLFetch( SQLHSTMT hStmt )
 	
 	return ((OdbcStatement*) hStmt)->sqlFetch();
 }
+END_API( hStmt )
 
 ///// SQLFreeConnect /////	ODBC 1.0	///// Deprecated
 
-SQLRETURN SQL_API SQLFreeConnect( SQLHDBC hDbc )
+SQLRETURN SQL_API SQLFreeConnect( SQLHDBC hDbc ) try
 {
 	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLFreeconnect");
@@ -383,10 +433,11 @@ SQLRETURN SQL_API SQLFreeConnect( SQLHDBC hDbc )
 
 	return SQL_SUCCESS;
 }
+END_API( NULL )
 
 ///// SQLFreeEnv /////	ODBC 3.0	///// ISO 92
 
-SQLRETURN SQL_API SQLFreeEnv( SQLHENV hEnv )
+SQLRETURN SQL_API SQLFreeEnv( SQLHENV hEnv ) try
 {
 	if (!hEnv) return SQL_INVALID_HANDLE;
 	TRACE ("SQLFreeEnv");
@@ -394,10 +445,11 @@ SQLRETURN SQL_API SQLFreeEnv( SQLHENV hEnv )
 	delete (OdbcEnv*) hEnv;
 	return SQL_SUCCESS;
 }
+END_API( NULL )
 
 ///// SQLFreeStmt /////	ODBC 1.0	///// ISO 92
 
-SQLRETURN SQL_API SQLFreeStmt( SQLHSTMT hStmt, SQLUSMALLINT option )
+SQLRETURN SQL_API SQLFreeStmt( SQLHSTMT hStmt, SQLUSMALLINT option ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLFreeStmt");
@@ -411,11 +463,12 @@ SQLRETURN SQL_API SQLFreeStmt( SQLHSTMT hStmt, SQLUSMALLINT option )
 
 	return ((OdbcStatement*) hStmt)->sqlFreeStmt( option );
 }
+END_API( NULL )
 
 ///// SQLGetCursorName /////	ODBC 1.0	///// ISO 92
 
 SQLRETURN SQL_API SQLGetCursorName( SQLHSTMT hStmt, SQLCHAR *cursorName,
-								 SQLSMALLINT bufferLength,  SQLSMALLINT *nameLength )
+								 SQLSMALLINT bufferLength,  SQLSMALLINT *nameLength ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetCursorName called\n");
@@ -423,10 +476,11 @@ SQLRETURN SQL_API SQLGetCursorName( SQLHSTMT hStmt, SQLCHAR *cursorName,
 
 	return ((OdbcStatement*) hStmt)->sqlGetCursorName( cursorName, bufferLength, nameLength );
 }
+END_API( hStmt )
 
 ///// SQLNumResultCols /////	ODBC 1.0	///// ISO 92
 
-SQLRETURN SQL_API SQLNumResultCols( SQLHSTMT hStmt, SQLSMALLINT *columnCount )
+SQLRETURN SQL_API SQLNumResultCols( SQLHSTMT hStmt, SQLSMALLINT *columnCount ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLNumResultCols");
@@ -434,11 +488,12 @@ SQLRETURN SQL_API SQLNumResultCols( SQLHSTMT hStmt, SQLSMALLINT *columnCount )
 
 	return ((OdbcStatement*) hStmt)->sqlNumResultCols( columnCount );
 }
+END_API( hStmt )
 
 ///// SQLPrepare /////	ODBC 1.0	///// ISO 92
 
 SQLRETURN SQL_API SQLPrepare( SQLHSTMT hStmt,
-           SQLCHAR *statementText, SQLINTEGER textLength )
+           SQLCHAR *statementText, SQLINTEGER textLength ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLPrepare");
@@ -446,10 +501,11 @@ SQLRETURN SQL_API SQLPrepare( SQLHSTMT hStmt,
 	
 	return ((OdbcStatement*) hStmt)->sqlPrepare( statementText, textLength );
 }
+END_API( hStmt )
 
 ///// SQLRowCount /////	ODBC 1.0	///// ISO 92
 
-SQLRETURN SQL_API SQLRowCount( SQLHSTMT hStmt, SQLLEN* rowCount )
+SQLRETURN SQL_API SQLRowCount( SQLHSTMT hStmt, SQLLEN* rowCount ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLRowCount");
@@ -457,11 +513,12 @@ SQLRETURN SQL_API SQLRowCount( SQLHSTMT hStmt, SQLLEN* rowCount )
 
 	return ((OdbcStatement*) hStmt)->sqlRowCount( rowCount );
 }
+END_API( hStmt )
 
 ///// SQLSetCursorName /////	ODBC 1.0	///// ISO 92
 
 SQLRETURN SQL_API SQLSetCursorName( SQLHSTMT hStmt, SQLCHAR *cursorName,
-								 SQLSMALLINT nameLength )
+								 SQLSMALLINT nameLength ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetCursorName");
@@ -469,6 +526,7 @@ SQLRETURN SQL_API SQLSetCursorName( SQLHSTMT hStmt, SQLCHAR *cursorName,
 
 	return ((OdbcStatement*) hStmt)->sqlSetCursorName( cursorName, nameLength );
 }
+END_API( hStmt )
 
 ///// SQLSetParam ///// Deprecated in 2.0
 
@@ -476,7 +534,7 @@ SQLRETURN SQL_API SQLSetParam( SQLHSTMT hStmt,
 						   SQLUSMALLINT parameterNumber, SQLSMALLINT valueType,
 						   SQLSMALLINT parameterType, SQLULEN lengthPrecision,
 						   SQLSMALLINT parameterScale, SQLPOINTER parameterValue,
-						   SQLLEN *strLen_or_Ind )
+						   SQLLEN *strLen_or_Ind ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetParam");
@@ -487,11 +545,12 @@ SQLRETURN SQL_API SQLSetParam( SQLHSTMT hStmt,
 													parameterScale, parameterValue,
 													strLen_or_Ind );
 }
+END_API( hStmt )
 
 ///// SQLTransact /////
 
 SQLRETURN SQL_API SQLTransact( SQLHENV hEnv, SQLHDBC hDbc,
-							SQLUSMALLINT completionType )
+							SQLUSMALLINT completionType ) try
 {
 	if (!hEnv && !hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLTransact");
@@ -508,6 +567,7 @@ SQLRETURN SQL_API SQLTransact( SQLHENV hEnv, SQLHDBC hDbc,
 	GUARD_ENV( hEnv );
 	return ((OdbcEnv*) hEnv)->sqlEndTran( completionType );
 }
+END_API( hDbc ? hDbc : hEnv )
 
 ///// SQLColumns /////
 
@@ -515,7 +575,7 @@ SQLRETURN SQL_API SQLColumns( SQLHSTMT hStmt,
 						   SQLCHAR *catalogName, SQLSMALLINT nameLength1,
 						   SQLCHAR *schemaName, SQLSMALLINT nameLength2,
 						   SQLCHAR *tableName, SQLSMALLINT nameLength3,
-						   SQLCHAR *columnName, SQLSMALLINT nameLength4 )
+						   SQLCHAR *columnName, SQLSMALLINT nameLength4 ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLColumns");
@@ -526,13 +586,14 @@ SQLRETURN SQL_API SQLColumns( SQLHSTMT hStmt,
 												   tableName, nameLength3,
 												   columnName, nameLength4 );
 }
+END_API( hStmt )
 
 ///// SQLDriverConnect /////
 
 SQLRETURN SQL_API SQLDriverConnect( SQLHDBC hDbc, SQLHWND hWnd, SQLCHAR *szConnStrIn,
 									SQLSMALLINT cbConnStrIn, SQLCHAR *szConnStrOut,
 									SQLSMALLINT cbConnStrOutMax, SQLSMALLINT *pcbConnStrOut,
-									SQLUSMALLINT fDriverCompletion )
+									SQLUSMALLINT fDriverCompletion ) try
 {
 	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLDriverConnect");
@@ -547,10 +608,11 @@ SQLRETURN SQL_API SQLDriverConnect( SQLHDBC hDbc, SQLHWND hWnd, SQLCHAR *szConnS
 
 	return ret;
 }
+END_API( hDbc )
 
 ///// SQLGetConnectOption /////  Level 1	///// Deprecated
 
-SQLRETURN SQL_API SQLGetConnectOption( SQLHDBC hDbc, SQLUSMALLINT option, SQLPOINTER value )
+SQLRETURN SQL_API SQLGetConnectOption( SQLHDBC hDbc, SQLUSMALLINT option, SQLPOINTER value ) try
 {
 	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetConnectOption");
@@ -571,12 +633,13 @@ SQLRETURN SQL_API SQLGetConnectOption( SQLHDBC hDbc, SQLUSMALLINT option, SQLPOI
 
 	return ((OdbcConnection*) hDbc)->sqlGetConnectAttr( option, value, bufferLength, NULL);
 }
+END_API( hDbc )
 
 ///// SQLGetData /////
 
 SQLRETURN SQL_API SQLGetData( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 							 SQLSMALLINT targetType, SQLPOINTER targetValue,
-							 SQLLEN bufferLength, SQLLEN *strLen_or_Ind )
+							 SQLLEN bufferLength, SQLLEN *strLen_or_Ind ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetData");
@@ -585,11 +648,12 @@ SQLRETURN SQL_API SQLGetData( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 	return ((OdbcStatement*) hStmt)->sqlGetData( columnNumber, targetType, targetValue,
 													bufferLength, strLen_or_Ind );
 }
+END_API( hStmt )
 
 ///// SQLGetFunctions /////
 
 SQLRETURN SQL_API SQLGetFunctions( SQLHDBC hDbc, SQLUSMALLINT functionId,
-								  SQLUSMALLINT *supported )
+								  SQLUSMALLINT *supported ) try
 {
 	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetFunctions");
@@ -597,11 +661,12 @@ SQLRETURN SQL_API SQLGetFunctions( SQLHDBC hDbc, SQLUSMALLINT functionId,
 
 	return ((OdbcConnection*) hDbc)->sqlGetFunctions( functionId, supported );
 }
+END_API( hDbc )
 
 ///// SQLGetInfo /////
 
 SQLRETURN SQL_API SQLGetInfo( SQLHDBC hDbc, SQLUSMALLINT infoType, SQLPOINTER infoValue,
-								SQLSMALLINT bufferLength, SQLSMALLINT *stringLength )
+								SQLSMALLINT bufferLength, SQLSMALLINT *stringLength ) try
 {
 	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetInfo");
@@ -610,10 +675,11 @@ SQLRETURN SQL_API SQLGetInfo( SQLHDBC hDbc, SQLUSMALLINT infoType, SQLPOINTER in
 	return ((OdbcConnection*) hDbc)->sqlGetInfo( infoType, infoValue,
 													bufferLength, stringLength );
 }
+END_API( hDbc )
 
 ///// SQLGetStmtOption /////  Level 1
 
-SQLRETURN SQL_API SQLGetStmtOption( SQLHSTMT hStmt, SQLUSMALLINT option, SQLPOINTER value )
+SQLRETURN SQL_API SQLGetStmtOption( SQLHSTMT hStmt, SQLUSMALLINT option, SQLPOINTER value ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetStmtOption");
@@ -621,10 +687,11 @@ SQLRETURN SQL_API SQLGetStmtOption( SQLHSTMT hStmt, SQLUSMALLINT option, SQLPOIN
 
 	return ((OdbcStatement*) hStmt)->sqlGetStmtAttr( option, value, 0, NULL );
 }
+END_API( hStmt )
 
 ///// SQLGetTypeInfo /////
 
-SQLRETURN SQL_API SQLGetTypeInfo( SQLHSTMT hStmt, SQLSMALLINT dataType )
+SQLRETURN SQL_API SQLGetTypeInfo( SQLHSTMT hStmt, SQLSMALLINT dataType ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetTypeInfo");
@@ -632,10 +699,11 @@ SQLRETURN SQL_API SQLGetTypeInfo( SQLHSTMT hStmt, SQLSMALLINT dataType )
 
 	return ((OdbcStatement*) hStmt)->sqlGetTypeInfo( dataType );
 }
+END_API( hStmt )
 
 ///// SQLParamData /////
 
-SQLRETURN SQL_API SQLParamData( SQLHSTMT hStmt, SQLPOINTER *value )
+SQLRETURN SQL_API SQLParamData( SQLHSTMT hStmt, SQLPOINTER *value ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLParamData");
@@ -643,10 +711,11 @@ SQLRETURN SQL_API SQLParamData( SQLHSTMT hStmt, SQLPOINTER *value )
 
 	return ((OdbcStatement*) hStmt)->sqlParamData( value );
 }
+END_API( hStmt )
 
 ///// SQLPutData /////
 
-SQLRETURN SQL_API SQLPutData( SQLHSTMT hStmt, SQLPOINTER data, SQLLEN strLen_or_Ind ) 
+SQLRETURN SQL_API SQLPutData( SQLHSTMT hStmt, SQLPOINTER data, SQLLEN strLen_or_Ind ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLPutData");
@@ -654,11 +723,12 @@ SQLRETURN SQL_API SQLPutData( SQLHSTMT hStmt, SQLPOINTER data, SQLLEN strLen_or_
 
 	return ((OdbcStatement*) hStmt)->sqlPutData( data, strLen_or_Ind );
 }
+END_API( hStmt )
 
 
 ///// SQLSetConnectOption /////  Level 1	///// Deprecated
 
-SQLRETURN SQL_API SQLSetConnectOption( SQLHDBC hDbc, SQLUSMALLINT option, SQLULEN value )
+SQLRETURN SQL_API SQLSetConnectOption( SQLHDBC hDbc, SQLUSMALLINT option, SQLULEN value ) try
 {
 	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetConnectOption");
@@ -666,11 +736,12 @@ SQLRETURN SQL_API SQLSetConnectOption( SQLHDBC hDbc, SQLUSMALLINT option, SQLULE
 
 	return ((OdbcConnection*) hDbc)->sqlSetConnectAttr( option, (SQLPOINTER)value, 0 );
 }
+END_API( hDbc )
 
 
 ///// SQLSetStmtOption ///// Deprecated
 
-SQLRETURN SQL_API SQLSetStmtOption( SQLHSTMT hStmt, SQLUSMALLINT option, SQLULEN value )
+SQLRETURN SQL_API SQLSetStmtOption( SQLHSTMT hStmt, SQLUSMALLINT option, SQLULEN value ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetStmtOption");
@@ -678,6 +749,7 @@ SQLRETURN SQL_API SQLSetStmtOption( SQLHSTMT hStmt, SQLUSMALLINT option, SQLULEN
 
 	return ((OdbcStatement*) hStmt)->sqlSetStmtAttr( option, (SQLPOINTER)value, 0);
 }
+END_API( hStmt )
 
 ///// SQLSpecialColumns /////
 
@@ -685,7 +757,7 @@ SQLRETURN SQL_API SQLSpecialColumns( SQLHSTMT hStmt, SQLUSMALLINT identifierType
 									SQLCHAR *catalogName, SQLSMALLINT nameLength1,
 									SQLCHAR *schemaName, SQLSMALLINT nameLength2,
 									SQLCHAR *tableName, SQLSMALLINT nameLength3,
-									SQLUSMALLINT scope, SQLUSMALLINT nullable )
+									SQLUSMALLINT scope, SQLUSMALLINT nullable ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSpecialColumns");
@@ -697,6 +769,7 @@ SQLRETURN SQL_API SQLSpecialColumns( SQLHSTMT hStmt, SQLUSMALLINT identifierType
 														tableName, nameLength3,
 														scope, nullable);
 }
+END_API( hStmt )
 
 ///// SQLStatistics /////
 
@@ -704,7 +777,7 @@ SQLRETURN SQL_API SQLStatistics( SQLHSTMT hStmt,
 								SQLCHAR *catalogName, SQLSMALLINT nameLength1,
 								SQLCHAR *schemaName, SQLSMALLINT nameLength2,
 								SQLCHAR *tableName, SQLSMALLINT nameLength3,
-								SQLUSMALLINT unique, SQLUSMALLINT reserved )
+								SQLUSMALLINT unique, SQLUSMALLINT reserved ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLStatistics");
@@ -715,6 +788,7 @@ SQLRETURN SQL_API SQLStatistics( SQLHSTMT hStmt,
 													tableName, nameLength3,
 													unique, reserved );
 }
+END_API( hStmt )
 
 ///// SQLTables /////
 
@@ -722,7 +796,7 @@ SQLRETURN SQL_API SQLTables( SQLHSTMT hStmt,
 							SQLCHAR *catalogName, SQLSMALLINT nameLength1,
 							SQLCHAR *schemaName, SQLSMALLINT nameLength2,
 							SQLCHAR *tableName, SQLSMALLINT nameLength3,
-							SQLCHAR *tableType, SQLSMALLINT nameLength4 )
+							SQLCHAR *tableType, SQLSMALLINT nameLength4 ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLTables");
@@ -733,13 +807,14 @@ SQLRETURN SQL_API SQLTables( SQLHSTMT hStmt,
 												tableName, nameLength3,
 												tableType, nameLength4 );
 }
+END_API( hStmt )
 
 ///// SQLBrowseConnect /////
 
 SQLRETURN SQL_API SQLBrowseConnect( SQLHDBC hDbc,
 									SQLCHAR *szConnStrIn, SQLSMALLINT cbConnStrIn,
 									SQLCHAR *szConnStrOut, SQLSMALLINT cbConnStrOutMax,
-									SQLSMALLINT *pcbConnStrOut )
+									SQLSMALLINT *pcbConnStrOut ) try
 {
 	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLBrowseConnect");
@@ -749,6 +824,7 @@ SQLRETURN SQL_API SQLBrowseConnect( SQLHDBC hDbc,
 														szConnStrOut, cbConnStrOutMax,
 														pcbConnStrOut );
 }
+END_API( hDbc )
 
 ///// SQLDataSources /////
 
@@ -756,7 +832,7 @@ SQLRETURN SQL_API SQLDataSources( SQLHENV hEnv,
 								SQLUSMALLINT direction, SQLCHAR *serverName,
 								SQLSMALLINT bufferLength1, SQLSMALLINT *nameLength1,
 								SQLCHAR *description, SQLSMALLINT bufferLength2,
-								SQLSMALLINT *nameLength2 )
+								SQLSMALLINT *nameLength2 ) try
 {
 	if (!hEnv) return SQL_INVALID_HANDLE;
 	TRACE ("SQLDataSources");
@@ -766,13 +842,13 @@ SQLRETURN SQL_API SQLDataSources( SQLHENV hEnv,
 											bufferLength1, nameLength1, description,
 											bufferLength2, nameLength2 );
 }
+END_API( hEnv )
 
 ///// SQLDescribeParam /////
 
 SQLRETURN SQL_API SQLDescribeParam( SQLHSTMT hStmt, SQLUSMALLINT iPar,
 									SQLSMALLINT *pfSqlType, SQLULEN *pcbParamDef,
-									SQLSMALLINT *pibScale, SQLSMALLINT *pfNullable )
-
+									SQLSMALLINT *pibScale, SQLSMALLINT *pfNullable ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLDescribeParam");
@@ -781,11 +857,12 @@ SQLRETURN SQL_API SQLDescribeParam( SQLHSTMT hStmt, SQLUSMALLINT iPar,
 	return ((OdbcStatement*) hStmt)->sqlDescribeParam( iPar, pfSqlType, pcbParamDef,
 														pibScale, pfNullable );
 }
+END_API( hStmt )
 
 ///// SQLExtendedFetch /////
 
 SQLRETURN SQL_API SQLExtendedFetch( SQLHSTMT hStmt, SQLUSMALLINT fFetchType,
-									SQLLEN iRow, SQLULEN *pcRow, SQLUSMALLINT *rgfRowStatus )
+									SQLLEN iRow, SQLULEN *pcRow, SQLUSMALLINT *rgfRowStatus ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLExtendedFetch");
@@ -793,6 +870,7 @@ SQLRETURN SQL_API SQLExtendedFetch( SQLHSTMT hStmt, SQLUSMALLINT fFetchType,
 
 	return ((OdbcStatement*) hStmt)->sqlExtendedFetch( fFetchType, iRow, pcRow, rgfRowStatus );
 }
+END_API( hStmt )
 
 ///// SQLForeignKeys /////
 
@@ -802,7 +880,7 @@ SQLRETURN SQL_API SQLForeignKeys( SQLHSTMT hStmt,
 									SQLCHAR *szPkTableName, SQLSMALLINT cbPkTableName,
 									SQLCHAR *szFkCatalogName, SQLSMALLINT cbFkCatalogName,
 									SQLCHAR *szFkSchemaName, SQLSMALLINT cbFkSchemaName,
-									SQLCHAR *szFkTableName, SQLSMALLINT cbFkTableName )
+									SQLCHAR *szFkTableName, SQLSMALLINT cbFkTableName ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLForeignKeys");
@@ -815,10 +893,11 @@ SQLRETURN SQL_API SQLForeignKeys( SQLHSTMT hStmt,
 														szFkSchemaName, cbFkSchemaName,
 														szFkTableName, cbFkTableName );
 }
+END_API( hStmt )
 
 ///// SQLMoreResults /////
 
-SQLRETURN SQL_API SQLMoreResults( SQLHSTMT hStmt )
+SQLRETURN SQL_API SQLMoreResults( SQLHSTMT hStmt ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLMoreResults");
@@ -826,13 +905,14 @@ SQLRETURN SQL_API SQLMoreResults( SQLHSTMT hStmt )
 
 	return ((OdbcStatement*) hStmt)->sqlMoreResults();
 }
+END_API( hStmt )
 
 ///// SQLNativeSql /////
 
 SQLRETURN SQL_API SQLNativeSql( SQLHDBC hDbc,
 								SQLCHAR *szSqlStrIn, SQLINTEGER cbSqlStrIn,
 								SQLCHAR *szSqlStr, SQLINTEGER cbSqlStrMax,
-								SQLINTEGER *pcbSqlStr )
+								SQLINTEGER *pcbSqlStr ) try
 {
 	TRACE ("SQLNativeSql");
 	if (!hDbc) return SQL_INVALID_HANDLE;
@@ -841,10 +921,11 @@ SQLRETURN SQL_API SQLNativeSql( SQLHDBC hDbc,
 	return ((OdbcConnection*) hDbc)->sqlNativeSql( szSqlStrIn, cbSqlStrIn,
 													szSqlStr, cbSqlStrMax, pcbSqlStr );
 }
+END_API( hDbc )
 
 ///// SQLNumParams /////
 
-SQLRETURN SQL_API SQLNumParams( SQLHSTMT hStmt, SQLSMALLINT *pcPar )
+SQLRETURN SQL_API SQLNumParams( SQLHSTMT hStmt, SQLSMALLINT *pcPar ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLMoreResults");
@@ -852,10 +933,11 @@ SQLRETURN SQL_API SQLNumParams( SQLHSTMT hStmt, SQLSMALLINT *pcPar )
 
 	return ((OdbcStatement*) hStmt)->sqlNumParams( pcPar );
 }
+END_API( hStmt )
 
 ///// SQLParamOptions /////
 
-SQLRETURN SQL_API SQLParamOptions( SQLHSTMT hStmt, SQLULEN cRow, SQLULEN *piRow )
+SQLRETURN SQL_API SQLParamOptions( SQLHSTMT hStmt, SQLULEN cRow, SQLULEN *piRow ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLParamOptions");
@@ -867,13 +949,14 @@ SQLRETURN SQL_API SQLParamOptions( SQLHSTMT hStmt, SQLULEN cRow, SQLULEN *piRow 
 
 	return ((OdbcStatement*) hStmt)->sqlSetStmtAttr( SQL_ATTR_PARAMS_PROCESSED_PTR, (SQLPOINTER)piRow, 0 );
 }
+END_API( hStmt )
 
 ///// SQLPrimaryKeys /////
 
 SQLRETURN SQL_API SQLPrimaryKeys( SQLHSTMT hStmt, 
 								SQLCHAR *szCatalogName, SQLSMALLINT cbCatalogName,
 								SQLCHAR *szSchemaName, SQLSMALLINT cbSchemaName,
-								SQLCHAR *szTableName, SQLSMALLINT cbTableName )
+								SQLCHAR *szTableName, SQLSMALLINT cbTableName ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLPrimaryKeys");
@@ -883,6 +966,7 @@ SQLRETURN SQL_API SQLPrimaryKeys( SQLHSTMT hStmt,
 													szSchemaName, cbSchemaName,
 													szTableName, cbTableName );
 }
+END_API( hStmt )
 
 ///// SQLProcedureColumns /////
 
@@ -894,7 +978,7 @@ SQLRETURN SQL_API SQLProcedureColumns( SQLHSTMT hStmt,
 									SQLCHAR *szProcName,
 									SQLSMALLINT cbProcName,
 									SQLCHAR *szColumnName,
-									SQLSMALLINT cbColumnName )
+									SQLSMALLINT cbColumnName ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLProcedureColumns");
@@ -905,13 +989,14 @@ SQLRETURN SQL_API SQLProcedureColumns( SQLHSTMT hStmt,
 															szProcName, cbProcName,
 															szColumnName, cbColumnName );
 }
+END_API( hStmt )
 
 ///// SQLProcedures /////
 
 SQLRETURN SQL_API SQLProcedures( SQLHSTMT hStmt,
 								SQLCHAR *szCatalogName, SQLSMALLINT cbCatalogName,
 								SQLCHAR *szSchemaName, SQLSMALLINT cbSchemaName,
-								SQLCHAR *szProcName, SQLSMALLINT cbProcName )
+								SQLCHAR *szProcName, SQLSMALLINT cbProcName ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLProcedures");
@@ -921,11 +1006,12 @@ SQLRETURN SQL_API SQLProcedures( SQLHSTMT hStmt,
 													szSchemaName, cbSchemaName,
 													szProcName, cbProcName );
 }
+END_API( hStmt )
 
 ///// SQLSetPos /////
 
 SQLRETURN SQL_API SQLSetPos( SQLHSTMT hStmt, SQLSETPOSIROW iRow,
-								SQLUSMALLINT fOption, SQLUSMALLINT fLock )
+								SQLUSMALLINT fOption, SQLUSMALLINT fLock ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetPos");
@@ -933,11 +1019,12 @@ SQLRETURN SQL_API SQLSetPos( SQLHSTMT hStmt, SQLSETPOSIROW iRow,
 
 	return ((OdbcStatement*) hStmt)->sqlSetPos( iRow, fOption, fLock );
 }
+END_API( hStmt )
 
 ///// SQLSetScrollOptions /////
 
 SQLRETURN SQL_API SQLSetScrollOptions( SQLHSTMT hStmt, SQLUSMALLINT fConcurrency,
-										SQLLEN crowKeyset, SQLUSMALLINT crowRowset)
+										SQLLEN crowKeyset, SQLUSMALLINT crowRowset) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetScrollOptions");
@@ -945,14 +1032,14 @@ SQLRETURN SQL_API SQLSetScrollOptions( SQLHSTMT hStmt, SQLUSMALLINT fConcurrency
 
 	return ((OdbcStatement*) hStmt)->sqlSetScrollOptions( fConcurrency, crowKeyset, crowRowset );
 }
+END_API( hStmt )
 
 ///// SQLTablePrivileges /////
 
 SQLRETURN SQL_API SQLTablePrivileges( SQLHSTMT hStmt,
 										SQLCHAR *szCatalogName, SQLSMALLINT cbCatalogName,
 										SQLCHAR *szSchemaName, SQLSMALLINT cbSchemaName,
-										SQLCHAR *szTableName, SQLSMALLINT cbTableName )
-
+										SQLCHAR *szTableName, SQLSMALLINT cbTableName ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLTablePrivileges");
@@ -962,6 +1049,7 @@ SQLRETURN SQL_API SQLTablePrivileges( SQLHSTMT hStmt,
 														szSchemaName, cbSchemaName,
 														szTableName, cbTableName );
 }
+END_API( hStmt )
 
 ///// SQLColumnPrivileges /////
 
@@ -969,7 +1057,7 @@ SQLRETURN SQL_API SQLColumnPrivileges( SQLHSTMT hStmt,
 										SQLCHAR *szCatalogName, SQLSMALLINT cbCatalogName,
 										SQLCHAR *szSchemaName, SQLSMALLINT cbSchemaName,
 										SQLCHAR *szTableName, SQLSMALLINT cbTableName,
-										SQLCHAR *szColumnName, SQLSMALLINT cbColumnName )
+										SQLCHAR *szColumnName, SQLSMALLINT cbColumnName ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLColumnPrivileges");
@@ -980,6 +1068,7 @@ SQLRETURN SQL_API SQLColumnPrivileges( SQLHSTMT hStmt,
 															szTableName, cbTableName,
 															szColumnName, cbColumnName );
 }
+END_API( hStmt )
 
 ///// SQLDrivers /////
 
@@ -987,7 +1076,7 @@ SQLRETURN SQL_API SQLDrivers( SQLHENV hEnv, SQLUSMALLINT fDirection,
 							SQLCHAR *szDriverDesc, SQLSMALLINT cbDriverDescMax,
 							SQLSMALLINT *pcbDriverDesc,
 							SQLCHAR *szDriverAttributes, SQLSMALLINT cbDrvrAttrMax,
-							SQLSMALLINT *pcbDrvrAttr )
+							SQLSMALLINT *pcbDrvrAttr ) try
 {
 	if (!hEnv) return SQL_INVALID_HANDLE;
 	TRACE ("SQLDrivers");
@@ -997,13 +1086,14 @@ SQLRETURN SQL_API SQLDrivers( SQLHENV hEnv, SQLUSMALLINT fDirection,
 										pcbDriverDesc, szDriverAttributes, cbDrvrAttrMax,
 										pcbDrvrAttr );
 }
+END_API( hEnv )
 
 ///// SQLBindParameter /////
 
 SQLRETURN SQL_API SQLBindParameter( SQLHSTMT hStmt, SQLUSMALLINT iPar, SQLSMALLINT fParamType,
 									SQLSMALLINT fCType, SQLSMALLINT fSqlType, SQLULEN cbColDef,
 									SQLSMALLINT ibScale, SQLPOINTER rgbValue, SQLLEN cbValueMax,
-									SQLLEN *pcbValue )
+									SQLLEN *pcbValue ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLBindParameter");
@@ -1013,10 +1103,11 @@ SQLRETURN SQL_API SQLBindParameter( SQLHSTMT hStmt, SQLUSMALLINT iPar, SQLSMALLI
 													cbColDef, ibScale, rgbValue, cbValueMax,
 													pcbValue );
 }
+END_API( hStmt )
 
 ///// SQLAllocHandle - global /////
 
-SQLRETURN SQL_API SQLAllocHandle( SQLSMALLINT fHandleType, SQLHANDLE hInput, SQLHANDLE *phOutput )
+SQLRETURN SQL_API SQLAllocHandle( SQLSMALLINT fHandleType, SQLHANDLE hInput, SQLHANDLE *phOutput ) try
 {
 	if (fHandleType != SQL_HANDLE_ENV && !hInput) return SQL_INVALID_HANDLE;
 	TRACE ("SQLAllocHandle");
@@ -1050,13 +1141,14 @@ SQLRETURN SQL_API SQLAllocHandle( SQLSMALLINT fHandleType, SQLHANDLE hInput, SQL
 
 	return SQL_INVALID_HANDLE;
 }
+END_API( hInput )
 
 ///// SQLBindParam /////
 
 SQLRETURN SQL_API SQLBindParam( SQLHSTMT hStmt, SQLUSMALLINT parameterNumber,
 							 SQLSMALLINT valueType, SQLSMALLINT parameterType,
 							 SQLULEN lengthPrecision, SQLSMALLINT parameterScale,
-							 SQLPOINTER parameterValue, SQLLEN *strLen_or_Ind )
+							 SQLPOINTER parameterValue, SQLLEN *strLen_or_Ind ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLBindParam");
@@ -1066,10 +1158,11 @@ SQLRETURN SQL_API SQLBindParam( SQLHSTMT hStmt, SQLUSMALLINT parameterNumber,
 									valueType, parameterType, lengthPrecision, parameterScale,
 									parameterValue, SQL_SETPARAM_VALUE_MAX, strLen_or_Ind );
 }
+END_API( hStmt )
 
 ///// SQLCloseCursor /////
 
-SQLRETURN SQL_API SQLCloseCursor  (SQLHSTMT arg0)
+SQLRETURN SQL_API SQLCloseCursor  (SQLHSTMT arg0) try
 {
 	if (!arg0) return SQL_INVALID_HANDLE;
 	TRACE ("SQLCloseCursor");
@@ -1077,6 +1170,7 @@ SQLRETURN SQL_API SQLCloseCursor  (SQLHSTMT arg0)
 
 	return ((OdbcStatement*) arg0)->sqlCloseCursor();
 }
+END_API( arg0 )
 
 ///// SQLColAttribute ///// ODBC 3.0 ///// ISO 92
 
@@ -1088,6 +1182,7 @@ SQLRETURN SQL_API SQLColAttribute( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 #else
 									SQLPOINTER numericAttribute )
 #endif
+try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLColAttribute");
@@ -1097,10 +1192,11 @@ SQLRETURN SQL_API SQLColAttribute( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 													characterAttribute, bufferLength,
 													stringLength, numericAttribute );
 }
+END_API( hStmt )
 
 ///// SQLCopyDesc ///// ODBC 3.0 /////
 
-SQLRETURN SQL_API SQLCopyDesc( SQLHDESC sourceDescHandle, SQLHDESC targetDescHandle )
+SQLRETURN SQL_API SQLCopyDesc( SQLHDESC sourceDescHandle, SQLHDESC targetDescHandle ) try
 {
 	if (!sourceDescHandle || !targetDescHandle) return SQL_INVALID_HANDLE;
 	TRACE ("SQLCopyDesc");
@@ -1119,11 +1215,12 @@ SQLRETURN SQL_API SQLCopyDesc( SQLHDESC sourceDescHandle, SQLHDESC targetDescHan
 
 	return *(OdbcDesc*)targetDescHandle = *(OdbcDesc*)sourceDescHandle;
 }
+END_API( sourceDescHandle )
 
 ///// SQLEndTran ///// ODBC 3.0 ///// ISO 92
 
 SQLRETURN SQL_API SQLEndTran( SQLSMALLINT handleType, SQLHANDLE handle,
-								SQLSMALLINT completionType )
+								SQLSMALLINT completionType ) try
 {
 	if (!handle) return SQL_INVALID_HANDLE;
 	TRACE ("SQLEndTran");
@@ -1145,11 +1242,12 @@ SQLRETURN SQL_API SQLEndTran( SQLSMALLINT handleType, SQLHANDLE handle,
 
 	return SQL_INVALID_HANDLE;
 }
+END_API( handle )
 
 ///// SQLFetchScroll /////
 
 SQLRETURN SQL_API SQLFetchScroll( SQLHSTMT hStmt,
-								SQLSMALLINT fetchOrientation, SQLLEN fetchOffset )
+								SQLSMALLINT fetchOrientation, SQLLEN fetchOffset ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLFetchScroll");
@@ -1157,10 +1255,11 @@ SQLRETURN SQL_API SQLFetchScroll( SQLHSTMT hStmt,
 
 	return ((OdbcStatement*) hStmt)->sqlFetchScroll( fetchOrientation, fetchOffset );
 }
+END_API( hStmt )
 
 ///// SQLFreeHandle /////
 
-SQLRETURN SQL_API SQLFreeHandle( SQLSMALLINT handleType, SQLHANDLE handle )
+SQLRETURN SQL_API SQLFreeHandle( SQLSMALLINT handleType, SQLHANDLE handle ) try
 {
 	if (!handle) return SQL_INVALID_HANDLE;
 	TRACE ("SQLFreeHandle\n");
@@ -1212,12 +1311,13 @@ SQLRETURN SQL_API SQLFreeHandle( SQLSMALLINT handleType, SQLHANDLE handle )
 
 	return SQL_SUCCESS;
 }
+END_API( NULL )
 
 ///// SQLGetConnectAttr /////
 
 SQLRETURN SQL_API SQLGetConnectAttr( SQLHDBC hDbc,
 								   SQLINTEGER attribute, SQLPOINTER value,
-								   SQLINTEGER bufferLength, SQLINTEGER *stringLength )
+								   SQLINTEGER bufferLength, SQLINTEGER *stringLength ) try
 {
 	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetConnectAttr");
@@ -1226,12 +1326,13 @@ SQLRETURN SQL_API SQLGetConnectAttr( SQLHDBC hDbc,
 	return ((OdbcConnection*) hDbc)->sqlGetConnectAttr( attribute, value,
 														bufferLength, stringLength );
 }
+END_API( hDbc )
 
 ///// SQLGetDescField /////
 
 SQLRETURN SQL_API SQLGetDescField( SQLHDESC hDesc,
 					   SQLSMALLINT recNumber, SQLSMALLINT fieldIdentifier,
-					   SQLPOINTER value, SQLINTEGER bufferLength, SQLINTEGER *stringLength )
+					   SQLPOINTER value, SQLINTEGER bufferLength, SQLINTEGER *stringLength ) try
 {
 	if (!hDesc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDescField");
@@ -1240,6 +1341,7 @@ SQLRETURN SQL_API SQLGetDescField( SQLHDESC hDesc,
 	return ((OdbcDesc*) hDesc)->sqlGetDescField( recNumber, fieldIdentifier,
 												value, bufferLength, stringLength );
 }
+END_API( hDesc )
 
 ///// SQLGetDescRec /////
 
@@ -1248,7 +1350,7 @@ SQLRETURN SQL_API SQLGetDescRec( SQLHDESC hDesc,
 								SQLSMALLINT bufferLength, SQLSMALLINT *stringLength,
 								SQLSMALLINT *type, SQLSMALLINT *subType, 
 								SQLLEN     *length, SQLSMALLINT *precision, 
-								SQLSMALLINT *scale, SQLSMALLINT *nullable )
+								SQLSMALLINT *scale, SQLSMALLINT *nullable ) try
 {
 	if (!hDesc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDescRec");
@@ -1258,13 +1360,14 @@ SQLRETURN SQL_API SQLGetDescRec( SQLHDESC hDesc,
 											bufferLength, stringLength, type, subType, 
 											length, precision, scale, nullable );
 }
+END_API( hDesc )
 
 ///// SQLGetDiagField /////
 
 SQLRETURN SQL_API SQLGetDiagField( SQLSMALLINT handleType, SQLHANDLE handle,
 								SQLSMALLINT recNumber, SQLSMALLINT diagIdentifier,
 								SQLPOINTER diagInfo, SQLSMALLINT bufferLength,
-								SQLSMALLINT *stringLength )
+								SQLSMALLINT *stringLength ) try
 {
 	if (!handle || !((OdbcObject*)handle)->matchesHandleType(handleType)) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDiagField");
@@ -1273,13 +1376,14 @@ SQLRETURN SQL_API SQLGetDiagField( SQLSMALLINT handleType, SQLHANDLE handle,
 	return ((OdbcObject*) handle)->sqlGetDiagField( recNumber, diagIdentifier,
 												diagInfo, bufferLength, stringLength );
 }
+END_API( NULL )
 
 ///// SQLGetDiagRec /////
 
 SQLRETURN SQL_API SQLGetDiagRec( SQLSMALLINT handleType, SQLHANDLE handle,
 								SQLSMALLINT recNumber, SQLCHAR *sqlState,
 								SQLINTEGER *nativeError, SQLCHAR *messageText,
-								SQLSMALLINT bufferLength, SQLSMALLINT *textLength )
+								SQLSMALLINT bufferLength, SQLSMALLINT *textLength ) try
 {
 	if (!handle || !((OdbcObject*)handle)->matchesHandleType(handleType)) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDiagRec");
@@ -1289,12 +1393,13 @@ SQLRETURN SQL_API SQLGetDiagRec( SQLSMALLINT handleType, SQLHANDLE handle,
 													nativeError, messageText,
 													bufferLength, textLength );
 }
+END_API( NULL )
 
 ///// SQLGetEnvAttr /////
 
 SQLRETURN SQL_API SQLGetEnvAttr( SQLHENV hEnv,
 							   SQLINTEGER attribute, SQLPOINTER value,
-							   SQLINTEGER bufferLength, SQLINTEGER *stringLength )
+							   SQLINTEGER bufferLength, SQLINTEGER *stringLength ) try
 {
 	if (!hEnv) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetEnvAttr");
@@ -1303,12 +1408,13 @@ SQLRETURN SQL_API SQLGetEnvAttr( SQLHENV hEnv,
 	return ((OdbcEnv*) hEnv)->sqlGetEnvAttr( attribute, value,
 											bufferLength, stringLength );
 }
+END_API( hEnv )
 
 ///// SQLGetStmtAttr /////
 
 SQLRETURN SQL_API SQLGetStmtAttr( SQLHSTMT hStmt,
 								SQLINTEGER attribute, SQLPOINTER value,
-								SQLINTEGER bufferLength, SQLINTEGER *stringLength )
+								SQLINTEGER bufferLength, SQLINTEGER *stringLength ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetStmtAttr");
@@ -1320,11 +1426,12 @@ SQLRETURN SQL_API SQLGetStmtAttr( SQLHSTMT hStmt,
 	return ((OdbcStatement*) hStmt)->sqlGetStmtAttr( attribute, value,
 													bufferLength, stringLength );
 }
+END_API( hStmt )
 
 ///// SQLSetConnectAttr /////
 
 SQLRETURN SQL_API SQLSetConnectAttr( SQLHDBC hDbc, SQLINTEGER attribute,
-									SQLPOINTER value, SQLINTEGER stringLength )
+									SQLPOINTER value, SQLINTEGER stringLength ) try
 {
 	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetConnectAttr");
@@ -1335,12 +1442,13 @@ SQLRETURN SQL_API SQLSetConnectAttr( SQLHDBC hDbc, SQLINTEGER attribute,
 
 	return ((OdbcConnection*) hDbc)->sqlSetConnectAttr( attribute, value, stringLength );
 }
+END_API( hDbc )
 
 ///// SQLSetDescField /////
 
 SQLRETURN SQL_API SQLSetDescField( SQLHDESC hDesc,
 								   SQLSMALLINT recNumber, SQLSMALLINT fieldIdentifier,
-								   SQLPOINTER value, SQLINTEGER bufferLength )
+								   SQLPOINTER value, SQLINTEGER bufferLength ) try
 {
 	if (!hDesc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetDescField");
@@ -1349,6 +1457,7 @@ SQLRETURN SQL_API SQLSetDescField( SQLHDESC hDesc,
 	return ((OdbcDesc*) hDesc)->sqlSetDescField( recNumber, fieldIdentifier,
 												value, bufferLength );
 }
+END_API( hDesc )
 
 ///// SQLSetDescRec /////
 
@@ -1357,7 +1466,7 @@ SQLRETURN SQL_API SQLSetDescRec( SQLHDESC hDesc,
 							   SQLSMALLINT subType, SQLLEN length,
 							   SQLSMALLINT precision, SQLSMALLINT scale,
 							   SQLPOINTER data, SQLLEN *stringLength,
-							   SQLLEN *indicator )
+							   SQLLEN *indicator ) try
 {
 	if (!hDesc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetDescRec");
@@ -1367,12 +1476,13 @@ SQLRETURN SQL_API SQLSetDescRec( SQLHDESC hDesc,
 												length, precision, scale,
 												data, stringLength, indicator );
 }
+END_API( hDesc )
 
 ///// SQLSetEnvAttr /////
 
 SQLRETURN SQL_API SQLSetEnvAttr( SQLHENV hEnv,
 							   SQLINTEGER attribute, SQLPOINTER value,
-							   SQLINTEGER stringLength )
+							   SQLINTEGER stringLength ) try
 {
 	if (!hEnv) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetEnvAttr");
@@ -1380,11 +1490,12 @@ SQLRETURN SQL_API SQLSetEnvAttr( SQLHENV hEnv,
 
 	return ((OdbcEnv*) hEnv)->sqlSetEnvAttr( attribute, value, stringLength );
 }
+END_API( hEnv )
 
 ///// SQLSetStmtAttr /////
 
 SQLRETURN SQL_API SQLSetStmtAttr( SQLHSTMT hStmt, SQLINTEGER attribute,
-								 SQLPOINTER value, SQLINTEGER stringLength )
+								 SQLPOINTER value, SQLINTEGER stringLength ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetStmtAttr");
@@ -1392,11 +1503,12 @@ SQLRETURN SQL_API SQLSetStmtAttr( SQLHSTMT hStmt, SQLINTEGER attribute,
 
 	return ((OdbcStatement*) hStmt)->sqlSetStmtAttr( attribute, value, stringLength );
 }
+END_API( hStmt )
 
 
 ///// SQLBulkOperations /////
 
-SQLRETURN SQL_API SQLBulkOperations( SQLHSTMT hStmt, SQLSMALLINT operation )
+SQLRETURN SQL_API SQLBulkOperations( SQLHSTMT hStmt, SQLSMALLINT operation ) try
 {
 	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLBulkOperations");
@@ -1404,3 +1516,4 @@ SQLRETURN SQL_API SQLBulkOperations( SQLHSTMT hStmt, SQLSMALLINT operation )
 
 	return ((OdbcStatement*) hStmt)->sqlBulkOperations( operation );
 }
+END_API( hStmt )

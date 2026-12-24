@@ -365,6 +365,14 @@ SQLSMALLINT OdbcDesc::getConciseSqlType( DescRecord *record )
 	return (SQLSMALLINT)record->type;
 }
 
+// The type field, which holds a concise type. A descriptor of the application
+// may keep there the SQL type of the row descriptor it was copied from.
+SQLSMALLINT OdbcDesc::getStoredType( DescRecord *record )
+{
+	const bool implementation = headType == odtImplementationRow || headType == odtImplementationParameter;
+	return implementation ? getConciseSqlType( record ) : (SQLSMALLINT)record->type;
+}
+
 SQLSMALLINT OdbcDesc::verboseSqlType( int conciseSqlType )
 {
 	return datetimeIntervalCodeOf( conciseSqlType ) ? SQL_DATETIME : (SQLSMALLINT)conciseSqlType;
@@ -564,13 +572,13 @@ SQLRETURN OdbcDesc::sqlGetDescField(int recNumber, int fieldId, SQLPOINTER ptr, 
 // Record
 		case SQL_DESC_TYPE:
 			if (record && ptr)
-				*(SQLSMALLINT*) ptr = implRecord ? verboseSqlType( getConciseSqlType( record ) ) : record->type,
+				*(SQLSMALLINT*) ptr = verboseSqlType( getStoredType( record ) ),
 				size = sizeof (SQLSMALLINT);
 			break;
 
 		case SQL_DESC_DATETIME_INTERVAL_CODE:
 			if (record && ptr)
-				*(SQLSMALLINT*) ptr = implRecord ? datetimeIntervalCodeOf( getConciseSqlType( record ) ) : record->datetimeIntervalCode,
+				*(SQLSMALLINT*) ptr = datetimeIntervalCodeOf( getStoredType( record ) ),
 				size = sizeof (SQLSMALLINT);
 			break;
 
@@ -1090,9 +1098,10 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 			case odtImplementationParameter:
 				if (record)
 				{
-#pragma FB_COMPILER_MESSAGE("This temporary decision. FIXME!")
+					// The driver keeps the concise type in both fields
 					record->type = (SQLSMALLINT)(intptr_t)value;
 					record->conciseType = (SQLSMALLINT)(intptr_t)value;
+					record->datetimeIntervalCode = 0;
 				}
 				break;
 			default:
@@ -1108,7 +1117,13 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 			case odtApplicationParameter:
 			case odtImplementationParameter:
 				if (record)
-					record->datetimeIntervalCode = (SQLSMALLINT)(intptr_t)value;
+				{
+					const SQLSMALLINT code = (SQLSMALLINT)(intptr_t)value;
+					record->datetimeIntervalCode = code;
+					if ( verboseSqlType( record->conciseType ) == SQL_DATETIME
+						&& code >= SQL_CODE_DATE && code <= SQL_CODE_TIMESTAMP )
+						record->type = record->conciseType = SQL_DATETIME * 10 + code;
+				}
 				break;
 			default:
 				return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
@@ -1124,7 +1139,6 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 			case odtImplementationParameter:
 				if (record)
 				{
-#pragma FB_COMPILER_MESSAGE("This temporary decision. FIXME!")
 					record->conciseType = (SQLSMALLINT)(intptr_t)value;
 					record->type = (SQLSMALLINT)(intptr_t)value;
 				}
@@ -1295,7 +1309,6 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 			break;
 		
 		case SQL_DESC_DATA_PTR:
-#pragma FB_COMPILER_MESSAGE("Consistency Checks ( help fn. SQLSetDescRec ) FIXME!")
 			switch(headType)
 			{ // DESC_MOST
 			case odtApplication:
@@ -1356,16 +1369,15 @@ SQLRETURN OdbcDesc::sqlGetDescRec(	SQLSMALLINT recNumber,
 			return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
 
 	record = getDescribedRecord (recNumber);
-	const bool implRecord = headType == odtImplementationRow || headType == odtImplementationParameter;
 
 	try
 	{
 		rc = returnStringInfo (name, bufferLength,stringLengthPtr,record->name.getString());
 
 		if (typePtr)
-			*typePtr = implRecord ? verboseSqlType( getConciseSqlType( record ) ) : record->type;
+			*typePtr = verboseSqlType( getStoredType( record ) );
 		if (subTypePtr)
-			*subTypePtr = implRecord ? datetimeIntervalCodeOf( getConciseSqlType( record ) ) : record->datetimeIntervalCode;
+			*subTypePtr = datetimeIntervalCodeOf( getStoredType( record ) );
 		if (lengthPtr)
 			*lengthPtr = getOctetLength (recNumber, record);
 		if (precisionPtr)

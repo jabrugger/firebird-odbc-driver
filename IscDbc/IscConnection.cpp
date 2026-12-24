@@ -1363,8 +1363,6 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 	bool autoRemoveSchemaFromIdentifier = attachment->useSchemaIdentifier == 1;
 	bool autoQuoted = delimiter && attachment->autoQuotedIdentifier;
 
-#pragma FB_COMPILER_MESSAGE("IscConnection::getNativeSql - The temporary decision; FIXME!")
-
 	if ( autoRemoveSchemaFromIdentifier )
 	{
 		statysModify = removeSchemaFromSQL( ptIn, textLength1, ptOut, *textLength2Ptr );

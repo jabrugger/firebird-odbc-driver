@@ -112,3 +112,20 @@ TEST_F(PositionedUpdateTest, SqlGetInfoTellsWhichCursorsAllowIt) {
     EXPECT_EQ(0u, forward & (SQL_CA1_ABSOLUTE | SQL_CA1_RELATIVE));
     EXPECT_EQ(0u, fixed & positioned);
 }
+
+// Every scrollable cursor is static, and the driver says so.
+TEST_F(PositionedUpdateTest, OtherScrollableCursorsAreStatic) {
+    for (SQLULEN type : {SQL_CURSOR_KEYSET_DRIVEN, SQL_CURSOR_DYNAMIC}) {
+        ReallocStmt();
+        EXPECT_EQ(SQL_SUCCESS_WITH_INFO, SQLSetStmtAttr(hStmt, SQL_ATTR_CURSOR_TYPE, (SQLPOINTER)type, 0));
+        EXPECT_EQ("01S02", GetSqlState(SQL_HANDLE_STMT, hStmt));
+        SQLULEN actual = 0;
+        ASSERT_EQ(SQL_SUCCESS, SQLGetStmtAttr(hStmt, SQL_ATTR_CURSOR_TYPE, &actual, 0, nullptr));
+        EXPECT_EQ((SQLULEN)SQL_CURSOR_STATIC, actual);
+        OpenAndFetch(1, "SELECT ID, V FROM ODBC_TEST_POSUPD ORDER BY ID");
+        EXPECT_EQ(SQL_SUCCESS, SQLFetchScroll(hStmt, SQL_FETCH_LAST, 0));
+        SQLINTEGER id = 0;
+        EXPECT_EQ(SQL_SUCCESS, SQLGetData(hStmt, 1, SQL_C_SLONG, &id, 0, nullptr));
+        EXPECT_EQ(5, id);
+    }
+}
