@@ -50,11 +50,30 @@ static const char* textOrEmpty( const char *text )
 	return text ? text : "";
 }
 
-// The service runs on the server, so it takes the database without its name.
-static const char* databaseForService( const char *database, bool isServer )
+// Length of the server in "server:path", "server/port:path" or
+// "inet://server:port/path", with its last separator. 0 for a local database.
+static size_t serverLength( const char *database )
 {
-	const char *colon = isServer && database ? strchr( database, ':' ) : NULL;
-	return colon ? colon + 1 : textOrEmpty( database );
+	if ( !database || *database == '/' || *database == '\\' )
+		return 0;
+
+	const char *colon = strchr( database, ':' );
+	if ( !colon )
+		return 0;
+
+	if ( !strncmp( colon, "://", 3 ) )
+	{
+		const char *slash = strchr( colon + 3, '/' );
+		return slash ? slash - database + 1 : 0;
+	}
+
+	return colon - database > 1 ? colon - database + 1 : 0;	// "C:" is a drive
+}
+
+// The service runs on the server, so it takes the database without its name.
+static const char* databaseForService( const char *database )
+{
+	return textOrEmpty( database ) + serverLength( database );
 }
 
 // Appends to buffer; offset never goes past the terminating null.
@@ -105,11 +124,10 @@ Properties* CServiceManager::allocProperties()
 	return new Parameters;
 }
 
-bool CServiceManager::attachServiceManager()
+void CServiceManager::attachServiceManager()
 {
 	std::string svcName = "service_mgr";
 	const char *param;
-	bool isServer = false;
 
 	IUtil* utl = GDS->_master->getUtilInterface();
 	ThrowStatusWrapper status( GDS->_status );
@@ -126,18 +144,17 @@ bool CServiceManager::attachServiceManager()
 		if ( param )
 			spb->insertString(&status, isc_spb_password, param);
 
-		param = properties->findValue( "serverName", NULL );
-
-		if ( param && *param )
+		// The server of the database, or the one of the window when it has no database
+		param = properties->findValue( SETUP_DBNAME, NULL );
+		if ( size_t length = serverLength( param ) )
+			svcName.insert( 0, param, length );
+		else if ( !param || !*param )
 		{
-			//    TCP: ServerName + ":service_mgr"
-			//    SPX: ServerName + "@service_mgr"
-			//    Pipe: "\\\\" + ServerName + "\\service_mgr"
-			//    Local: "service_mgr"
-			svcName = std::string( param ) + ":service_mgr";
-			isServer = true;
+			param = properties->findValue( "serverName", NULL );
+			if ( param && *param )
+				svcName = std::string( param ) + ":service_mgr";
 		}
-		
+
 		svcHandle = GDS->_prov->attachServiceManager( &status, svcName.c_str(), spb->getBufferLength(&status), spb->getBuffer(&status) );
 		spb->dispose();
 		spb = nullptr;
@@ -148,7 +165,6 @@ bool CServiceManager::attachServiceManager()
 		const ISC_STATUS * statusVector = error.getStatus()->getErrors();
 		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ) );
 	}
-	return isServer;
 }
 
 void CServiceManager::startBackupDatabase( Properties *prop, ULONG options )
@@ -160,7 +176,7 @@ void CServiceManager::startBackupDatabase( Properties *prop, ULONG options )
 	if ( !GDS )
 		loadShareLibrary();
 
-	bool isServer = attachServiceManager();
+	attachServiceManager();
 
 	IUtil* utl = GDS->_master->getUtilInterface();
 	ThrowStatusWrapper status( GDS->_status );
@@ -172,7 +188,7 @@ void CServiceManager::startBackupDatabase( Properties *prop, ULONG options )
 		spb->insertTag( &status, isc_action_svc_backup );
 
 		param = properties->findValue( SETUP_DBNAME, NULL );
-		spb->insertString( &status, isc_spb_dbname, databaseForService( param, isServer ) );
+		spb->insertString( &status, isc_spb_dbname, databaseForService( param ) );
 
 		param = properties->findValue( "backupFile", NULL );
 		spb->insertString( &status, isc_spb_bkp_file, textOrEmpty( param ) );
@@ -213,7 +229,7 @@ void CServiceManager::startRestoreDatabase( Properties *prop, ULONG options )
 	if ( !GDS )
 		loadShareLibrary();
 
-	bool isServer = attachServiceManager();
+	attachServiceManager();
 
 	IUtil* utl = GDS->_master->getUtilInterface();
 	ThrowStatusWrapper status( GDS->_status );
@@ -252,7 +268,7 @@ void CServiceManager::startRestoreDatabase( Properties *prop, ULONG options )
 		spb->insertString( &status, isc_spb_bkp_file, textOrEmpty( param ) );
 
 		param = properties->findValue( SETUP_DBNAME, NULL );
-		spb->insertString( &status, isc_spb_dbname, databaseForService( param, isServer ) );
+		spb->insertString( &status, isc_spb_dbname, databaseForService( param ) );
 		
 		svcHandle->start( &status, spb->getBufferLength(&status), spb->getBuffer(&status) );
 		spb->dispose();
@@ -327,7 +343,7 @@ void CServiceManager::startStaticticsDatabase( Properties *prop, ULONG options )
 	if ( !GDS )
 		loadShareLibrary();
 
-	bool isServer = attachServiceManager();
+	attachServiceManager();
 
 	IUtil* utl = GDS->_master->getUtilInterface();
 	ThrowStatusWrapper status( GDS->_status );
@@ -339,7 +355,7 @@ void CServiceManager::startStaticticsDatabase( Properties *prop, ULONG options )
 		spb->insertTag( &status, isc_action_svc_db_stats );
 
 		param = properties->findValue( SETUP_DBNAME, NULL );
-		spb->insertString( &status, isc_spb_dbname, databaseForService( param, isServer ) );
+		spb->insertString( &status, isc_spb_dbname, databaseForService( param ) );
 
 		if ( options )
 		{
@@ -365,7 +381,7 @@ void CServiceManager::startShowDatabaseLog( Properties *prop )
 	if ( !GDS )
 		loadShareLibrary();
 	
-	bool isServer = attachServiceManager();
+	attachServiceManager();
 
 	IUtil* utl = GDS->_master->getUtilInterface();
 	ThrowStatusWrapper status( GDS->_status );
@@ -395,7 +411,7 @@ void CServiceManager::startRepairDatabase( Properties *prop, ULONG options, ULON
 	if ( !GDS )
 		loadShareLibrary();
 
-	bool isServer = attachServiceManager();
+	attachServiceManager();
 
 	IUtil* utl = GDS->_master->getUtilInterface();
 	ThrowStatusWrapper status( GDS->_status );
@@ -407,7 +423,7 @@ void CServiceManager::startRepairDatabase( Properties *prop, ULONG options, ULON
 		spb->insertTag( &status, isc_action_svc_repair );
 
 		param = properties->findValue( SETUP_DBNAME, NULL );
-		spb->insertString( &status, isc_spb_dbname, databaseForService( param, isServer ) );
+		spb->insertString( &status, isc_spb_dbname, databaseForService( param ) );
 
 		if ( options )
 		{
@@ -441,7 +457,7 @@ void CServiceManager::startUsersQuery( Properties *prop )
 	if ( !GDS )
 		loadShareLibrary();
 
-	bool isServer = attachServiceManager();
+	attachServiceManager();
 
 	IUtil* utl = GDS->_master->getUtilInterface();
 	ThrowStatusWrapper status( GDS->_status );

@@ -134,7 +134,7 @@ struct ListErrorLinks
 	CODE_ERR(  0,  -413 ) // 
 	CODE_ERR(  0,  -501 ) // 
 	CODE_ERR(  0,  -502 ) // 
-	CODE_ERR(  0,  -504 ) // 
+	CODE_ERR( 46,  -504 ) // 34000 :: Invalid cursor reference
 	CODE_ERR(  0,  -508 ) // 
 	CODE_ERR(  0,  -510 ) // 
 	CODE_ERR(  0,  -518 ) // 
