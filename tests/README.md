@@ -46,7 +46,6 @@ The runner creates a fresh UTF8 embedded database and a temporary per-user DSN,
 executes CTest with a per-test timeout and removes only its own DSN on exit.
 The database, logs, JUnit and summary remain under build-audit/audit-runs.
 It propagates CTest's exit code, including 8 when contract tests fail.
-See [the retained audit evidence](../docs/audit/reports/2026-12-20/evidence-index.md).
 
 For the [supported Firebird test matrix](../docs/firebird-matrix.md), extract
 each official x64 ZIP into its own directory. Verify the release digest before use.

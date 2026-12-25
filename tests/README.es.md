@@ -46,7 +46,6 @@ El runner crea una base embebida UTF8 nueva y un DSN de usuario temporal, ejecut
 CTest con timeout por prueba y al salir elimina solamente su propio DSN.
 La base, los logs, el JUnit y el resumen quedan en build-audit/audit-runs.
 Propaga el código de salida de CTest, incluido el 8 cuando fallan pruebas de contrato.
-Ver [la evidencia de auditoría conservada](../docs/audit/reports/2026-12-20/evidence-index.es.md).
 
 Para la [matriz de versiones de Firebird soportadas](../docs/firebird-matrix.es.md), extraer
 cada ZIP x64 oficial en su propio directorio y verificar antes el digest del release.
