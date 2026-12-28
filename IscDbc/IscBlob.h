@@ -47,9 +47,10 @@ public:
 	void fetchBlob();
 	int getSegment (int offset, int length, void *address);
 	void writeBlob(char * sqldata);
-	void writeStreamHexToBlob(char * sqldata);
+	// Text as two hexadecimal digits for each byte; false if it is not.
+	bool writeStreamHexToBlob(char * sqldata);
 	void writeBlob(char * sqldata, char *data, int length);
-	void writeStringHexToBlob(char * sqldata, char *data, int length);
+	bool writeStringHexToBlob(char * sqldata, char *data, int length);
 	int length();
 	IscBlob();
 	IscBlob(IscStatement *stmt, char* buf, short sqlsubtype);

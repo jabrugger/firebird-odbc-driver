@@ -276,6 +276,10 @@ SqlState CFbDll::getSqlState( const ISC_STATUS* statusVector )
 		return state;
 	_sqlstate( state.text, statusVector );
 
+	// HY015 is what SQLGetCursorName reports. For WHERE CURRENT OF it is the cursor that is wrong
+	if ( !strcmp( state.text, "HY015" ) )
+		strcpy( state.text, "34000" );
+
 	if ( statusVector[1] != isc_no_meta_update )
 		return state;
 

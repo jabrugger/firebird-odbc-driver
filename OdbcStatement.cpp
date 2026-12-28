@@ -3375,13 +3375,10 @@ SQLRETURN OdbcStatement::sqlSetCursorName(SQLCHAR * name, int nameLength)
 
 	try
 	{
-		if( statement->isActiveNone() )
-			setPreCursorName = true;
+		if ( statement->isActiveNone() || !isServerCursorPositioned() )
+			setPreCursorName = true;	// given to the server when the statement is executed
 		else
-		{
 			statement->setCursorName (cursorName);
-			setPreCursorName = false;
-		}
 	}
 	catch (const SQLException &ex)
 	{
@@ -3947,7 +3944,11 @@ SQLRETURN OdbcStatement::inputParam( bool arrayColumnWiseBinding, bool newParamS
 				if ( record->startedTransfer )
 				{
 					if ( record->isBlobOrArray )
-						transferDataToBlobParam ( record );
+					{
+						const SQLRETURN transferred = transferDataToBlobParam ( record );
+						if ( transferred == SQL_ERROR )
+							return abandonNeedData( record, transferred );
+					}
 					else
 					{
 						record->startedTransfer = false;
@@ -4010,7 +4011,9 @@ SQLRETURN OdbcStatement::executeStatement()
 	statement->executeStatement();
 	sqlDiagRowCount = statement->getUpdateCount();	// -1 for a query
 
-	if ( statement->isActiveSelectForUpdate() || setPreCursorName )
+	// Without a name in the server, UPDATE ... WHERE CURRENT OF is an error.
+	// With it, a cursor that read ahead would change another row.
+	if ( (statement->isActiveSelectForUpdate() || setPreCursorName) && isServerCursorPositioned() )
 		statement->setCursorName(cursorName);
 
 	if ( statement->getMoreResults() )
