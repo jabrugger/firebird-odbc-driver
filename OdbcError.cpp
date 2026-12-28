@@ -23,13 +23,11 @@
 //////////////////////////////////////////////////////////////////////
 
 #include <string.h>
+#include <string>
 #include "OdbcJdbc.h"
 #include "OdbcEnv.h"
 #include "OdbcConnection.h"
 #include "OdbcError.h"
-#include <climits>
-#include <vector>
-#include <cstdlib>
 
 #define LABEL_ODBC				"[ODBC Firebird Driver]";
 
@@ -64,7 +62,7 @@ struct ListErrorLinks
 	CODE_ERR(  0,   -84 ) // 
 	CODE_ERR(  0,   -85 ) // 
 	CODE_ERR(  0,  -103 ) // 
-	CODE_ERR(  0,  -104 ) // 
+	CODE_ERR( 53,  -104 ) // 42000 :: Syntax error
 	CODE_ERR(  0,  -105 ) // 
 	CODE_ERR(  0,  -150 ) // 
 	CODE_ERR(  0,  -151 ) // 
@@ -78,7 +76,7 @@ struct ListErrorLinks
 	CODE_ERR(  0,  -203 ) // 
 	CODE_ERR( 55,  -204 ) // 42S02 :: isc_dsql_relation_err
 	CODE_ERR(  0,  -205 ) // 
-	CODE_ERR(  0,  -206 ) // 
+	CODE_ERR( 59,  -206 ) // 42S22 :: Column unknown
 	CODE_ERR(  0,  -208 ) // 
 	CODE_ERR(  0,  -219 ) // 
 	CODE_ERR(  0,  -230 ) // 
@@ -510,7 +508,32 @@ OdbcError::OdbcError(int code, const char *state, JString errorMsg)
 	connection = NULL;
 }
 
-OdbcError::OdbcError(int code, int fbcode, const char *state, JString errorMsg)
+// The SQLSTATE of ODBC for the one of Firebird, or NULL if that says nothing useful. Firebird
+// uses the whole SQL standard and codes of its own, ODBC a part of the standard.
+static const char* stateOfServer( const char *server, int fbcode )
+{
+	const std::string state( server ), group( state, 0, 2 );
+	short link;
+
+	if ( fbcode == 335544332 )		// isc_bad_trans_handle has 08003, but the connection isn't lost
+		return NULL;
+	if ( state == "08003" || state == "08006" )		// shut down, killed, or the network failed
+		return "08S01";
+	if ( group == "0A" )			// feature not supported
+		return "HYC00";
+	if ( group == "28" || group == "39" )	// no privilege for something, and unknown or wrong functions
+		return "42000";
+	if ( group == "21" || group == "22" || group == "3B" )	// standard, also those that ODBC doesn't list
+		return server;
+	if ( group == "42" || group == "25" )
+		return listODBCError.findError( server, link ) ? server : group == "42" ? "42000" : "25000";
+	if ( group == "00" || group == "01" || group == "02" || group == "08" || state == "HY000" )
+		return NULL;				// no error, or only right when connecting
+
+	return listODBCError.findError( server, link ) ? server : NULL;
+}
+
+OdbcError::OdbcError(int code, int fbcode, const char *state, JString errorMsg, const char *serverState)
 {
 	short link;
 	bool changedState = false;
@@ -528,6 +551,17 @@ OdbcError::OdbcError(int code, int fbcode, const char *state, JString errorMsg)
 			memcpy( sqlState, code.string, 6 );
 			changedState = true;
 		}
+	}
+
+	// A state other than the general one is known better by the caller, as when connecting
+	if ( !changedState && *serverState && ( !strcmp( state, "HY000" ) || !strcmp( state, "S1000" ) ) )
+	{
+		if ( const char *known = stateOfServer( serverState, fbcode ) )
+			state = known;
+		else if ( code == -1 || code == -104 || code == -204 || code == -206 )
+			state = "42000";		// these SQLCODEs cover all kinds of wrong statements
+		memcpy( sqlState, state, 6 );
+		changedState = true;
 	}
 
 	if ( !changedState )
@@ -553,75 +587,49 @@ OdbcError::~OdbcError()
 
 }
 
-// SQLGetDiagRecW counts SQLWCHARs. SQLGetDiagFieldW counts bytes.
-// Keep conversion and termination independent of the application's buffer.
-static SQLRETURN diagnosticText(OdbcConnection* dbc, const char* src, SQLPOINTER dest,
-								int capacity, SQLSMALLINT* length, bool wide, bool field) try
+SQLRETURN OdbcError::sqlGetDiagRec(UCHAR * stateBuffer, SQLINTEGER * nativeCodePtr, UCHAR * msgBuffer, int msgBufferLength, SWORD * msgLength)
 {
-	if (capacity < 0) return SQL_ERROR;
-	size_t count = strlen(src);
-	std::vector<SQLWCHAR> units;
-	const size_t width = wide ? sizeof(SQLWCHAR) : 1;
-	const size_t scale = field ? width : 1;
-	if (wide)
+	if (stateBuffer)
+		strcpy ((char*) stateBuffer, sqlState);
+	
+	if (nativeCodePtr)
+		*nativeCodePtr = nativeCode;
+
+	--msgBufferLength;
+	int length = (int)strlen (msg);
+
+	if (msgLength)
+		*msgLength = length;
+
+	if (!msgBuffer)		// only the length is asked for
+		return SQL_SUCCESS;
+
+	if (msgBufferLength <= 0)
 	{
-		std::vector<wchar_t> tmp(count + 1);
-		const size_t n = dbc ? dbc->MbsToWcs(tmp.data(), src, count + 1)
-							 : std::mbstowcs(tmp.data(), src, count + 1);
-		if (n == (size_t)-1) return SQL_ERROR;
-		for (wchar_t ch : tmp)
-		{
-			if (!ch) break;
-			unsigned int cp = (unsigned int)ch;
-			if (sizeof(SQLWCHAR) == 2 && cp > 0xffff)
-			{
-				if (cp > 0x10ffff) return SQL_ERROR;
-				cp -= 0x10000;
-				units.push_back((SQLWCHAR)(0xd800 + (cp >> 10)));
-				cp = 0xdc00 + (cp & 1023);
-			}
-			units.push_back((SQLWCHAR)cp);
-		}
-		count = units.size();
+		if (msgBufferLength == 0)
+			msgBuffer [0] = 0;
+		return SQL_SUCCESS_WITH_INFO;
 	}
-	if (length) *length = count > SHRT_MAX / scale ? SQL_NO_TOTAL : (SQLSMALLINT)(count * scale);
-	if (!dest) return SQL_SUCCESS;
-	const size_t slots = (size_t)capacity / scale;
-	if (!slots) return SQL_SUCCESS_WITH_INFO;
-	size_t copied = count < slots ? count : slots - 1;
-	if (wide && copied && copied < count &&
-		units[copied - 1] >= 0xd800 && units[copied - 1] <= 0xdbff)
-		--copied;
-	if (copied) memcpy(dest, wide ? (const void*)units.data() : (const void*)src, copied * width);
-	memset((char*)dest + copied * width, 0, width);
-	return copied == count ? SQL_SUCCESS : SQL_SUCCESS_WITH_INFO;
-}
-catch (...)
-{
-	return SQL_ERROR;
+
+	if (length <= msgBufferLength)
+		{
+		strcpy ((char*) msgBuffer, msg);
+		msgBuffer [length] = 0;
+		}
+	else
+		{
+		memcpy (msgBuffer, msg, msgBufferLength);
+		msgBuffer [msgBufferLength] = 0;
+		return SQL_SUCCESS_WITH_INFO;
+		}
+
+	return SQL_SUCCESS;
 }
 
-SQLRETURN OdbcError::wideRecord(SQLWCHAR* state, SQLINTEGER* code, SQLWCHAR* text,
-								int capacity, SQLSMALLINT* length)
-{
-	if (state) for (int i = 0; i < 6; ++i) state[i] = sqlState[i];
-	if (code) *code = nativeCode;
-	return diagnosticText(connection, msg, text, capacity, length, true, false);
-}
-
-SQLRETURN OdbcError::sqlGetDiagRec(UCHAR* state, SQLINTEGER* code, UCHAR* text,
-								  int capacity, SWORD* length)
-{
-	if (state) memcpy(state, sqlState, 6);
-	if (code) *code = nativeCode;
-	return diagnosticText(connection, msg, text, capacity, length, false, false);
-}
-
-SQLRETURN OdbcError::sqlGetDiagField(int diagId, SQLPOINTER ptr, int msgBufferLength,
-									SQLSMALLINT* msgLength, bool wide)
+SQLRETURN OdbcError::sqlGetDiagField(int diagId, SQLPOINTER ptr, int msgBufferLength, SQLSMALLINT *msgLength)
 {
 	const char *string = NULL;
-
+	int value;
 
 	switch (diagId)
 		{
@@ -651,7 +659,10 @@ SQLRETURN OdbcError::sqlGetDiagField(int diagId, SQLPOINTER ptr, int msgBufferLe
 			break;
 
 		case SQL_DIAG_SERVER_NAME:
-			string = connection ? connection->dsn.getString() : "";	// as SQL_DATA_SOURCE_NAME
+			if ( connection && connection->connection )
+				string = connection->getMetaData()->getDatabaseProductName();
+			else
+				string = "";
 			break;
 		
 		case SQL_DIAG_MESSAGE_TEXT:
@@ -659,26 +670,61 @@ SQLRETURN OdbcError::sqlGetDiagField(int diagId, SQLPOINTER ptr, int msgBufferLe
 			break;
 		
 		case SQL_DIAG_NATIVE:
-			if (ptr) *(SQLINTEGER*)ptr = nativeCode;
-			return SQL_SUCCESS;
+			value = nativeCode;
+			break;
 		
 		case SQL_DIAG_SQLSTATE:
 			string = sqlState;
 			break;			
 
 		case SQL_DIAG_ROW_NUMBER:
-			if (ptr) *(SQLLEN*)ptr = rowNumber;
-			return SQL_SUCCESS;
+			value = rowNumber;
+			break;
 
 		case SQL_DIAG_COLUMN_NUMBER:
-			if (ptr) *(SQLINTEGER*)ptr = columnNumber;
-			return SQL_SUCCESS;
+			value = columnNumber;
+			break;
 
 		default:
 			return SQL_ERROR;
 		}
 
-	return diagnosticText(connection, string ? string : "", ptr, msgBufferLength, msgLength, wide, true);
+	if (!string)
+		{
+		if (ptr)
+			{
+			if (diagId == SQL_DIAG_ROW_NUMBER)		// an SQLLEN field
+				*(SQLLEN*) ptr = value;
+			else
+				*(SQLINTEGER*) ptr = value;
+			}
+		return SQL_SUCCESS;
+		}
+
+	--msgBufferLength;
+	char *msgBuffer = (char*) ptr;
+	int length = (int)strlen (string);
+
+	if (msgLength)
+		*msgLength = length;
+
+	if (!ptr)		// only the length is asked for
+		return SQL_SUCCESS;
+
+	if (msgBufferLength <= 0)
+		return SQL_SUCCESS_WITH_INFO;
+
+	if (length <= msgBufferLength)
+		{
+		strcpy ((char*) msgBuffer, string);
+		msgBuffer [length] = 0;
+		return SQL_SUCCESS;
+		}
+
+	memcpy (msgBuffer, string, msgBufferLength);
+	msgBuffer [msgBufferLength] = 0;
+
+	return SQL_SUCCESS_WITH_INFO;
 }
 
 void OdbcError::setRowNumber(int number)

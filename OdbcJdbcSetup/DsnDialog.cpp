@@ -226,7 +226,7 @@ void CDsnDialog::UpdateData(HWND hDlg, BOOL bSaveAndValidate)
 		hWnd = GetDlgItem(hDlg, IDC_CHARSET);
 
 		if ( m_charset.IsEmpty() )
-			SetWindowText( hWnd, (const char *)*charsets);
+			SetWindowText( hWnd, "UTF8" );		// the default of the driver
 		else if ( SendMessage( hWnd, CB_SELECTSTRING, (WPARAM)-1, (LPARAM)(const char *)m_charset) == CB_ERR )
 			SetWindowText( hWnd, (const char *)m_charset);
 
@@ -400,7 +400,7 @@ BOOL CDsnDialog::OnFindFile()
     OPENFILENAME ofn = { 0 };
     char strFullPathFileName[1024];
     char achPathFileName[256];
-	char * szOpenFilter =	"Firebird Database Files (*.fdb;*.gdb)\0*.fdb;*.gdb\0"
+	const char * szOpenFilter =	"Firebird Database Files (*.fdb;*.gdb)\0*.fdb;*.gdb\0"
 							"All files (*.*)\0*.*\0"
 							"\0";
 
@@ -470,7 +470,7 @@ BOOL CDsnDialog::OnFindFileClient()
     OPENFILENAME ofn = { 0 };
     char strFullPathFileName[1024];
     char achPathFileName[256];
-	char * szOpenFilter =	"Firebird Client Files (*.dll)\0*.dll\0"
+	const char * szOpenFilter =	"Firebird Client Files (*.dll)\0*.dll\0"
 							"All files (*.*)\0*.*\0"
 							"\0";
 

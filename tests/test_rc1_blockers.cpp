@@ -95,7 +95,8 @@ TEST_F(Rc1BlockersTest, WideParameterRoundTrip) {
 // ===== #39: text to number =====
 
 TEST_F(Rc1BlockersTest, InvalidTextIsNotConvertedToNumber) {
-    const char* invalid[] = { "12abc", "abc", "", "1.2.3", "1-2", "1,5", "--1", "1e", "." };
+    // Blank text is zero, as in the driver of 3.x: see NumberFromTextTest
+    const char* invalid[] = { "12abc", "abc", "1.2.3", "1-2", "1,5", "--1", "1e", "." };
     for (const char* value : invalid) {
         SQLFreeStmt(hStmt, SQL_CLOSE);
         std::string sql = std::string("SELECT CAST('") + value + "' AS VARCHAR(10)) FROM RDB$DATABASE";
@@ -161,8 +162,10 @@ TEST_F(Rc1BlockersTest, TextToNumberRangeDependsOnTargetType) {
 
 TEST_F(Rc1BlockersTest, SupplementaryCharacterInCharColumn) {
     // U+1F600 as UTF-8 octets, returned as a UTF-16 surrogate pair.
+    if (ConnectionValue("CHARSET") != "UTF8")
+        GTEST_SKIP() << "the character set of the connection has no such character";
     ExecDirect("SELECT CAST(_UTF8 X'F09F9880' AS CHAR(1) CHARACTER SET UTF8) FROM RDB$DATABASE");
-    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
     SQLWCHAR text[8] = {};
     SQLLEN length = 0;
     ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_WCHAR, text, sizeof(text), &length), SQL_SUCCESS);

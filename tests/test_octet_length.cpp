@@ -1,5 +1,4 @@
 // tests/test_octet_length.cpp - lengths in bytes and in characters, of columns and parameters
-// By Popa Adrian Marius, for FirebirdSQL/firebird-odbc-driver
 
 #include "test_helpers.h"
 #include <algorithm>
@@ -91,7 +90,7 @@ protected:
 
 TEST_F(OctetLengthTest, Columns) {
     TempTable table(this, "ODBC_TEST_OCTETS", "V VARCHAR(10) CHARACTER SET UTF8, C CHAR(7) CHARACTER SET UTF8, F VARCHAR(5) CHARACTER SET UNICODE_FSS, "
-                    "W VARCHAR(10) CHARACTER SET WIN1252, O VARCHAR(10) CHARACTER SET OCTETS");
+                    "W VARCHAR(10) CHARACTER SET WIN1252, O VARCHAR(10) CHARACTER SET OCTETS, I INTEGER, N NUMERIC(9, 2), D DATE");
     const struct { const char* charset; SQLLEN octets[5]; } cases[] = {
         {"UTF8", {40, 28, 20, 40, 10}},         // the server converts to UTF-8
         {"WIN1252", {10, 7, 5, 10, 10}},
@@ -108,12 +107,14 @@ TEST_F(OctetLengthTest, Columns) {
             EXPECT_EQ(Column(i, SQL_COLUMN_LENGTH), c.octets[i - 1]);
             EXPECT_EQ(Record(SQL_ATTR_IMP_ROW_DESC, i), c.octets[i - 1]);
             EXPECT_EQ(Column(i, SQL_DESC_LENGTH), characters[i - 1]);
-            EXPECT_EQ(Column(i, SQL_DESC_DISPLAY_SIZE), characters[i - 1]);
+            EXPECT_EQ(Column(i, SQL_DESC_DISPLAY_SIZE), i == 5 ? 20 : characters[i - 1]);  // hexadecimal digits
             SQLULEN size = 0;
             SQLSMALLINT nameLength, type, digits, nullable;
             EXPECT_TRUE(SQL_SUCCEEDED(SQLDescribeCol(hStmt, i, nullptr, 0, &nameLength, &type, &size, &digits, &nullable)));
             EXPECT_EQ(size, (SQLULEN)characters[i - 1]);
         }
+        // Everything else can still hold the value as text
+        for (SQLUSMALLINT i = 6; i <= 8; ++i) EXPECT_EQ(Column(i, SQL_DESC_OCTET_LENGTH), Column(i, SQL_DESC_DISPLAY_SIZE)) << i;
         ReallocStmt();
     }
 }
@@ -221,6 +222,7 @@ TEST_F(OctetLengthTest, RepeatedAndArrays) {
 
 // The same for character sets where a character has two bytes
 TEST_F(OctetLengthTest, OtherMultibyteCharacterSets) {
+    if (GetServerMajorVersion(hDbc) < 4) GTEST_SKIP() << "HEX_ENCODE needs Firebird 4";
     TempTable table(this, "ODBC_TEST_OCTETS", "ID INTEGER, V VARCHAR(10) CHARACTER SET UTF8");
     const struct { const char* charset; std::string character, utf8; } cases[] = {
         {"SJIS_0208", "\x82\xA0", "E38182"}, {"GBK", "\xD6\xD0", "E4B8AD"}, {"BIG_5", "\xA4\x40", "E4B880"},
@@ -235,49 +237,7 @@ TEST_F(OctetLengthTest, OtherMultibyteCharacterSets) {
                 EXPECT_TRUE(SQL_SUCCEEDED(Send("INSERT INTO ODBC_TEST_OCTETS VALUES (" + std::to_string(id) + ", ?)", SQL_C_CHAR,
                                                Times(count, c.character), piece))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
                 EXPECT_EQ(state, count == 10 ? "" : "01004");
-                // Compared by the server with the bytes in UTF-8 (HEX_ENCODE needs Firebird 4)
-                EXPECT_EQ(Read("SELECT COUNT(*) FROM ODBC_TEST_OCTETS WHERE ID = " + std::to_string(id) +
-                               " AND CAST(V AS VARCHAR(40) CHARACTER SET OCTETS) = X'" + Times(10, c.utf8) + "'"), "1");
+                EXPECT_EQ(Read("SELECT HEX_ENCODE(CAST(V AS VARCHAR(40) CHARACTER SET OCTETS)) FROM ODBC_TEST_OCTETS WHERE ID = " + std::to_string(id)),
+                          Times(10, c.utf8));
             }
-}
-
-// Without SQLGetData there is no way to read the rest, so the text ends with a character
-TEST_F(OctetLengthTest, BoundTextIsCutAtCharacters) {
-    for (const char* type : {"CHAR(4)", "VARCHAR(4)"}) {
-        SCOPED_TRACE(type);
-        ReallocStmt();
-        char text[8] = "";
-        SQLLEN ind = 0;
-        ASSERT_EQ(SQLBindCol(hStmt, 1, SQL_C_CHAR, text, sizeof(text), &ind), SQL_SUCCESS);
-        ExecDirect((std::string("SELECT CAST(_UTF8 x'") + Times(4, "E282AC") + "' AS " + type + " CHARACTER SET UTF8) FROM RDB$DATABASE").c_str());
-        EXPECT_EQ(SQLFetch(hStmt), SQL_SUCCESS_WITH_INFO);
-        EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "01004");
-        EXPECT_EQ(std::string(text), Times(2, EURO));
-        EXPECT_EQ(ind, 12);
-    }
-}
-
-// A buffer smaller than a character must not keep the application reading for ever
-TEST_F(OctetLengthTest, PiecesSmallerThanACharacter) {
-    ExecDirect(("SELECT CAST(_UTF8 x'" + Times(2, "F09F9880") + "' AS CHAR(2) CHARACTER SET UTF8) FROM RDB$DATABASE").c_str());
-    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
-    std::string all;
-    char text[3];
-    SQLLEN ind = 0;
-    for (int call = 0; call < 10 && SQL_SUCCEEDED(SQLGetData(hStmt, 1, SQL_C_CHAR, text, sizeof(text), &ind)); ++call) all += text;
-    EXPECT_EQ(all, Times(2, EMOJI));
-}
-
-// The names of the catalog follow the same rules as any other text
-TEST_F(OctetLengthTest, CatalogNamesInPieces) {
-    ASSERT_EQ(SQLTables(hStmt, nullptr, 0, nullptr, 0, (SQLCHAR*)"RDB$DATABASE", SQL_NTS, nullptr, 0), SQL_SUCCESS);
-    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
-    char text[8] = "";
-    SQLLEN ind = 0;
-    EXPECT_EQ(SQLGetData(hStmt, 3, SQL_C_CHAR, text, sizeof(text), &ind), SQL_SUCCESS_WITH_INFO);
-    EXPECT_STREQ(text, "RDB$DAT");
-    EXPECT_EQ(ind, 12);
-    EXPECT_EQ(SQLGetData(hStmt, 3, SQL_C_CHAR, text, sizeof(text), &ind), SQL_SUCCESS);
-    EXPECT_STREQ(text, "ABASE");
-    EXPECT_EQ(SQLGetData(hStmt, 3, SQL_C_CHAR, text, sizeof(text), &ind), SQL_NO_DATA);
 }

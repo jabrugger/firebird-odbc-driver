@@ -163,7 +163,7 @@ void EnvShare::startTransaction()
 		{
 			if( dtcBuilder ) dtcBuilder->dispose();
 			const ISC_STATUS * statusVector = error.getStatus()->getErrors();
-			throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector [1], GDS->getIscStatusText( error.getStatus() ) );
+			throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector [1], GDS->getIscStatusText( error.getStatus() ), GDS->getSqlState( statusVector ) );
 		}
 	}
 }
@@ -239,7 +239,7 @@ void EnvShare::commit()
 		{
 			rollback();
 			const ISC_STATUS * statusVector = error.getStatus()->getErrors();
-			throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector [1], GDS->getIscStatusText( error.getStatus() ) );
+			throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector [1], GDS->getIscStatusText( error.getStatus() ), GDS->getSqlState( statusVector ) );
 		}
 	}
 }
@@ -264,7 +264,7 @@ void EnvShare::rollback()
 				endTransaction();
 			}
 			const ISC_STATUS * statusVector = error.getStatus()->getErrors();
-			throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector [1], GDS->getIscStatusText( error.getStatus() ) );
+			throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector [1], GDS->getIscStatusText( error.getStatus() ), GDS->getSqlState( statusVector ) );
 		}
 	}
 }
@@ -284,7 +284,7 @@ void EnvShare::commitRetaining()
 		catch( const FbException& error )
 		{
 			const ISC_STATUS * statusVector = error.getStatus()->getErrors();
-			throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector [1], GDS->getIscStatusText( error.getStatus() ) );
+			throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector [1], GDS->getIscStatusText( error.getStatus() ), GDS->getSqlState( statusVector ) );
 		}
 	}
 }
@@ -304,7 +304,7 @@ void EnvShare::rollbackRetaining()
 		catch( const FbException& error )
 		{
 			const ISC_STATUS * statusVector = error.getStatus()->getErrors();
-			throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector [1], GDS->getIscStatusText( error.getStatus() ) );
+			throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector [1], GDS->getIscStatusText( error.getStatus() ), GDS->getSqlState( statusVector ) );
 		}
 	}
 }
@@ -325,13 +325,21 @@ void EnvShare::addParamTransactionToList( CNodeParamTransaction &par )
 
 bool EnvShare::findParamTransactionFromList( CNodeParamTransaction &par )
 {
-	std::lock_guard<std::recursive_mutex> lock(mutex);
-
 	if ( !listTransaction )
 		return false;
 
 	int node = listTransaction->Search( &par );
-	if ( node == ~0 )
+
+	// Without USING, one that was declared with it will do, too
+	for ( int n = 0; node < 0 && !par.lengthNameUnique && n < listTransaction->GetCount(); ++n )
+	{
+		const CNodeParamTransaction &other = (*listTransaction)[n];
+		if ( !CParamTransactionComparator::compareNames( par.nameTransaction, par.lengthNameTransaction,
+				other.nameTransaction, other.lengthNameTransaction ) )
+			node = n;
+	}
+
+	if ( node < 0 )
 		return false;
 
 	par = (*listTransaction)[node];

@@ -36,6 +36,7 @@
 #include "OdbcEnv.h"
 #include "OdbcConnection.h"
 #include "OdbcStatement.h"
+#include "FirebirdTypes.h"
 
 namespace OdbcJdbcLibrary {
 
@@ -49,6 +50,7 @@ OdbcDesc::OdbcDesc(OdbcDescType type, OdbcConnection *connect)
 {
 	connection = connect;
 	metaDataIn = NULL;
+	isReturnValueFirst = false;
 	metaDataOut = NULL;
 	recordSlots = 0;
 	records = NULL;
@@ -85,8 +87,6 @@ void OdbcDesc::setDefaultImplDesc (StatementMetaData * ptMetaDataOut, StatementM
 
 		headAllocType = SQL_DESC_ALLOC_AUTO;
 		headArraySize = 1;
-		// SQL_ATTR_ROW_STATUS_PTR and SQL_ATTR_ROWS_FETCHED_PTR belong to
-		// the statement and survive changes in result-set metadata.
 		headBindOffsetPtr = (SQLLEN*)NULL;
 		headCount = 0;
 
@@ -147,7 +147,7 @@ void OdbcDesc::updateDefinedIn()
 	{
 		for (int n = 1; n <= metaDataIn->getColumnCount(); n++)
 		{
-			DescRecord * record = records[n];
+			DescRecord * record = isReturnValueFirst ? getDescRecord( n + 1 ) : records[n];
 			if ( record )
 			{
 				record->freeLocalDataPtr();
@@ -191,6 +191,24 @@ void OdbcDesc::clearDefined()
 	bDefined = false;
 }
 
+SQLRETURN OdbcDesc::sqlCopyDesc(OdbcDesc *source)
+{
+	clearErrors();
+
+	if ( source == this )
+		return headType == odtImplementationRow
+			? sqlReturn (SQL_ERROR, "HY016", "Cannot modify an implementation row descriptor") : sqlSuccess();
+
+	if ( connection->isDescriptorBusy( this ) )
+		return sqlReturn (SQL_ERROR, "HY010", "Function sequence error");
+
+	const SQLRETURN ret = *this = *source;
+
+	if ( SQL_SUCCEEDED( ret ) )
+		connection->descriptorChanged( this );
+	return ret;
+}
+
 SQLRETURN OdbcDesc::operator =(OdbcDesc &sour)
 {
 	if( headType == odtImplementationRow )
@@ -199,7 +217,6 @@ SQLRETURN OdbcDesc::operator =(OdbcDesc &sour)
 	if( sour.headType == odtImplementationRow && sour.bDefined == false )
 		return sqlReturn (SQL_ERROR, "HY007", "Associated statement is not prepared");
 
-	if (this == &sour) return SQL_SUCCESS;
 	removeRecords();
 	getDescRecord(sour.headCount);
 
@@ -212,27 +229,19 @@ SQLRETURN OdbcDesc::operator =(OdbcDesc &sour)
 	for ( int n = 0 ; n <= headCount ; n++ )
 	{
 		// sour.records is NULL for an empty source — guard like the other loops in this file.
-		DescRecord *srcrec = n && ( sour.headType == odtImplementationRow || sour.headType == odtImplementationParameter )
-						   ? sour.getDescribedRecord ( n )
-						   : n < sour.recordSlots ? sour.records[n] : NULL;
+		DescRecord *srcrec = sour.records ? sour.records[n] : NULL;
 		DescRecord &rec = *getDescRecord ( n );
 
 		if ( srcrec )
 		{
+			sour.defineImplRecord( n, srcrec );
+
 			rec = srcrec;
 			rec.sizeColumnExtendedFetch = srcrec->sizeColumnExtendedFetch;
-			rec.name = srcrec->name;
-
-			// These point to the buffers of the driver, not of the application
-			if ( sour.headType == odtImplementationRow || sour.headType == odtImplementationParameter )
-			{
-				rec.dataPtr = NULL;
-				rec.indicatorPtr = NULL;
-				rec.octetLengthPtr = NULL;
-			}
 		}
 
-		rec.isDefined = true;
+		// Record 0 is the bookmark. It is bound only if the program has bound it.
+		rec.isDefined = n > 0 || ( srcrec && srcrec->isDefined );
 	}
 
 	return sqlSuccess();
@@ -244,11 +253,6 @@ OdbcDesc::~OdbcDesc()
 		connection->descriptorDeleted (this);
 
 	removeRecords();
-}
-
-static bool isCharacterType(int type)
-{
-	return type == JDBC_CHAR || type == JDBC_VARCHAR || type == JDBC_WCHAR || type == JDBC_WVARCHAR;
 }
 
 void OdbcDesc::defFromMetaDataIn(int recNumber, DescRecord * record)
@@ -269,6 +273,7 @@ void OdbcDesc::defFromMetaDataIn(int recNumber, DescRecord * record)
 	record->name = metaDataIn->getColumnLabel(recNumber);
 	record->baseColumnName = metaDataIn->getColumnName(recNumber);
 	record->nullable = metaDataIn->isNullable(recNumber);
+	record->octetLength = metaDataIn->getOctetLength(recNumber);
 	record->precision = metaDataIn->getPrecision(recNumber);
 	record->numPrecRadix = metaDataIn->getNumPrecRadix(recNumber);
 	record->scale = metaDataIn->getScale(recNumber);
@@ -277,15 +282,12 @@ void OdbcDesc::defFromMetaDataIn(int recNumber, DescRecord * record)
 	record->tableName = metaDataIn->getTableName(recNumber);
 	record->baseTableName = metaDataIn->getTableName(recNumber);
 	record->type = metaDataIn->getColumnType(recNumber, realSqlType);
-	record->octetLength = isCharacterType(record->type) ? metaDataIn->getOctetLength(recNumber)
-								: metaDataIn->getColumnDisplaySize(recNumber);
 	record->conciseType = getConciseType(realSqlType);
 	record->typeName = metaDataIn->getColumnTypeName(recNumber);
 	record->unNamed = !record->name.IsEmpty() ? SQL_NAMED : SQL_UNNAMED;
 	record->unSigned = SQL_FALSE;
 	record->updaTable = SQL_ATTR_WRITE;
-	record->MbsToWcs = metaDataIn->getAdressMbsToWcs( recNumber );
-	record->WcsToMbs = metaDataIn->getAdressWcsToMbs( recNumber );
+	record->codec = metaDataIn->getCodec( recNumber );
 	record->isDefined = true;
 	record->isBoundParam = false;
 
@@ -314,6 +316,7 @@ void OdbcDesc::defFromMetaDataOut(int recNumber, DescRecord * record)
 	record->name = metaDataOut->getColumnLabel(recNumber);
 	record->baseColumnName = metaDataOut->getColumnName(recNumber);
 	record->nullable = metaDataOut->isNullable(recNumber);
+	record->octetLength = metaDataOut->getOctetLength(recNumber);
 	record->precision = metaDataOut->getPrecision(recNumber);
 	record->numPrecRadix = metaDataOut->getNumPrecRadix(recNumber);
 	record->scale = metaDataOut->getScale(recNumber);
@@ -322,15 +325,12 @@ void OdbcDesc::defFromMetaDataOut(int recNumber, DescRecord * record)
 	record->tableName = metaDataOut->getTableName(recNumber);
 	record->baseTableName = metaDataOut->getTableName(recNumber);
 	record->type = metaDataOut->getColumnType(recNumber, realSqlType);
-	record->octetLength = isCharacterType(record->type) ? metaDataOut->getOctetLength(recNumber)
-								: metaDataOut->getColumnDisplaySize(recNumber);
 	record->conciseType = getConciseType(realSqlType);
 	record->typeName = metaDataOut->getColumnTypeName(recNumber);
 	record->unNamed = !record->name.IsEmpty() ? SQL_NAMED : SQL_UNNAMED;
 	record->unSigned = SQL_FALSE;
 	record->updaTable = SQL_ATTR_WRITE;
-	record->MbsToWcs = metaDataOut->getAdressMbsToWcs( recNumber );
-	record->WcsToMbs = metaDataOut->getAdressWcsToMbs( recNumber );
+	record->codec = metaDataOut->getCodec( recNumber );
 	record->isDefined = true;
 	record->isBoundParam = false;
 
@@ -350,16 +350,15 @@ OdbcObjectType OdbcDesc::getType()
 }
 
 // An implementation record keeps the concise SQL type in `type` and the
-// converter's C type in `conciseType`. The verbose type, the concise type and
-// the datetime code that applications read all come from the SQL type.
-SQLSMALLINT OdbcDesc::getConciseSqlType( DescRecord *record )
+// converter's C type in `conciseType`. The descriptor API reports ODBC's
+// verbose type, concise type and datetime interval code, all derived from
+// the SQL type; an application may also have stored the verbose form with
+// its interval code in an IPD record.
+SQLSMALLINT OdbcDesc::conciseSqlType( int type, int datetimeIntervalCode )
 {
-	if ( headType != odtImplementationRow && headType != odtImplementationParameter )
-		return record->conciseType;
-
-	if ( record->type == SQL_DATETIME )
+	if ( type == SQL_DATETIME )
 	{
-		switch ( record->datetimeIntervalCode )
+		switch ( datetimeIntervalCode )
 		{
 		case SQL_CODE_DATE:
 			return SQL_TYPE_DATE;
@@ -369,20 +368,21 @@ SQLSMALLINT OdbcDesc::getConciseSqlType( DescRecord *record )
 			return SQL_TYPE_TIMESTAMP;
 		}
 	}
-	return (SQLSMALLINT)record->type;
-}
-
-// The type field, which holds a concise type. A descriptor of the application
-// may keep there the SQL type of the row descriptor it was copied from.
-SQLSMALLINT OdbcDesc::getStoredType( DescRecord *record )
-{
-	const bool implementation = headType == odtImplementationRow || headType == odtImplementationParameter;
-	return implementation ? getConciseSqlType( record ) : (SQLSMALLINT)record->type;
+	return (SQLSMALLINT)type;
 }
 
 SQLSMALLINT OdbcDesc::verboseSqlType( int conciseSqlType )
 {
-	return datetimeIntervalCodeOf( conciseSqlType ) ? SQL_DATETIME : (SQLSMALLINT)conciseSqlType;
+	switch ( conciseSqlType )
+	{
+	case SQL_TYPE_DATE:
+	case SQL_TYPE_TIME:
+	case SQL_TYPE_TIMESTAMP:
+	case SQL_TIME:
+	case SQL_TIMESTAMP:
+		return SQL_DATETIME;
+	}
+	return (SQLSMALLINT)conciseSqlType;
 }
 
 SQLSMALLINT OdbcDesc::datetimeIntervalCodeOf( int conciseSqlType )
@@ -401,39 +401,35 @@ SQLSMALLINT OdbcDesc::datetimeIntervalCodeOf( int conciseSqlType )
 	return 0;
 }
 
-// The records of the implementation descriptors are only filled in when the
-// column or parameter is bound or the statement executes, so do it here for
-// the others. A parameter keeps what SQLBindParameter or the execution stored.
-DescRecord* OdbcDesc::getDescribedRecord(int recNumber)
+// SQLPrepare sizes the implementation descriptors but fills a record only
+// when its column or parameter is bound or the statement executes. The
+// descriptor API fills it the same way before reading or copying it. A
+// parameter record keeps what SQLBindParameter or the execution stored in it.
+void OdbcDesc::defineImplRecord( int recNumber, DescRecord * record )
 {
-	DescRecord *record = getDescRecord (recNumber);
+	if ( !recNumber || record->isDefined || record->isBoundParam )
+		return;
 
-	if ( recNumber <= 0 || record->isDefined )
-		return record;
+	if ( headType == odtImplementationParameter && record->isPrepared )
+		return;
 
 	if ( headType == odtImplementationRow )
 	{
 		if ( metaDataOut )
-			defFromMetaDataOut (recNumber, record);
+			defFromMetaDataOut( recNumber, record );
 	}
-	else if ( headType == odtImplementationParameter && !record->isBoundParam && !record->isPrepared )
+	else if ( headType == odtImplementationParameter )
 	{
-		const int countIn = metaDataIn ? metaDataIn->getColumnCount() : 0;
+		int countIn = metaDataIn ? metaDataIn->getColumnCount() : 0;
+
+		if ( isReturnValueFirst && recNumber <= countIn + 1 )
+			recNumber = recNumber == 1 ? countIn + 1 : recNumber - 1;
 
 		if ( recNumber <= countIn )
-			defFromMetaDataIn (recNumber, record);
+			defFromMetaDataIn( recNumber, record );
 		else if ( metaDataOut && recNumber - countIn <= metaDataOut->getColumnCount() )
-			defFromMetaDataOut (recNumber - countIn, record);
+			defFromMetaDataOut( recNumber - countIn, record );
 	}
-	return record;
-}
-
-// The implementation row descriptor keeps the size as text for its own use.
-SQLLEN OdbcDesc::getOctetLength(int recNumber, DescRecord *record)
-{
-	if ( headType == odtImplementationRow && metaDataOut && recNumber > 0 )
-		return metaDataOut->getOctetLength (recNumber);
-	return record->octetLength;
 }
 
 SQLRETURN OdbcDesc::sqlGetDescField(int recNumber, int fieldId, SQLPOINTER ptr, int bufferLength, SQLINTEGER *lengthPtr)
@@ -475,11 +471,12 @@ SQLRETURN OdbcDesc::sqlGetDescField(int recNumber, int fieldId, SQLPOINTER ptr, 
 		case SQL_DESC_ROWS_PROCESSED_PTR:
 			break;
 		default:
-			if (recNumber < 0)
+			if ( recNumber < 0 )
 				return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
 			if ( !recNumber && headType == odtImplementationParameter )
 					return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
-			record = getDescribedRecord (recNumber);
+			record = getDescRecord (recNumber);
+			defineImplRecord( recNumber, record );
 	}
 
 	try
@@ -579,19 +576,19 @@ SQLRETURN OdbcDesc::sqlGetDescField(int recNumber, int fieldId, SQLPOINTER ptr, 
 // Record
 		case SQL_DESC_TYPE:
 			if (record && ptr)
-				*(SQLSMALLINT*) ptr = verboseSqlType( getStoredType( record ) ),
+				*(SQLSMALLINT*) ptr = implRecord ? verboseSqlType( conciseSqlType( record->type, record->datetimeIntervalCode ) ) : record->type,
 				size = sizeof (SQLSMALLINT);
 			break;
 
 		case SQL_DESC_DATETIME_INTERVAL_CODE:
 			if (record && ptr)
-				*(SQLSMALLINT*) ptr = datetimeIntervalCodeOf( getStoredType( record ) ),
+				*(SQLSMALLINT*) ptr = implRecord ? datetimeIntervalCodeOf( conciseSqlType( record->type, record->datetimeIntervalCode ) ) : record->datetimeIntervalCode,
 				size = sizeof (SQLSMALLINT);
 			break;
 
 		case SQL_DESC_CONCISE_TYPE:
 			if (record && ptr)
-				*(SQLSMALLINT*) ptr = getConciseSqlType( record ),
+				*(SQLSMALLINT*) ptr = implRecord ? conciseSqlType( record->type, record->datetimeIntervalCode ) : record->conciseType,
 				size = sizeof (SQLSMALLINT);
 			break;
 
@@ -723,7 +720,7 @@ SQLRETURN OdbcDesc::sqlGetDescField(int recNumber, int fieldId, SQLPOINTER ptr, 
 
 		case SQL_DESC_LENGTH:
 			if (record && ptr)
-				*(SQLULEN*) ptr = (SQLUINTEGER) record->length,
+				*(SQLULEN*) ptr = record->length,
 				size = sizeof (SQLULEN);
 			break;
 
@@ -762,7 +759,7 @@ SQLRETURN OdbcDesc::sqlGetDescField(int recNumber, int fieldId, SQLPOINTER ptr, 
 			
 		case SQL_DESC_OCTET_LENGTH:
 			if (record && ptr)
-				*(SQLLEN*) ptr = getOctetLength (recNumber, record),
+				*(SQLLEN*) ptr = record->octetLength,
 				size = sizeof (SQLLEN);
 			break;
 			
@@ -992,25 +989,15 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 
 	if ( headType == odtImplementationRow
 		&& fieldId != SQL_DESC_ARRAY_STATUS_PTR && fieldId != SQL_DESC_ROWS_PROCESSED_PTR )
-		return sqlReturn (SQL_ERROR, "HY016", "Cannot modify an implementation row descriptor");
+		return sqlReturn( SQL_ERROR, "HY016", "Cannot modify an implementation row descriptor" );
 
-	switch (fieldId)
-		{
-// Head — these fields ignore RecNumber, so do not validate it here.
-		case SQL_DESC_COUNT:
-		case SQL_DESC_ARRAY_SIZE:
-		case SQL_DESC_ARRAY_STATUS_PTR:
-		case SQL_DESC_BIND_OFFSET_PTR:
-		case SQL_DESC_BIND_TYPE:
-		case SQL_DESC_ROWS_PROCESSED_PTR:
-			break;
-		default:
-			if (recNumber < 0)
-				return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
-			if (recNumber)
-				record = getDescRecord (recNumber);
-			break;
-		}
+	if ( recNumber < 0 && fieldId != SQL_DESC_COUNT && fieldId != SQL_DESC_ARRAY_SIZE
+		&& fieldId != SQL_DESC_ARRAY_STATUS_PTR && fieldId != SQL_DESC_BIND_OFFSET_PTR
+		&& fieldId != SQL_DESC_BIND_TYPE && fieldId != SQL_DESC_ROWS_PROCESSED_PTR )
+		return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
+
+	if (recNumber > 0)
+		record = getDescRecord (recNumber);
 
 	switch (fieldId)
 		{
@@ -1023,19 +1010,28 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 			case odtApplicationParameter:
 			case odtImplementationParameter:
 			{
-				if ((uintptr_t)value > 32767)
-					return sqlReturn(SQL_ERROR, "HY024", "Invalid descriptor count");
 				const SQLSMALLINT count = (SQLSMALLINT)(intptr_t)value;
-				if (count > headCount)
-					getDescRecord(count);
-				for (int i = count + 1; i <= headCount && i < recordSlots; ++i)
+
+				if ( count < 0 )
+					return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
+
+				// Records that a smaller count removes are no longer bound
+				if ( count < headCount && headType != odtImplementationParameter )
 				{
-					delete records[i];
-					records[i] = NULL;
+					if ( connection->isDescriptorBusy( this ) )
+						return sqlReturn (SQL_ERROR, "HY010", "Function sequence error");
+
+					for ( int n = count + 1; n < recordSlots; ++n )
+					{
+						delete records[n];
+						records[n] = NULL;
+					}
+					headCount = count;
+					connection->descriptorChanged( this );
 				}
 				headCount = count;
-			}
 				break;
+			}
 			default:
 				return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
 			}
@@ -1105,10 +1101,9 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 			case odtImplementationParameter:
 				if (record)
 				{
-					// The driver keeps the concise type in both fields
+#pragma FB_COMPILER_MESSAGE("This temporary decision. FIXME!")
 					record->type = (SQLSMALLINT)(intptr_t)value;
 					record->conciseType = (SQLSMALLINT)(intptr_t)value;
-					record->datetimeIntervalCode = 0;
 				}
 				break;
 			default:
@@ -1125,11 +1120,11 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 			case odtImplementationParameter:
 				if (record)
 				{
-					const SQLSMALLINT code = (SQLSMALLINT)(intptr_t)value;
-					record->datetimeIntervalCode = code;
-					if ( verboseSqlType( record->conciseType ) == SQL_DATETIME
-						&& code >= SQL_CODE_DATE && code <= SQL_CODE_TIMESTAMP )
-						record->type = record->conciseType = SQL_DATETIME * 10 + code;
+					record->datetimeIntervalCode = (SQLSMALLINT)(intptr_t)value;
+					// A date of the program: SQL_DESC_TYPE and the code give the concise type
+					if ( headType != odtImplementationParameter && record->type == SQL_DATETIME
+						&& record->datetimeIntervalCode >= SQL_CODE_DATE && record->datetimeIntervalCode <= SQL_CODE_TIMESTAMP )
+						record->conciseType = SQL_DATETIME * 10 + record->datetimeIntervalCode;
 				}
 				break;
 			default:
@@ -1146,8 +1141,16 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 			case odtImplementationParameter:
 				if (record)
 				{
+#pragma FB_COMPILER_MESSAGE("This temporary decision. FIXME!")
 					record->conciseType = (SQLSMALLINT)(intptr_t)value;
 					record->type = (SQLSMALLINT)(intptr_t)value;
+					// and the other way round: the concise type gives both
+					const SQLSMALLINT code = datetimeIntervalCodeOf( record->conciseType );
+					if ( headType != odtImplementationParameter && code )
+					{
+						record->type = SQL_DATETIME;
+						record->datetimeIntervalCode = code;
+					}
 				}
 				break;
 			default:
@@ -1188,15 +1191,8 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 		case SQL_DESC_NAME:
 			if(headType == odtImplementationParameter)
 			{
-				if (!value || length == SQL_NTS)
-					length = value ? (int)strlen ((const char*)value) : 0;
-				if (length < 0)
-					return sqlReturn (SQL_ERROR, "HY090", "Invalid string or buffer length");
 				if (record)
-				{
-					record->name = JString ((const char*)value, length);
-					record->unNamed = length ? SQL_NAMED : SQL_UNNAMED;
-				}
+					record->name = !value ? "" : length < 0 ? (const char*)value : std::string( (const char*)value, length ).c_str();
 			}
 			else
 				return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
@@ -1316,6 +1312,7 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 			break;
 		
 		case SQL_DESC_DATA_PTR:
+#pragma FB_COMPILER_MESSAGE("Consistency Checks ( help fn. SQLSetDescRec ) FIXME!")
 			switch(headType)
 			{ // DESC_MOST
 			case odtApplication:
@@ -1366,36 +1363,37 @@ SQLRETURN OdbcDesc::sqlGetDescRec(	SQLSMALLINT recNumber,
 	if ( headType == odtImplementationRow && bDefined == false )
 		return sqlReturn (SQL_ERROR, "HY007", "Associated statement is not prepared");
 
-	if ( recNumber < 0 )
-		return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
-
 	if ( recNumber > headCount )
 		return sqlReturn (SQL_NO_DATA_FOUND, "HY021", "Inconsistent descriptor information");
 
 	if ( !recNumber && headType == odtImplementationParameter )
 			return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
 
-	record = getDescribedRecord (recNumber);
+	if ( recNumber < 0 )
+		return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
+
+	record = getDescRecord (recNumber);
+	defineImplRecord( recNumber, record );
+	const bool implRecord = headType == odtImplementationRow || headType == odtImplementationParameter;
 
 	try
 	{
+		// A name that was cut does not keep the rest from being returned
 		rc = returnStringInfo (name, bufferLength,stringLengthPtr,record->name.getString());
 
-		if (typePtr)
-			*typePtr = verboseSqlType( getStoredType( record ) );
-		if (subTypePtr)
-			*subTypePtr = datetimeIntervalCodeOf( getStoredType( record ) );
-		if (lengthPtr)
-			*lengthPtr = getOctetLength (recNumber, record);
-		if (precisionPtr)
+		if ( typePtr )
+			*typePtr = implRecord ? verboseSqlType( conciseSqlType( record->type, record->datetimeIntervalCode ) ) : record->type;
+		if ( subTypePtr )
+			*subTypePtr = implRecord ? datetimeIntervalCodeOf( conciseSqlType( record->type, record->datetimeIntervalCode ) ) : record->datetimeIntervalCode;
+		if ( lengthPtr )
+			*lengthPtr = record->octetLength;
+		if ( precisionPtr )
 			*precisionPtr = record->precision;
-		if (scalePtr)
+		if ( scalePtr )
 			*scalePtr = record->scale;
-		if (nullablePtr)
+		if ( nullablePtr )
 			*nullablePtr = record->nullable;
-
-		if (rc)
-			return rc;
+		return rc;
 	}
 	catch (const SQLException &ex)
 	{
@@ -1414,7 +1412,7 @@ SQLRETURN OdbcDesc::sqlGetDescRec(	SQLSMALLINT recNumber,
 SQLRETURN OdbcDesc::sqlSetDescRec(	SQLSMALLINT	recNumber,
 									SQLSMALLINT	type,
 									SQLSMALLINT	subType,
-									SQLLEN		length,
+									SQLINTEGER	length,
 									SQLSMALLINT	precision,
 									SQLSMALLINT	scale,
 									SQLPOINTER	dataPtr,
@@ -1424,7 +1422,7 @@ SQLRETURN OdbcDesc::sqlSetDescRec(	SQLSMALLINT	recNumber,
     clearErrors();
 	DescRecord *record = NULL;
 
-	if ( headType == odtImplementationRow )
+	if(	headType == odtImplementationRow )
 		return sqlReturn (SQL_ERROR, "HY016", "Cannot modify an implementation row descriptor");
 
 	if ( recNumber < 0 )
@@ -1434,23 +1432,23 @@ SQLRETURN OdbcDesc::sqlSetDescRec(	SQLSMALLINT	recNumber,
 
 	try
 	{
-		// The driver keeps the concise type in both fields
-		if ( type == SQL_DATETIME || type == SQL_INTERVAL )
-			type = type * 10 + subType;
-
 		record->type = type;
-		record->conciseType = type;
 		record->datetimeIntervalCode = subType;
+		record->conciseType = conciseSqlType( type, subType );
 		record->octetLength = length;
-		record->length = (SQLINTEGER)length;
-		record->sizeColumnExtendedFetch = (SQLINTEGER)length;
+		record->length = length;
+		record->sizeColumnExtendedFetch = length;
 		record->precision = precision;
 		record->scale = scale;
+
+		if ( headType == odtImplementationParameter )
+			return sqlSuccess();	// it has no pointers
+
+		record->isDefined = true;
+		record->isPrepared = false;
 		record->dataPtr = dataPtr;
 		record->octetLengthPtr = stringLengthPtr;
 		record->indicatorPtr = indicatorPtr;
-		record->isDefined = true;
-		record->isPrepared = false;
 	}
 	catch (const SQLException &ex)
 	{
@@ -1756,6 +1754,8 @@ int OdbcDesc::getConciseSize(int type, int length)
 		return sizeof(tagSQL_NUMERIC_STRUCT);
 
 	default:
+		if ( const int size = getFirebirdTypeSize( type ) )
+			return size;
 		if ( type >= SQL_C_INTERVAL_YEAR &&
 			 type <= SQL_C_INTERVAL_MINUTE_TO_SECOND )
 			return sizeof(SQL_INTERVAL_STRUCT);

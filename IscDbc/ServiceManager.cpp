@@ -163,7 +163,7 @@ void CServiceManager::attachServiceManager()
 	{
 		if( spb ) spb->dispose();
 		const ISC_STATUS * statusVector = error.getStatus()->getErrors();
-		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ) );
+		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ), GDS->getSqlState( statusVector ) );
 	}
 }
 
@@ -215,7 +215,7 @@ void CServiceManager::startBackupDatabase( Properties *prop, ULONG options )
 	{
 		if( spb ) spb->dispose();
 		const ISC_STATUS * statusVector = error.getStatus()->getErrors();
-		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ) );
+		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ), GDS->getSqlState( statusVector ) );
 	}
 }
 
@@ -278,7 +278,7 @@ void CServiceManager::startRestoreDatabase( Properties *prop, ULONG options )
 	{
 		if( spb ) spb->dispose();
 		const ISC_STATUS * statusVector = error.getStatus()->getErrors();
-		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ) );
+		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ), GDS->getSqlState( statusVector ) );
 	}
 }
 
@@ -330,7 +330,7 @@ void CServiceManager::exitRestoreDatabase()
 			}
 
 			const ISC_STATUS * statusVector = error.getStatus()->getErrors();
-			throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ) );
+			throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ), GDS->getSqlState( statusVector ) );
 		}
 	}
 }
@@ -370,7 +370,7 @@ void CServiceManager::startStaticticsDatabase( Properties *prop, ULONG options )
 	{
 		if( spb ) spb->dispose();
 		const ISC_STATUS * statusVector = error.getStatus()->getErrors();
-		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ) );
+		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ), GDS->getSqlState( statusVector ) );
 	}
 }
 
@@ -399,7 +399,7 @@ void CServiceManager::startShowDatabaseLog( Properties *prop )
 	{
 		if( spb ) spb->dispose();
 		const ISC_STATUS * statusVector = error.getStatus()->getErrors();
-		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ) );
+		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ), GDS->getSqlState( statusVector ) );
 	}
 }
 
@@ -443,7 +443,7 @@ void CServiceManager::startRepairDatabase( Properties *prop, ULONG options, ULON
 	{
 		if( spb ) spb->dispose();
 		const ISC_STATUS * statusVector = error.getStatus()->getErrors();
-		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ) );
+		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ), GDS->getSqlState( statusVector ) );
 	}
 }
 
@@ -556,7 +556,7 @@ void CServiceManager::startUsersQuery( Properties *prop )
 	{
 		if( spb ) spb->dispose();
 		const ISC_STATUS * statusVector = error.getStatus()->getErrors();
-		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ) );
+		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ), GDS->getSqlState( statusVector ) );
 	}
 }
 
@@ -627,7 +627,7 @@ bool CServiceManager::nextQuery( char *outBuffer, int lengthOut, int &lengthReal
 	{
 		const ISC_STATUS * statusVector = status.getErrors();
 		if ( *respBuffer != isc_info_svc_line )
-			throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector[1], getIscStatusText( &status ) );
+			throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector[1], getIscStatusText( &status ), GDS->getSqlState( statusVector ) );
 		++countError;
 	}
 
@@ -648,7 +648,7 @@ bool CServiceManager::nextQueryLimboTransactionInfo( char *outBuffer, int length
 	if ( status.getState() & IStatus::STATE_ERRORS )
 	{
 		const ISC_STATUS * statusVector = status.getErrors();
-		throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector[1], getIscStatusText( &status ) );
+		throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector[1], getIscStatusText( &status ), GDS->getSqlState( statusVector ) );
 	}
 
 	return readTextResponse( respBuffer, isc_info_svc_limbo_trans, outBuffer, lengthOut, lengthRealOut, countError );
@@ -670,7 +670,7 @@ bool CServiceManager::nextQueryUserInfo( char *outBuffer, int lengthOut, int &le
 	if ( status.getState() & IStatus::STATE_ERRORS )
 	{
 		const ISC_STATUS * statusVector = status.getErrors();
-		throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector[1], getIscStatusText( &status ) );
+		throw SQLEXCEPTION( GDS->getSqlCode( statusVector ), statusVector[1], getIscStatusText( &status ), GDS->getSqlState( statusVector ) );
 	}
 
 	char *p = respBuffer.data();

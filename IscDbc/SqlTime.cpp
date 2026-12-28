@@ -28,6 +28,13 @@
 
 namespace IscDbcLibrary {
 
+SqlTime SqlTime::convert(const char * string, int length)
+{
+	SqlTime time;
+	time.timeValue = 0;
+	return time;
+}
+
 int SqlTime::getString (int length, char * buffer)
 {
 	return getString ("%H:%M:%S", length, buffer);

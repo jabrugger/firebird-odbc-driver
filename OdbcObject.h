@@ -30,6 +30,8 @@
 #endif
 
 #include "OdbcJdbc.h"
+#include <deque>
+#include <string>
 #include "IscDbc/JString.h"
 #include "IscDbc/SQLException.h"
 
@@ -51,13 +53,12 @@ class OdbcConnection;
 class OdbcObject  
 {
 public:
-	bool matchesHandleType(SQLSMALLINT type);
-	OdbcError* diagnosticRecord(int number);
 	void setCursorRowCount (int count);
-	virtual SQLRETURN sqlGetDiagField (int recNumber, int diagId, SQLPOINTER ptr, int bufferLength, SQLSMALLINT *stringLength, bool wide = false);
-	SQLRETURN returnStringInfo(SQLPOINTER ptr, SQLINTEGER maxLength, SQLINTEGER* returnLength, const char * value);
+	virtual SQLRETURN sqlGetDiagField (int recNumber, int diagId, SQLPOINTER ptr, int bufferLength, SQLSMALLINT *stringLength);
+	SQLRETURN returnStringInfo(SQLPOINTER ptr, int maxLength, SQLINTEGER* returnLength, const char * value);
 	SQLRETURN sqlGetDiagRec (int handleType, int recNumber, SQLCHAR*sqlState,SQLINTEGER*nativeErrorPtr,SQLCHAR*messageText,int bufferLength,SQLSMALLINT*textLengthPtr);
 	OdbcError* postError (const char *state, JString msg);
+	const char * getString (std::deque<std::string>& temp, const UCHAR *string, int length, const char *defaultValue);
 	OdbcError* postError (const char *sqlState, const SQLException &exception);
 	OdbcError* postError (const char *sqlState, const std::exception &ex);
 	void operator <<(OdbcObject * obj);
@@ -73,7 +74,7 @@ public:
 	virtual OdbcConnection* getConnection() = 0;
 	virtual OdbcObjectType getType() = 0;
 	int sqlReturn (int code, const char *state, const char *text, int nativeCode = 0);
-	SQLRETURN returnStringInfo (SQLPOINTER ptr, SQLSMALLINT maxLength, SQLSMALLINT* returnLength, const char * value);
+	SQLRETURN returnStringInfo (SQLPOINTER ptr, int maxLength, SQLSMALLINT* returnLength, const char * value);
 	OdbcObject();
 	~OdbcObject();
 
@@ -85,7 +86,7 @@ public:
 	bool		closed = false;
 	// Header Fields
 	SQLINTEGER	sqlDiagCursorRowCount;			// SQL_DIAG_CURSOR_ROW_COUNT 
-	SQLCHAR *	sqlDiagDynamicFunction;			// SQL_DIAG_DYNAMIC_FUNCTION 
+	const char *	sqlDiagDynamicFunction;			// SQL_DIAG_DYNAMIC_FUNCTION
 	SQLINTEGER	sqlDiagDynamicFunctionCode;		// SQL_DIAG_DYNAMIC_FUNCTION_CODE
 	SQLINTEGER	sqlDiagNumber;					// SQL_DIAG_NUMBER 
 	SQLRETURN	sqlDiagReturnCode;				// SQL_DIAG_RETURNCODE

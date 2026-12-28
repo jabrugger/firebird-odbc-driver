@@ -36,7 +36,7 @@ struct TranslateString
 	struct 
 	{
 		int		id;
-		char	*string;
+		const char	*string;
 	} table[64];
 };
 

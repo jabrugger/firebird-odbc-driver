@@ -272,7 +272,7 @@ bool CServiceTabChild::OnFindFileDatabase()
     OPENFILENAME ofn = { 0 };
     char strFullPathFileName[1024];
     char achPathFileName[256];
-	char * szOpenFilter =	"Firebird Database Files (*.fdb;*.gdb)\0*.fdb;*.gdb\0"
+	const char * szOpenFilter =	"Firebird Database Files (*.fdb;*.gdb)\0*.fdb;*.gdb\0"
 							"All files (*.*)\0*.*\0"
 							"\0";
 
@@ -324,7 +324,7 @@ bool CServiceTabChild::OnFindFileDatabase()
 	return true;
 }
 
-bool CServiceTabChild::OnFindFile( char *szCaption, char *szOpenFilter, char *szDefExt, JString &pathFile )
+bool CServiceTabChild::OnFindFile( const char *szCaption, const char *szOpenFilter, const char *szDefExt, JString &pathFile )
 {
     OPENFILENAME ofn = { 0 };
     char strFullPathFileName[1024];
@@ -361,7 +361,7 @@ bool CServiceTabChild::OnFindFile( char *szCaption, char *szOpenFilter, char *sz
 	return true;
 }
 
-bool CServiceTabChild::setDefaultName( char *szDefExt, JString &pathFile )
+bool CServiceTabChild::setDefaultName( const char *szDefExt, JString &pathFile )
 {
 	if ( database.IsEmpty() )
 		return false;
@@ -435,14 +435,21 @@ bool CServiceTabChild::viewLogFile()
 {
 	if ( !logPathFile.IsEmpty() )
 	{
+		JString parameters;
 		SHELLEXECUTEINFO sh;
 		memset( &sh, 0, sizeof ( SHELLEXECUTEINFO ) );
 		sh.cbSize = sizeof ( SHELLEXECUTEINFO );
 		sh.fMask = SEE_MASK_NOCLOSEPROCESS;
 		sh.hwnd = parent;
 		sh.lpVerb = "open";
-		sh.lpParameters = (const char*)logPathFile;
-		sh.lpFile = (const char*)tabCtrl->executorViewLogFile;
+		if ( !tabCtrl->executorViewLogFile.IsEmpty() )
+		{
+			parameters.Format( "\"%s\"", (const char*)logPathFile );
+			sh.lpFile = (const char*)tabCtrl->executorViewLogFile;
+			sh.lpParameters = (const char*)parameters;
+		}
+		else	// no browser found, use the default application for the file
+			sh.lpFile = (const char*)logPathFile;
 		sh.lpDirectory = NULL;
 		sh.nShow = SW_SHOWNORMAL;
 
@@ -479,7 +486,7 @@ void CServiceTabChild::writeHeadToLogFile()
 {
 	if ( hTmpFile )
 	{
-		char *head =
+		const char *head =
 			"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 3.2 Final//EN\">"
 			"<HTML>"
 			"<HEAD>"
@@ -497,7 +504,7 @@ void CServiceTabChild::writeFooterToLogFile()
 {
 	if ( hTmpFile )
 	{
-		char *footer = "</BODY></HTML>";
+		const char *footer = "</BODY></HTML>";
 		DWORD dwWritten = 0;
 		WriteFile( hTmpFile, footer, (DWORD)strlen( footer ), &dwWritten, NULL );
 		FlushFileBuffers( hTmpFile );

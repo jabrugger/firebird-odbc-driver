@@ -183,7 +183,10 @@ bool OdbcConnection::enlistTransaction( SQLPOINTER transaction )
 		if ( SUCCEEDED( hr ) )
 			hr = CoCreateGuid( &managerGuid );
 		if ( SUCCEEDED( hr ) )
-			hr = factory->Create( &managerGuid, "OdbcJdbcRm", sinkInterface, &manager );
+			{
+			char resourceManagerName[] = "OdbcJdbcRm";	// it takes no constant
+			hr = factory->Create( &managerGuid, resourceManagerName, sinkInterface, &manager );
+		}
 		if ( sinkInterface )
 			sinkInterface->Release();
 		sink->Release();

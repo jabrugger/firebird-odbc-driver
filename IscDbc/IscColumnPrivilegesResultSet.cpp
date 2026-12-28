@@ -45,7 +45,7 @@ IscColumnPrivilegesResultSet::IscColumnPrivilegesResultSet(IscDatabaseMetaData *
 
 void IscColumnPrivilegesResultSet::getColumnPrivileges(const char * catalog, const char * schemaPattern, const char * tableNamePattern, const char * columnNamePattern)
 {
-	std::string sql = "select cast ('' as varchar(7)) as table_cat,"
+	char sql[8192] = "select cast ('' as varchar(7)) as table_cat,"
 				          "cast (tbl.rdb$owner_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_schem,"
 						  "cast (rfr.rdb$relation_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_name,"
 						  "cast (rfr.rdb$field_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as column_name,"
@@ -57,24 +57,30 @@ void IscColumnPrivilegesResultSet::getColumnPrivileges(const char * catalog, con
 						  " where rfr.rdb$relation_name = priv.rdb$relation_name\n"
 						  "		and rfr.rdb$relation_name = tbl.rdb$relation_name\n";
 	
+	char * ptFirst = sql + strlen(sql);
 
 	if ( !metaData->allTablesAreSelectable() )
 	{
-		appendPrivilegeFilter(sql);
+		char buf[1024];
+		int len = sprintf (buf, "and priv.rdb$object_type = 0\n"
+					  "and ( (priv.rdb$user = '%s' and priv.rdb$user_type = %d)\n"
+					  "\tor (priv.rdb$user = 'PUBLIC' and priv.rdb$user_type = 8) )\n",
+						getLiteral( metaData->getUserAccess() ).c_str(),metaData->getUserType());
+		addString(ptFirst, buf, len);
 	}
 
 	if (schemaPattern && *schemaPattern)
-		expandPattern (sql, " and ","tbl.rdb$owner_name", schemaPattern, false);
+		expandPattern (ptFirst, " and ","tbl.rdb$owner_name", schemaPattern);
 
 	if (tableNamePattern && *tableNamePattern)
-		expandPattern (sql, " and ","rfr.rdb$relation_name", tableNamePattern, false);
+		expandPattern (ptFirst, " and ","rfr.rdb$relation_name", tableNamePattern);
 
 	if (columnNamePattern && *columnNamePattern)
-		expandPattern (sql, " and ","rfr.rdb$field_name", columnNamePattern);
+		expandPattern (ptFirst, " and ","rfr.rdb$field_name", columnNamePattern, true);
 
-	sql.append(" order by rfr.rdb$relation_name, rfr.rdb$field_name, priv.rdb$privilege");
+	addString(ptFirst, " order by rfr.rdb$relation_name, rfr.rdb$field_name, priv.rdb$privilege");
 
-	prepareStatement (sql.c_str());
+	prepareStatement (sql);
 	numberColumns = 8;
 }
 

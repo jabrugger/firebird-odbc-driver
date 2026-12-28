@@ -58,7 +58,7 @@ IscSpecialColumnsResultSet::IscSpecialColumnsResultSet(IscDatabaseMetaData *meta
 
 void IscSpecialColumnsResultSet::specialColumns (const char * catalog, const char * schema, const char * table, int scope, int nullable)
 {
-	std::string sql =
+	char sql[8192] =
 		"select distinct f.rdb$field_type as scope,\n"				// 1 
 				"\tcast (rfr.rdb$field_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as column_name, \n"	// 2
 				"\tf.rdb$field_type as data_type,\n"				// 3
@@ -72,7 +72,8 @@ void IscSpecialColumnsResultSet::specialColumns (const char * catalog, const cha
 				"\tf.rdb$field_length as column_length,\n"			//11
 				"\tf.rdb$field_scale as column_digits,\n"			//12
 				"\tf.rdb$field_precision as column_precision,\n"	//13
-				"\tf.rdb$field_sub_type\n"							//14
+				"\tf.rdb$field_sub_type,\n"							//14
+				"\tcast (f.rdb$character_set_id as integer) as charset_id\n"	//15
 		"from rdb$fields f\n"
 			"\tjoin rdb$relation_fields rfr\n" 
 				"\t\ton rfr.rdb$field_source = f.rdb$field_name\n"
@@ -88,17 +89,18 @@ void IscSpecialColumnsResultSet::specialColumns (const char * catalog, const cha
 				"\t\tand rel.rdb$index_name = i.rdb$index_name\n"
 		"where i.rdb$unique_flag = 1\n";
 
+	char * ptFirst = sql + strlen(sql);
 
 	if(schema && *schema)
-		expandPattern (sql, "\t\tand ","tbl.rdb$owner_name", schema, false);
+		expandPattern (ptFirst, "\t\tand ","tbl.rdb$owner_name", schema);
 
 	if(table && *table)
-		expandPattern (sql, "\t\tand ","rfr.rdb$relation_name", table, false);
+		expandPattern (ptFirst, "\t\tand ","rfr.rdb$relation_name", table);
 
-	sql.append(" order by rel.rdb$constraint_type, i.rdb$index_name, rfr.rdb$field_position\n");
+	addString(ptFirst, " order by rel.rdb$constraint_type, i.rdb$index_name, rfr.rdb$field_position\n");
 
 	index_id = -1;
-	prepareStatement (sql.c_str());
+	prepareStatement (sql);
 	numberColumns = 8;
 }
 
@@ -124,6 +126,7 @@ bool IscSpecialColumnsResultSet::nextFetch()
 	sqlType.lengthIn = sqlda->getShort (11);
 	sqlType.scale = sqlda->getShort (12);
 	sqlType.precision = sqlda->getShort (13);
+	sqlType.characterId = sqlda->getInt (15);
 	sqlType.dialect = statement->connection->getDatabaseDialect();
 
 	sqlType.buildType();
@@ -179,6 +182,8 @@ void IscSpecialColumnsResultSet::adjustResults (IscSqlType &sqlType)
 	case JDBC_VARCHAR:
 	case JDBC_WVARCHAR:
 	case JDBC_LONGVARCHAR:
+	case JDBC_BINARY:
+	case JDBC_VARBINARY:
 	case JDBC_LONGVARBINARY:
 	case JDBC_DATE:
 	case JDBC_SQL_DATE:

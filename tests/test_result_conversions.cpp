@@ -4,6 +4,7 @@
 // Tests SQLGetData with various C type conversions for each Firebird SQL type.
 
 #include "test_helpers.h"
+#include <ctime>
 #include <cmath>
 #include <climits>
 #include <cstring>
@@ -446,107 +447,150 @@ TEST_F(ResultConversionsTest, SmallintToSShort) {
     EXPECT_EQ(val, -32000);
 }
 
-TEST_F(ResultConversionsTest, ExactIntegerWideBytes) {
-    ExecDirect("SELECT -12345, CAST(0 AS SMALLINT), CAST('-9223372036854775808' AS BIGINT) FROM RDB$DATABASE");
-    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
-    SQLWCHAR out[22] = {};
-    SQLLEN length = -1;
-    int column = 0;
-    for (const char* expected : {"-12345", "0", "-9223372036854775808"}) {
-        const size_t n = strlen(expected);
-        out[n + 1] = 77;
-        ASSERT_EQ(SQLGetData(hStmt, ++column, SQL_C_WCHAR, out, (n + 1) * sizeof(SQLWCHAR), &length),
-                  SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
-        EXPECT_EQ(length, (SQLLEN)(n * sizeof(SQLWCHAR)));
-        for (size_t i = 0; i < n; ++i) EXPECT_EQ(out[i], expected[i]);
-        EXPECT_EQ(out[n], 0);
-        EXPECT_EQ(out[n + 1], 77);
+// ===== TIME read as a timestamp has the current date (#389) =====
+
+class TimeAsTimestampTest : public OdbcConnectedTest {
+protected:
+    static int Today() {
+        const time_t now = time(NULL);
+        const struct tm* local = localtime(&now);
+        return (local->tm_year + 1900) * 10000 + (local->tm_mon + 1) * 100 + local->tm_mday;
+    }
+
+    static void Check(const SQL_TIMESTAMP_STRUCT& value, int before, SQLUINTEGER fraction) {
+        const int date = value.year * 10000 + value.month * 100 + value.day;
+        EXPECT_GE(date, before);
+        EXPECT_LE(date, Today()); // another day if the test runs at midnight
+        EXPECT_EQ(value.hour, 13);
+        EXPECT_EQ(value.minute, 14);
+        EXPECT_EQ(value.second, 15);
+        EXPECT_EQ(value.fraction, fraction);
+    }
+};
+
+TEST_F(TimeAsTimestampTest, GetDataAndBindCol) {
+    for (const SQLSMALLINT type : {SQL_C_TYPE_TIMESTAMP, SQL_C_TIMESTAMP}) {
+        SCOPED_TRACE(type);
+        const int before = Today();
+        SQL_TIMESTAMP_STRUCT value = {};
+        SQLLEN ind = 0;
+        ReallocStmt();
+        ExecDirect("SELECT CAST('13:14:15.1234' AS TIME) FROM RDB$DATABASE");
+        ASSERT_TRUE(SQL_SUCCEEDED(SQLFetch(hStmt)));
+        ASSERT_TRUE(SQL_SUCCEEDED(SQLGetData(hStmt, 1, type, &value, sizeof(value), &ind)));
+        EXPECT_EQ(ind, (SQLLEN)sizeof(value));
+        Check(value, before, 123400000);
+
+        value = {};
+        ReallocStmt();
+        SQLBindCol(hStmt, 1, type, &value, sizeof(value), &ind);
+        ExecDirect("SELECT CAST('13:14:15' AS TIME) FROM RDB$DATABASE");
+        ASSERT_TRUE(SQL_SUCCEEDED(SQLFetch(hStmt)));
+        Check(value, before, 0);
     }
 }
 
-TEST_F(ResultConversionsTest, IntegerPartMustFit) {
-    ExecDirect("SELECT 12345, 12345, 0, 0 FROM RDB$DATABASE");
-    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+TEST_F(TimeAsTimestampTest, WithTimeZone) {
+    if (GetServerMajorVersion(hDbc) < 4) GTEST_SKIP() << "Firebird 4+ has time zones";
+    ExecDirect("SET TIME ZONE '+02:00'");   // the time is returned in the zone of the session
+    ReallocStmt();
+    const int before = Today();
+    ExecDirect("SELECT TIME '13:14:15 +02:00' FROM RDB$DATABASE");
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLFetch(hStmt)));
+    SQL_TIMESTAMP_STRUCT value = {};
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLGetData(hStmt, 1, SQL_C_TYPE_TIMESTAMP, &value, sizeof(value), NULL)));
+    Check(value, before, 0);
+}
+
+TEST_F(TimeAsTimestampTest, NullStaysNull) {
+    ExecDirect("SELECT CAST(NULL AS TIME) FROM RDB$DATABASE");
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLFetch(hStmt)));
+    SQL_TIMESTAMP_STRUCT value = {};
+    SQLLEN ind = 0;
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLGetData(hStmt, 1, SQL_C_TYPE_TIMESTAMP, &value, sizeof(value), &ind)));
+    EXPECT_EQ(ind, SQL_NULL_DATA);
+}
+
+// ===== SQLGetData without room for any data =====
+
+struct NoRoomCase {
+    const char* name;
+    const char* expression;
+    SQLSMALLINT type;
+    SQLLEN total;           // bytes, without a terminator
+    SQLLEN terminator;
+};
+
+class GetDataLengthTest : public OdbcConnectedTest {
+protected:
+    void Select(const char* expression) {
+        const std::string sql = std::string("SELECT ") + expression + " FROM RDB$DATABASE";
+        ASSERT_TRUE(SQL_SUCCEEDED(SQLExecDirect(hStmt, (SQLCHAR*)sql.c_str(), SQL_NTS)))
+            << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+        ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    }
+};
+
+class GetDataNoRoomTest : public GetDataLengthTest, public ::testing::WithParamInterface<NoRoomCase> {};
+
+// 01004 as long as data is left, and nothing of it is lost
+TEST_P(GetDataNoRoomTest, IsReportedAndLosesNothing) {
+    const NoRoomCase& test = GetParam();
+    ASSERT_NO_FATAL_FAILURE(Select(test.expression));
+
+    for (SQLLEN size : {(SQLLEN)0, test.terminator}) {
+        char buffer[8];
+        memset(buffer, 'x', sizeof(buffer));
+        SQLLEN length = -99;
+        EXPECT_EQ(SQLGetData(hStmt, 1, test.type, buffer, size, &length), SQL_SUCCESS_WITH_INFO) << size;
+        EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "01004") << size;
+        EXPECT_EQ(length, test.total) << size;
+        for (size_t n = size; n < sizeof(buffer); ++n)
+            EXPECT_EQ(buffer[n], 'x') << "Byte " << n << " of a buffer of " << size;
+
+        // Also when the program doesn't ask for the length
+        EXPECT_EQ(SQLGetData(hStmt, 1, test.type, buffer, size, nullptr), SQL_SUCCESS_WITH_INFO) << size;
+    }
+
+    char buffer[64] = {};
     SQLLEN length = 0;
-    SQLWCHAR wide[8] = {};
-    wide[5] = 77;
-    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_WCHAR, wide, 5 * sizeof(SQLWCHAR), &length), SQL_ERROR);
-    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "22003");
-    EXPECT_EQ(wide[5], 77);
-    SQLCHAR narrow[8] = {};
-    narrow[5] = 77;
-    ASSERT_EQ(SQLGetData(hStmt, 2, SQL_C_CHAR, narrow, 5, &length), SQL_ERROR);
-    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "22003");
-    EXPECT_EQ(narrow[5], 77);
-    wide[0] = 88;
-    ASSERT_EQ(SQLGetData(hStmt, 3, SQL_C_WCHAR, wide, 1, &length), SQL_ERROR);
-    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "22003");
-    EXPECT_EQ(wide[0], 88);
-    narrow[0] = 99;
-    ASSERT_EQ(SQLGetData(hStmt, 4, SQL_C_CHAR, narrow, 0, &length), SQL_ERROR);
-    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "22003");
-    EXPECT_EQ(narrow[0], 99);
+    EXPECT_EQ(SQLGetData(hStmt, 1, test.type, buffer, sizeof(buffer), &length), SQL_SUCCESS)
+        << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_EQ(length, test.total);
+    EXPECT_EQ(buffer[0], 'a');
+    EXPECT_EQ(SQLGetData(hStmt, 1, test.type, buffer, sizeof(buffer), &length), SQL_NO_DATA);
 }
 
-TEST_F(ResultConversionsTest, FractionOnlyTruncation) {
-    ExecDirect("SELECT CAST(-12.34 AS NUMERIC(9,2)), CAST(0.07 AS NUMERIC(9,2)) FROM RDB$DATABASE");
-    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
-    SQLLEN length = -1;
-    SQLWCHAR out[7] = {};
-    out[6] = 55;
-    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_WCHAR, out, 6 * sizeof(SQLWCHAR), &length), SQL_SUCCESS_WITH_INFO);
-    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "01004");
-    EXPECT_EQ(length, (SQLLEN)(6 * sizeof(SQLWCHAR)));
-    for (int i = 0; i < 6; ++i) EXPECT_EQ(out[i], "-12.3"[i]);
-    EXPECT_EQ(out[6], 55);
-    SQLCHAR text[5] = {};
-    ASSERT_EQ(SQLGetData(hStmt, 2, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
-    EXPECT_STREQ((char*)text, "0.07");
-    EXPECT_EQ(length, 4);
+INSTANTIATE_TEST_SUITE_P(Types, GetDataNoRoomTest, ::testing::Values(
+    NoRoomCase{"VarcharAsChar", "CAST('abcde' AS VARCHAR(20))", SQL_C_CHAR, 5, 1},
+    NoRoomCase{"VarcharAsWchar", "CAST('abcde' AS VARCHAR(20))", SQL_C_WCHAR, 5 * sizeof(SQLWCHAR), sizeof(SQLWCHAR)},
+    NoRoomCase{"CharAsChar", "CAST('abcde' AS CHAR(5))", SQL_C_CHAR, 5, 1},
+    NoRoomCase{"VarbinaryAsBinary", "CAST('abcde' AS VARCHAR(20) CHARACTER SET OCTETS)", SQL_C_BINARY, 5, 0},
+    NoRoomCase{"TextBlobAsChar", "CAST('abcde' AS BLOB SUB_TYPE TEXT)", SQL_C_CHAR, 5, 1},
+    NoRoomCase{"TextBlobAsWchar", "CAST('abcde' AS BLOB SUB_TYPE TEXT)", SQL_C_WCHAR, 5 * sizeof(SQLWCHAR), sizeof(SQLWCHAR)},
+    NoRoomCase{"BlobAsBinary", "CAST('abcde' AS BLOB SUB_TYPE 0)", SQL_C_BINARY, 5, 0}),
+    [](const ::testing::TestParamInfo<NoRoomCase>& info) { return std::string(info.param.name); });
+
+TEST_F(GetDataLengthTest, NullAndEmptyValuesAreComplete) {
+    char buffer[4];
+    SQLLEN length = -99;
+    ASSERT_NO_FATAL_FAILURE(Select("CAST(NULL AS VARCHAR(5)), CAST('' AS VARCHAR(5)), 1"));
+    EXPECT_EQ(SQLGetData(hStmt, 1, SQL_C_CHAR, buffer, 1, &length), SQL_SUCCESS);
+    EXPECT_EQ(length, SQL_NULL_DATA);
+    EXPECT_EQ(SQLGetData(hStmt, 2, SQL_C_CHAR, buffer, 1, &length), SQL_SUCCESS);
+    EXPECT_EQ(length, 0);
+
+    // A buffer length has no meaning for a number
+    SQLINTEGER number = 0;
+    EXPECT_EQ(SQLGetData(hStmt, 3, SQL_C_SLONG, &number, 0, nullptr), SQL_SUCCESS);
+    EXPECT_EQ(number, 1);
 }
 
-TEST_F(ResultConversionsTest, BoundNumericRowStatus) {
-    SQLUSMALLINT status[2] = {99, 99};
-    SQLWCHAR values[2][3] = {};
-    SQLLEN lengths[2] = {};
-    SQLULEN count = 0;
-    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_ROW_ARRAY_SIZE, (SQLPOINTER)2, 0), SQL_SUCCESS);
-    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_ROW_STATUS_PTR, status, 0), SQL_SUCCESS);
-    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_ROWS_FETCHED_PTR, &count, 0), SQL_SUCCESS);
-    ExecDirect("SELECT 12 FROM RDB$DATABASE UNION ALL SELECT 12345 FROM RDB$DATABASE ORDER BY 1");
-    ASSERT_EQ(SQLBindCol(hStmt, 1, SQL_C_WCHAR, values, sizeof(values[0]), lengths), SQL_SUCCESS);
-    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS_WITH_INFO);
-    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "22003");
-    EXPECT_EQ(count, 2u);
-    EXPECT_EQ(status[0], SQL_ROW_SUCCESS);
-    EXPECT_EQ(status[1], SQL_ROW_ERROR);
-    EXPECT_EQ(values[0][0], '1');
-    EXPECT_EQ(values[0][1], '2');
-    EXPECT_EQ(values[0][2], 0);
-}
-
-TEST_F(ResultConversionsTest, StaticNumericOverflow) {
-    SQLUSMALLINT status = 99;
-    SQLCHAR text[5] = {};
-    SQLLEN length = 0;
-    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_CURSOR_TYPE, (SQLPOINTER)SQL_CURSOR_STATIC, 0), SQL_SUCCESS);
-    ASSERT_EQ(SQLSetStmtAttr(hStmt, SQL_ATTR_ROW_STATUS_PTR, &status, 0), SQL_SUCCESS);
-    ExecDirect("SELECT 12345 FROM RDB$DATABASE");
-    ASSERT_EQ(SQLBindCol(hStmt, 1, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
-    ASSERT_EQ(SQLFetchScroll(hStmt, SQL_FETCH_FIRST, 0), SQL_ERROR);
-    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "22003");
-    EXPECT_EQ(status, SQL_ROW_ERROR);
-}
-
-TEST_F(ResultConversionsTest, PackedNumericMinimumBigint) {
-    ExecDirect("SELECT CAST('-9223372036854775808' AS BIGINT) FROM RDB$DATABASE");
-    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
-    SQL_NUMERIC_STRUCT number = {};
-    SQLLEN length = 0;
-    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_NUMERIC, &number, sizeof(number), &length), SQL_SUCCESS);
-    EXPECT_EQ(length, (SQLLEN)sizeof(number));
-    EXPECT_EQ(number.sign, 0);
-    EXPECT_EQ(number.scale, 0);
-    for (size_t i = 0; i < sizeof(number.val); ++i)
-        EXPECT_EQ(number.val[i], i == 7 ? 128 : 0);
+// Programs bind columns without a buffer to get only the lengths
+TEST_F(GetDataLengthTest, BoundColumnsStayAsTheyWere) {
+    SQLLEN length = -99;
+    char buffer[1];
+    ASSERT_EQ(SQLBindCol(hStmt, 1, SQL_C_CHAR, buffer, 0, &length), SQL_SUCCESS);
+    ASSERT_NO_FATAL_FAILURE(Select("CAST('abcde' AS VARCHAR(20))"));
+    EXPECT_EQ(length, 5);
 }

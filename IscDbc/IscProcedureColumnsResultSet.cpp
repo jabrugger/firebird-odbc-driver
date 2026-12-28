@@ -80,10 +80,12 @@ void IscProcedureColumnsResultSet::getProcedureColumns(const char * catalog,
 													   const char * procedureNamePattern, 
 													   const char * columnNamePattern)
 {
-	std::string sql = "";
-	sql.append("select cast( ");
-	sql += literal(catalog);
-	sql.append(" as varchar(255)) as procedure_cat,\n"									// 1
+	char sql[8192] = "";
+	char * pt = sql;
+	addString(pt, "select cast( '");
+	if (catalog && *catalog)
+		addString(pt, getLiteral( catalog ).c_str());
+	addString(pt, "' as varchar(255)) as procedure_cat,\n"									// 1
 				"\tcast (p.rdb$owner_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as procedure_schem,\n"		// 2
 				"\tcast (pp.rdb$procedure_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as procedure_name,\n"	// 3
 				"\tcast (pp.rdb$parameter_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as column_name,\n"		// 4
@@ -103,25 +105,27 @@ void IscProcedureColumnsResultSet::getProcedureColumns(const char * catalog,
 				"\tcast ( pp.rdb$parameter_number + 1 as integer) as ordinal_position,\n"// 18
 				"\tcast ('YES' as varchar(3)) as is_nullable,\n"	// 19
 				"\tf.rdb$field_precision as column_precision,\n"	// 20
-				"\tf.rdb$description as remarks_blob\n"				// 21
+				"\tf.rdb$description as remarks_blob,\n"				// 21
+				"\tcast ( f.rdb$character_set_id as integer ) as charset_id\n"	// 22
 		"from rdb$procedure_parameters pp, rdb$fields f, rdb$procedures p\n"
 		"where pp.rdb$field_source = f.rdb$field_name and p.rdb$procedure_name = pp.rdb$procedure_name\n");
 
+	char * ptFirst = sql + strlen(sql);
 
 	if ( sqlType.appOdbcVersion == 2 ) // SQL_OV_ODBC2
-		sql.append(" and pp.rdb$parameter_type = 0\n" );
+		addString(ptFirst, " and pp.rdb$parameter_type = 0\n" );
 
 	if (schemaPattern && *schemaPattern)
-		expandPattern (sql, " and ","p.rdb$owner_name", schemaPattern);
+		expandPattern (ptFirst, " and ","p.rdb$owner_name", schemaPattern, true);
 
 	if (procedureNamePattern && *procedureNamePattern)
-		expandPattern (sql, " and ","pp.rdb$procedure_name", procedureNamePattern);
+		expandPattern (ptFirst, " and ","pp.rdb$procedure_name", procedureNamePattern, true);
 
 	if (columnNamePattern && *columnNamePattern)
-		expandPattern (sql, " and ","pp.rdb$parameter_name", columnNamePattern);
+		expandPattern (ptFirst, " and ","pp.rdb$parameter_name", columnNamePattern, true);
 
-	sql.append(" order by pp.rdb$procedure_name, pp.rdb$parameter_type, pp.rdb$parameter_number");
-	prepareStatement (sql.c_str());
+	addString(ptFirst, " order by pp.rdb$procedure_name, pp.rdb$parameter_type, pp.rdb$parameter_number");
+	prepareStatement (sql);
 
 	if ( sqlType.appOdbcVersion == 2 ) // SQL_OV_ODBC2
 		numberColumns = 13;
@@ -146,6 +150,7 @@ bool IscProcedureColumnsResultSet::nextFetch()
 	sqlType.lengthIn = sqlda->getInt (8);
 	sqlType.scale = sqlda->getShort (10);
 	sqlType.precision = sqlda->getShort (20);
+	sqlType.characterId = sqlda->getInt (22);
 	sqlType.dialect = statement->connection->getDatabaseDialect();
 
 	sqlType.buildType();
@@ -184,6 +189,8 @@ void IscProcedureColumnsResultSet::adjustResults (IscSqlType &sqlType)
 	case JDBC_VARCHAR:
 	case JDBC_WVARCHAR:
 	case JDBC_LONGVARCHAR:
+	case JDBC_BINARY:
+	case JDBC_VARBINARY:
 	case JDBC_LONGVARBINARY:
 	case JDBC_DATE:
 	case JDBC_SQL_DATE:
@@ -229,6 +236,8 @@ void IscProcedureColumnsResultSet::adjustResults (IscSqlType &sqlType)
 	switch (sqlType.type)
 	{
 	case JDBC_LONGVARCHAR:
+	case JDBC_BINARY:
+	case JDBC_VARBINARY:
 	case JDBC_LONGVARBINARY:
 	case JDBC_WVARCHAR:
 	case JDBC_VARCHAR:

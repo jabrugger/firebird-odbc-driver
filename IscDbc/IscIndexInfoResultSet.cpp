@@ -67,7 +67,7 @@ void IscIndexInfoResultSet::getIndexInfo(const char * catalog,
 {
 	const char *szWhere = " where ";
 	const char *szAnd = " and ";
-	std::string sqlQuery =
+	char sqlQuery[16384] =
 		"select cast('' as varchar(7)) as table_cat,\n"						// 1
 				"\tcast(rl.rdb$owner_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_schem,\n"		// 2
 				"\tcast(rl.rdb$relation_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_name,\n"	// 3
@@ -85,7 +85,7 @@ void IscIndexInfoResultSet::getIndexInfo(const char * catalog,
 				"\tcast(NULL as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as constraint_type\n"				// 15
 		"from rdb$relations rl\n";
 
-	std::string sql =
+	char sql[8192] =
 		"\tunion\n" 
 		"select cast('' as varchar(7)) as table_cat,\n"						// 1
 				"\tcast(tbl.rdb$owner_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_schem,\n"		// 2
@@ -109,35 +109,37 @@ void IscIndexInfoResultSet::getIndexInfo(const char * catalog,
 			"\tleft join rdb$index_segments seg on idx.rdb$index_name = seg.rdb$index_name\n"
 			"\tleft join rdb$relation_constraints relc on ( relc.rdb$index_name = idx.rdb$index_name\n";
 
+	char * ptFirst = sqlQuery + strlen(sqlQuery);
+	char * ptSecond = sql + strlen(sql);
 	bool firstWhere = true;
 	bool secondWhere = true;
 
 	if (unique)
 	{
-		sql.append("\t\t\tand relc.rdb$relation_name = idx.rdb$relation_name\n"
+		addString(ptSecond, "\t\t\tand relc.rdb$relation_name = idx.rdb$relation_name\n"
 							"\t\t\tand ( relc.rdb$constraint_type = 'PRIMARY KEY' or relc.rdb$constraint_type = 'UNIQUE' ) )\n"
 							"where idx.rdb$unique_flag = 1\n");
 		secondWhere = false;
 	}
 	else
-		sql.append("\t\t\tand relc.rdb$relation_name = idx.rdb$relation_name )\n");
+		addString(ptSecond, "\t\t\tand relc.rdb$relation_name = idx.rdb$relation_name )\n");
 
 	if (schemaPattern && *schemaPattern)
 	{
-		expandPattern (sqlQuery, SetWhereOrAnd( firstWhere ),"rl.rdb$owner_name", schemaPattern, false);
-		expandPattern (sql, SetWhereOrAnd( secondWhere ),"tbl.rdb$owner_name", schemaPattern, false);
+		expandPattern (ptFirst, SetWhereOrAnd( firstWhere ),"rl.rdb$owner_name", schemaPattern);
+		expandPattern (ptSecond, SetWhereOrAnd( secondWhere ),"tbl.rdb$owner_name", schemaPattern);
 	}
 
 	if (tableNamePattern && *tableNamePattern)
 	{
-		expandPattern (sqlQuery, SetWhereOrAnd( firstWhere ),"rl.rdb$relation_name", tableNamePattern, false);
-		expandPattern (sql, SetWhereOrAnd( secondWhere ),"idx.rdb$relation_name", tableNamePattern, false);
+		expandPattern (ptFirst, SetWhereOrAnd( firstWhere ),"rl.rdb$relation_name", tableNamePattern);
+		expandPattern (ptSecond, SetWhereOrAnd( secondWhere ),"idx.rdb$relation_name", tableNamePattern);
 	}
 
-	sql.append(" order by 4, 7, 15, 5, 6, 8\n");
-	sqlQuery.append(sql);
+	addString(ptSecond, " order by 4, 7, 15, 5, 6, 8\n");
+	addString(ptFirst, sql);
 
-	prepareStatement (sqlQuery.c_str());
+	prepareStatement (sqlQuery);
 
 // SELECT returns 14 columns,
 // But all interests only 13 (SQL 92,99)

@@ -25,6 +25,8 @@
 #if !defined(_ISCCONNECTION_H_)
 #define _ISCCONNECTION_H_
 
+#include <chrono>
+#include <mutex>
 #include "Connection.h"
 #include "LinkedList.h"
 #include "JString.h"	// Added by ClassView
@@ -102,6 +104,9 @@ public:
 	EnvironmentShare* getEnvironmentShare();
 	virtual void connectionToEnvShare();
 	virtual void connectionFromEnvShare();
+	virtual void resetTransactions( int isolation, int optTpb );
+	virtual void resetSession();
+	virtual void executeSettings( const char * sql );
 	virtual bool isSharedTransaction() override;
 	bool hasActiveCursor();
 	int	getUseAppOdbcVersion () { return useAppOdbcVersion; }
@@ -113,9 +118,12 @@ public:
 	virtual Connection* clone();
 	virtual int objectVersion();
 	virtual Properties* allocProperties();
+	JString getInfoString (char *buffer, int item, const char *defaultString);
+	int getInfoItem (char *buffer, int item, int defaultValue);
 	JString getIscStatusText (Firebird::IStatus *status);
 	JString getIscStatusTextLegacy(ISC_STATUS * statusVector);
 	bool removeSchemaFromSQL( char *strSql, int lenSql, char *strSqlOut, int &lenSqlOut );
+	int translateNativeSql( std::string& text, char * outStatementText );
 	virtual int getNativeSql (const char * inStatementText, int textLength1,
 								char * outStatementText, int bufferLength,
 								int * textLength2Ptr);
@@ -128,19 +136,52 @@ public:
 	virtual void sqlExecuteCreateDatabase(const char * sqlString);
 	virtual bool ping();
 	virtual int getConnectionCharsetCode();
-	virtual WCSTOMBS getConnectionWcsToMbs();
-	virtual MBSTOWCS getConnectionMbsToWcs();
 	virtual int hasRole (const char *schemaName, const char *roleName);
 	virtual PropertiesEvents* allocPropertiesEvents();
 	virtual UserEvents* prepareUserEvents( PropertiesEvents *context, callbackEvent astRoutine, void *userAppData = 0 );
 	//virtual void freeHTML (const char *html);
 	virtual Blob* genHTML (Properties *context, int genHeaders);
 	virtual bool isConnected();
+	virtual bool cancelOperation();
+	virtual void absorbCancel();
+	void dropCancel();
+	void checkCancelled();
+
+	// Ending a transaction and closing a cursor must not be interrupted
+	class Uninterruptible
+	{
+	public:
+		explicit Uninterruptible( IscConnection * connect );
+		~Uninterruptible();
+		Uninterruptible( const Uninterruptible& ) = delete;
+		Uninterruptible& operator=( const Uninterruptible& ) = delete;
+	private:
+		IscConnection * connection;
+	};
+
+	// One execution by the server, to be left when it is done
+	class Execution
+	{
+	public:
+		explicit Execution( IscConnection * connect );
+		~Execution();
+		Execution( const Execution& ) = delete;
+		Execution& operator=( const Execution& ) = delete;
+	private:
+		IscConnection * connection;
+	};
+
+	std::mutex	cancelMutex;		// guards the members below
+	int			uninterruptible = 0;
+	bool		cancelSent = false;	// and perhaps not noticed by the server yet
+	bool		callCancelled = false;	// the call that runs now, until it ends
+	bool		executing = false;		// an Execution, that began at ...
+	std::chrono::steady_clock::time_point	executingSince;
 	InternalStatement* createInternalStatement();
 	bool getCountInputParamFromProcedure ( const char* procedureName, int &numIn, int &numOut, bool &canSelect );
 	int buildParamProcedure ( char *& string, int numInputParam );
 	bool paramTransactionModes( char *& string, short &transFlags, bool expectIsolation );
-	void parseReservingTable( char *& string, char *& tpbBuffer, short transFlags );
+	void parseReservingTable( char *& string, char *& tpbBuffer, const char * tpbBufferEnd, short transFlags );
 	int buildParamTransaction( char *& string, char boolDeclare = false );
 	inline bool isMatchExt( char *& string, const char *keyWord, const int length );
 	virtual void prepareTransaction();
@@ -154,6 +195,7 @@ public:
 	CFbDll			*GDS;
 	Firebird::IAttachment* databaseHandle;
 	InfoTransaction	transactionInfo;
+	bool			batchUnsupported = false;	// by the client library or the server
 	LinkedList		statements;
 	IscDatabaseMetaData	*metaData;
 	IscUserEvents	*userEvents;

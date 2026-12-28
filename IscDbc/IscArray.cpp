@@ -34,7 +34,6 @@
 #include "Value.h"
 #include "IscConnection.h"
 #include "IscStatement.h"
-#include "Sqlda.h"
 #include "SQLError.h"
 
 #define SET_INFO_FROM_SUBTYPE( a, b, c ) arrSubTypeElement == 1 ? (a) :  arrSubTypeElement == 2 ? (b) : (c)
@@ -261,14 +260,14 @@ int	CAttrArray::getBufferLength()
 JString CAttrArray::getFbSqlType()
 {
 	char temp [30];
-	const char * ch = temp;
+	const char * type = temp;
 	signed char sqlscale = (signed char)arrDesc.array_desc_scale;
 	unsigned short sqllen = arrDesc.array_desc_length;
 
 	switch ( arrTypeElement )
 	{
 	case blr_bool:
-		ch = "BOOLEAN";
+		type = "BOOLEAN";
 		break;
 
 	case blr_short:
@@ -277,7 +276,7 @@ JString CAttrArray::getFbSqlType()
 		else if ( arrSubTypeElement == 2 )
 			sprintf (temp, "DECIMAL(%d,%d)", MAX_DECIMAL_SHORT_LENGTH, -sqlscale);
 		else
-			ch = "SMALLINT";
+			type = "SMALLINT";
 		break;
 
 	case blr_long:
@@ -286,7 +285,7 @@ JString CAttrArray::getFbSqlType()
 		else if ( arrSubTypeElement == 2 )
 			sprintf (temp, "DECIMAL(%d,%d)", MAX_DECIMAL_LONG_LENGTH, -sqlscale);
 		else
-			ch = "INTEGER";
+			type = "INTEGER";
 		break;
 
 	case blr_int64:
@@ -295,27 +294,27 @@ JString CAttrArray::getFbSqlType()
 		else if ( arrSubTypeElement == 2 )
 			sprintf (temp, "DECIMAL(%d,%d)", MAX_DECIMAL_LENGTH, -sqlscale);
 		else
-			ch = "BIGINT";
+			type = "BIGINT";
 		break;
 
 	case blr_quad:
-		ch = "QUAD";
+		type = "QUAD";
 		break;
 
 	case blr_timestamp:
-		ch = "TIMESTAMP";
+		type = "TIMESTAMP";
 		break;
 
 	case blr_sql_time:
-		ch = "TIME";
+		type = "TIME";
 		break;
 
 	case blr_sql_date:
-		ch = "DATE";
+		type = "DATE";
 		break;
 
 	case blr_float:
-		ch = "FLOAT";
+		type = "FLOAT";
 		break;
 
 	case blr_d_float:
@@ -325,7 +324,7 @@ JString CAttrArray::getFbSqlType()
 		else if ( arrSubTypeElement == 2 )
 			sprintf (temp, "DECIMAL(%d,%d)", MAX_DECIMAL_DOUBLE_LENGTH, -sqlscale);
 		else
-			ch = "DOUBLE PRECISION";
+			type = "DOUBLE PRECISION";
 		break;
 
 	case blr_text:
@@ -333,9 +332,9 @@ JString CAttrArray::getFbSqlType()
 		if ( sqllen == 1 )
 		{
 			if ( arrSubTypeElement == 1 )
-				ch = "CHAR CHARACTER SET OCTETS";
+				type = "CHAR CHARACTER SET OCTETS";
 			else
-				ch = "CHAR";
+				type = "CHAR";
 		}
 		else
 			sprintf (temp, "CHAR(%d)", sqllen);
@@ -352,10 +351,10 @@ JString CAttrArray::getFbSqlType()
 		break;
 
 	default:
-		ch = "*unknown type*";
+		type = "*unknown type*";
 	}
 
-	std::string name( ch );
+	std::string name( type );
 	for(int i = 0; i < arrDesc.array_desc_dimensions; i++)
 	{
 		name += i ? ',' : '[';

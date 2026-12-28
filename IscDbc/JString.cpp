@@ -26,7 +26,6 @@
  * copyright (c) 1997 - 2000 by James A. Starkey for IBPhoenix.
  */
 
-#include <vector>
 #include <memory.h>
 #include <string.h>
 #include <stdarg.h>
@@ -177,20 +176,25 @@ void JString::Format (const char* stuff, ...)
  *
  **************************************/
 va_list	args;
-va_start (args, stuff);
-va_list	argsCopy;
-va_copy (argsCopy, args);
+char	temp [1024];
 
-int length = vsnprintf (nullptr, 0, stuff, args);
+va_start (args, stuff);
+int length = vsnprintf (temp, sizeof (temp), stuff, args);
 va_end (args);
 
-// Format into a separate buffer: an argument may point into this string
-// (see IscColumnsResultSet), so it must stay alive until formatting ends.
-std::vector<char> text (length > 0 ? length + 1 : 1, '\0');
-if (length > 0)
-	vsnprintf (text.data(), text.size(), stuff, argsCopy);
-va_end (argsCopy);
-setString (text.data());
+if (length < (int) sizeof (temp))
+	{
+	setString (length < 0 ? "" : temp);
+	return;
+	}
+
+// the arguments can refer to this string, so keep it until the text is built
+JString	text;
+text.alloc (length);
+va_start (args, stuff);
+vsnprintf (text.string, length + 1, stuff, args);
+va_end (args);
+*this = text;
 }
 
 const char* JString::getString()

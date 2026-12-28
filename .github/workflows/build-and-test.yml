@@ -2,28 +2,48 @@ name: Build and Test
 
 on:
   push:
-    # Run on all branches, but not on tags (release.yml handles tags)
+    # Other branches are tested by their pull request, or with workflow_dispatch.
+    # release.yml handles tags.
     branches:
-      - '**'
-    tags-ignore:
-      - '**'
+      - master
   pull_request:
-  workflow_dispatch:
   workflow_call:
+    inputs:
+      platforms:
+        description: macos, others, or nothing for all
+        type: string
+        default: ''
+  workflow_dispatch:
+
+# A new push to a pull request cancels the run it supersedes. Every other run
+# gets its own group (run_id), so branch and release builds are never cancelled.
+concurrency:
+  group: build-and-test-${{ github.event.pull_request.number || github.run_id }}-${{ inputs.platforms }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   build-and-test:
+    if: inputs.platforms != 'macos'
+    name: &name >-
+      ${{ matrix.os }}${{ matrix.arch && format(' {0}', matrix.arch) }},
+      Firebird ${{ matrix.firebird-version || matrix.firebird-branch }}${{ matrix.sanitizer && format(', {0}', matrix.sanitizer) }}${{ matrix.server && ', TCP' || '' }}
+    timeout-minutes: ${{ matrix.sanitizer == 'Valgrind' && 90 || 30 }}
     strategy:
       fail-fast: false
       matrix:
         include:
           # ── Windows x64 native ──────────────────────────────────────────────
+          # python: also run the tests with pyodbc
+          # crusher: also check the driver with odbc-crusher. Its binary for Linux
+          # doesn't run on ubuntu-22.04.
           - os: windows-2022
             artifact-name: windows-x64-binaries
             firebird-version: '5.0.5'
+            python: true
+            crusher: true
 
           # ── Windows x86 native (WoW64) ──────────────────────────────────────
           - os: windows-2022
@@ -31,86 +51,158 @@ jobs:
             arch: Win32
             firebird-version: '5.0.5'
 
-          # ── Older supported engines ─────────────────────────────────────────
-          - os: windows-2022
-            firebird-version: '4.0.8'
-          - os: windows-2022
-            firebird-version: '3.0.15'
-
           # ── Windows ARM64 native ─────────────────────────────────────────────
-          # Build only: Firebird has no official win-arm64 release to test against.
+          # Official Firebird releases have no win-arm64 binaries; snapshots do.
           - os: windows-11-arm
             artifact-name: windows-arm64-binaries
-            build-only: true
+            firebird-branch: v5.0-release
+
+          # The released Linux binaries are built on ubuntu-22.04 on purpose: a
+          # driver needs at least the glibc it was linked against (2.34 there,
+          # 2.38 when built on 26.04), so a newer image would lock out Ubuntu
+          # 22.04, Debian 12 and RHEL 9. Everything else runs on 26.04.
 
           # ── Linux x64 native ─────────────────────────────────────────────────
           - os: ubuntu-22.04
             artifact-name: linux-x64-binaries
             firebird-version: '5.0.5'
+          - os: ubuntu-26.04
+            firebird-version: '5.0.5'
+            python: true
+            crusher: true
+
+          # ── Firebird 3 and 4 ─────────────────────────────────────────────────
+          # On Linux they need libncurses5, which only ubuntu-22.04 has.
+          - os: ubuntu-22.04
+            firebird-version: '4.0.8'
+          - os: ubuntu-22.04
+            firebird-version: '3.0.14'
+            python: true
+          - os: windows-2022
+            firebird-version: '4.0.8'
+            crusher: true
+          - os: windows-2022
+            firebird-version: '3.0.15'
+            crusher: true
 
           # ── Linux ARM64 native ──────────────────────────────────────────────
           - os: ubuntu-22.04-arm
             artifact-name: linux-arm64-binaries
             firebird-version: '5.0.5'
+          - os: ubuntu-26.04-arm
+            firebird-version: '5.0.5'
+
+          # ── A server over TCP ───────────────────────────────────────────────
+          # Everything else uses the embedded engine.
+          - os: ubuntu-26.04
+            firebird-version: '5.0.5'
+            server: true
+          - os: ubuntu-22.04
+            firebird-version: '3.0.14'
+            server: true
+          - os: windows-2022
+            firebird-version: '5.0.5'
+            server: true
 
           # ── Linux x64 sanitizers (Debug, Firebird 5.0.5) ─────────────────────
-          # ASan and UBSan run separately in linux-sanitizers.yml.
-          - os: ubuntu-22.04
+          - os: ubuntu-26.04
+            sanitizer: Asan
+            firebird-version: '5.0.5'
+          - os: ubuntu-26.04
+            sanitizer: Tsan
+            firebird-version: '5.0.5'
+          - os: ubuntu-26.04
             sanitizer: Valgrind
             firebird-version: '5.0.5'
 
     runs-on: ${{ matrix.os }}
-    # Successful runs take ~6-11 minutes; the Valgrind job is the slowest.
-    # Cap a hang (previously ~6 hours) at a reasonable ceiling instead of the
-    # 6-hour default.
-    timeout-minutes: 60
 
-    steps:
-      - uses: actions/checkout@v6
+    steps: &steps
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # Full history for git-tag-based versioning
+          persist-credentials: false
 
       - name: Install prerequisites
         shell: pwsh
         run: ./install-prerequisites.ps1
 
+      - name: Install Python
+        if: matrix.python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+
       - name: Install unixODBC (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y unixodbc unixodbc-dev
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unixodbc unixodbc-dev ${{ matrix.sanitizer == 'Valgrind' && 'valgrind' || '' }}
 
-      - name: Install Valgrind
-        if: matrix.sanitizer == 'Valgrind'
-        run: sudo apt-get install -y valgrind
+      - name: Install unixODBC (macOS)
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+        run: brew install unixodbc
 
-      - name: Start the transaction coordinator for the DTC tests
-        if: ${{ runner.os == 'Windows' && !matrix.build-only }}
-        shell: pwsh
-        run: Start-Service MSDTC
-
-      - name: Build (no tests)
-        if: matrix.build-only
-        shell: pwsh
-        run: Invoke-Build build -Configuration Release -File ./firebird-odbc-driver.build.ps1
+      # Every build of Firebird deletes its last snapshot, and a failed one leaves none.
+      # Then the driver is only built. A job that makes a package fails instead: a package
+      # is not released without tests.
+      - name: Look for the Firebird snapshot
+        id: snapshot
+        if: matrix.firebird-branch && !matrix.artifact-name
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ matrix.firebird-branch }}
+          SYSTEM: ${{ runner.os }}-${{ matrix.arch || runner.arch }}
+        run: |
+          case "$SYSTEM" in
+            Linux-X64)     file='-linux-x64\.tar\.gz$' ;;
+            Linux-ARM64)   file='-linux-arm64\.tar\.gz$' ;;
+            Windows-X64)   file='-windows-x64\.zip$' ;;
+            Windows-Win32) file='-windows-x86\.zip$' ;;
+            macOS-ARM64)   file='-macos-arm64\.pkg$' ;;
+            *) echo "::error::Unknown system $SYSTEM"; exit 1 ;;
+          esac
+          # Without an answer from GitHub, the tests are tried as usual
+          files=$(gh api "repos/FirebirdSQL/snapshots/releases/tags/snapshot-$BRANCH" --jq '.assets[].name') || exit 0
+          if ! grep -qE -- "$file" <<< "$files"; then
+            echo "missing=true" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Not tested::There is no snapshot of Firebird $BRANCH for $SYSTEM. The driver was only built."
+          fi
 
       - name: Build, install and test
-        if: ${{ !matrix.build-only }}
         shell: pwsh
         env:
           API_GITHUB_ACCESS_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FIREBIRD_VERSION: ${{ matrix.firebird-version }}
+          FIREBIRD_BRANCH: ${{ matrix.firebird-branch }}
+          # Build projects, and the files within each MSVC project, in parallel.
+          CMAKE_BUILD_PARALLEL_LEVEL: 4
+          CL: /MP
         run: |
           $archArgs = @{}
           if ('${{ matrix.arch }}') { $archArgs['Architecture'] = '${{ matrix.arch }}' }
           $sanitizerArgs = @{}
           if ('${{ matrix.sanitizer }}') { $sanitizerArgs['Sanitizer'] = '${{ matrix.sanitizer }}' }
           $config = if ('${{ matrix.sanitizer }}') { 'Debug' } else { 'Release' }
-          Invoke-Build test -Configuration $config @archArgs @sanitizerArgs -File ./firebird-odbc-driver.build.ps1
+          $serverArgs = @{}
+          if ('${{ matrix.server }}') { $serverArgs['Server'] = $true }
+          $pythonArgs = @{}
+          if ('${{ matrix.python }}') { $pythonArgs['Python'] = $true }
+          $crusherArgs = @{}
+          if ('${{ matrix.crusher }}') { $crusherArgs['Crusher'] = $true }
+          $task = if ('${{ steps.snapshot.outputs.missing }}') { 'build' } else { 'test' }
+          Invoke-Build $task -Configuration $config @archArgs @sanitizerArgs @serverArgs @pythonArgs @crusherArgs -File ./firebird-odbc-driver.build.ps1
 
       - name: Upload artifacts (Windows)
         if: runner.os == 'Windows' && matrix.artifact-name
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact-name }}
+          if-no-files-found: error
           path: |
             build/Release/FirebirdODBC.dll
             build/Release/FirebirdODBC.lib
@@ -121,4 +213,30 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact-name }}
+          if-no-files-found: error
           path: build/libOdbcFb.so
+
+      - name: Upload artifacts (macOS)
+        if: runner.os == 'macOS' && matrix.artifact-name
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact-name }}
+          if-no-files-found: error
+          path: build/libOdbcFb.dylib
+
+  # Apart from the others because its runners are scarce: a release does not wait for them
+  macos:
+    if: inputs.platforms != 'others'
+    name: *name
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ── macOS ARM64 (Apple silicon) ─────────────────────────────────────
+          - os: macos-15
+            artifact-name: macos-arm64-binaries
+            firebird-version: '5.0.5'
+
+    runs-on: ${{ matrix.os }}
+    steps: *steps

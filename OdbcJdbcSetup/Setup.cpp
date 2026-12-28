@@ -267,8 +267,7 @@ extern "C" STDAPI DllRegisterServer (void)
 
 bool installDriver( void )
 {
-	char temp [80];
-	char *fullDriverName = temp;
+	const char *fullDriverName;
 	char pathIn[MAX_PATH];
 	char pathOut [MAX_PATH];
 	WORD length = sizeof (pathOut) - 1;
@@ -396,8 +395,7 @@ bool removeVersionDriver( void )
 	bool ret = true;
 	DWORD useCount = 0;
 	BOOL fRemoveDSN = FALSE;
-	char temp [80];
-	char * fullDriverName = temp;
+	const char * fullDriverName;
 
 	fullDriverName = DRIVER_FULL_NAME;
 
@@ -448,7 +446,11 @@ bool removeVersionDriver( void )
 	return ret;
 }
 
-extern "C" __declspec( dllexport ) BOOL INSTAPI ConfigDriver( HWND hwndParent, 
+#if defined __BORLANDC__ || defined __MINGW32__
+extern "C" __declspec( dllexport ) BOOL INSTAPI ConfigDriver( HWND hwndParent,
+#else
+BOOL INSTAPI ConfigDriver( HWND hwndParent,
+#endif
 						   WORD fRequest, 
                            LPCSTR lpszDriver,
 				           LPCSTR lpszArgs, 
@@ -725,6 +727,7 @@ void Setup::getParameters()
 	pageSize = getAttribute( SETUP_PAGE_SIZE );
 
 	setCompatBindStr = getAttribute( SETUP_SET_COMPAT_BIND );
+	connSettings = getAttribute( SETUP_CONN_SETTINGS );
 }
 
 bool Setup::addDsn()
@@ -1489,6 +1492,7 @@ void Setup::writeAttributes()
 	writeAttribute( SETUP_USESCHEMA, useschema );
 	writeAttribute( SETUP_SAFETHREAD, safeThread );
 	writeAttribute( SETUP_SET_COMPAT_BIND, setCompatBindStr);
+	writeAttribute( SETUP_CONN_SETTINGS, connSettings );		// not in the dialog, but it must not be lost
 	writeAttribute( SETUP_ENABLE_COMPAT_BIND, enableCompatBind);
 	writeAttribute( SETUP_ENABLE_WIRECOMPRESSION, enableWireCompression);
 
@@ -1520,6 +1524,7 @@ void Setup::readAttributes()
 	pageSize = 0;
 	safeThread = readAttribute( SETUP_SAFETHREAD );
 	setCompatBindStr = readAttribute( SETUP_SET_COMPAT_BIND );
+	connSettings = readAttribute( SETUP_CONN_SETTINGS );
 	enableCompatBind = readAttribute( SETUP_ENABLE_COMPAT_BIND );
 	enableWireCompression = readAttribute(SETUP_ENABLE_WIRECOMPRESSION);
 
@@ -1545,12 +1550,13 @@ void Setup::writeAttribute(const char * attribute, const char * value)
 
 JString Setup::readAttribute (const char * attribute)
 {
-	char buffer [256];
+	char buffer [8192] = "";	// a stored password is more than twice as long as the password
 
-	int ret = SQLGetPrivateProfileString (dsn, attribute, "", buffer, sizeof (buffer), "ODBC.INI");
-	if (ret < 0) ret = 0;
+	if ( SQLGetPrivateProfileString (dsn, attribute, "", buffer, sizeof (buffer), "ODBC.INI") < 0 )
+		return JString ("", 0);
 
-	return JString (buffer, ret);
+	buffer [sizeof (buffer) - 1] = 0;
+	return JString (buffer);
 }
 
 }; // end namespace OdbcJdbcSetupLibrary

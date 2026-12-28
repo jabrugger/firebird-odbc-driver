@@ -36,10 +36,11 @@ class IscDatabaseMetaData;
 class IscMetaDataResultSet : public IscResultSet  
 {
 public:
-	void expandPattern(std::string& sql, const char* prefix, const char* column, const char* pattern, bool search = true);
-	static std::string literal(const char* value);
-	void appendPrivilegeFilter(std::string& sql);
+	void expandPattern(char *& stringOut, const char *prefix, const char * string, const char * pattern, bool search = false);
+	std::string getLiteral(const char * text, bool upperCase = false);
+	void addString(char *& stringOut, const char * string, int length = 0);
 	void convertBlobToString( int indSrc, int indDst );
+	bool isWildcarded (const char *pattern, bool search = false);
 	virtual void prepareStatement (const char *sql);
 	virtual bool next();
 

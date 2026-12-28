@@ -33,6 +33,10 @@
 #include "TypesResultSet.h"
 #include "Types.h"
 #include "IscStatement.h"
+#include "IscMetaDataResultSet.h"
+#include "IscDatabaseMetaData.h"
+#include "IscConnection.h"
+#include "Attachment.h"
 #include "Value.h"
 
 namespace IscDbcLibrary {
@@ -99,11 +103,16 @@ struct Types {
 #define TYPE_SQL_DATETIME	9
 
 #define ALPHA(type,code,prec) 0,sizeof(type)-1,type,code,prec,1,"'",1,"'",6,"length",NULLABLE,CASE_SENSITIVE,SEARCHABLE,NOT_NUMERIC,NOT_MONEY,NOT_NUMERIC,sizeof(type)-1,type,UNSCALED,UNSCALED,code,NOT_NUMERIC,NOT_NUMERIC,NOT_NUMERIC
+#define OCTETS(type,code,prec) 0,sizeof(type)-1,type,code,prec,2,"x'",1,"'",6,"length",NULLABLE,CASE_INSENSITIVE,SEARCHABLE,NOT_NUMERIC,NOT_MONEY,NOT_NUMERIC,sizeof(type)-1,type,UNSCALED,UNSCALED,code,NOT_NUMERIC,NOT_NUMERIC,NOT_NUMERIC
 #define BLOB(type,code,prec,prefix,suffix,casesensitive) 0,sizeof(type)-1,type,code,prec,sizeof(prefix)-1,prefix,sizeof(suffix)-1,suffix,0,"",NULLABLE,casesensitive,UNSEARCHABLE,NOT_NUMERIC,NOT_MONEY,NOT_NUMERIC,sizeof(type)-1,type,UNSCALED,UNSCALED,code,NOT_NUMERIC,NOT_NUMERIC,NOT_NUMERIC
 #define NUMERIC_TINYINT(type,code,prec,attr,min,max,numprecradix) 0,sizeof(type)-1,type,code,prec,0,"",0,"",sizeof(attr)-1,attr,NULLABLE,CASE_INSENSITIVE,SEARCHABLE_EXCEPT_LIKE,IS_SIGNED,NOT_MONEY,NOT_AUTO_INCR,25,"CHAR CHARACTER SET OCTETS",min,max,code,NOT_NUMERIC,numprecradix,NOT_NUMERIC
 #define NUMERIC(type,code,prec,attr,min,max,numprecradix) 0,sizeof(type)-1,type,code,prec,0,"",0,"",sizeof(attr)-1,attr,NULLABLE,CASE_INSENSITIVE,SEARCHABLE_EXCEPT_LIKE,NOT_SIGNED,NOT_MONEY,NOT_AUTO_INCR,sizeof(type)-1,type,min,max,code,NOT_NUMERIC,numprecradix,NOT_NUMERIC
 #define DATE(type,code,prec,prefix,suffix,datetimesub) 0,sizeof(type)-1,type,code,prec,sizeof(prefix)-1,prefix,sizeof(suffix)-1,suffix,0,"",NULLABLE,CASE_INSENSITIVE,SEARCHABLE_EXCEPT_LIKE,NOT_NUMERIC,NOT_MONEY,NOT_NUMERIC,sizeof(type)-1,type,UNSCALED,UNSCALED,TYPE_SQL_DATETIME,datetimesub,NOT_NUMERIC,NOT_NUMERIC
 #define DATETIME(type,code,prec,prefix,suffix,datetimesub) 0,sizeof(type)-1,type,code,prec,sizeof(prefix)-1,prefix,sizeof(suffix)-1,suffix,0,"",NULLABLE,CASE_INSENSITIVE,SEARCHABLE_EXCEPT_LIKE,NOT_NUMERIC,NOT_MONEY,NOT_NUMERIC,sizeof(type)-1,type,0,4,TYPE_SQL_DATETIME,datetimesub,NOT_NUMERIC,NOT_NUMERIC
+
+// The name contains the length, because there is nothing for a program to choose. Columns of
+// this type are reported as SQL_BINARY, as not every 16 bytes are a GUID.
+#define GUID_TYPE(type,code,prec) 0,sizeof(type)-1,type,code,prec,0,"",0,"",0,"",NULLABLE,CASE_INSENSITIVE,SEARCHABLE_EXCEPT_LIKE,NOT_NUMERIC,NOT_MONEY,NOT_NUMERIC,sizeof(type)-1,type,UNSCALED,UNSCALED,code,NOT_NUMERIC,NOT_NUMERIC,NOT_NUMERIC
 
 static const Types defaults[] =
 {
@@ -114,8 +123,9 @@ static const Types defaults[] =
 	ALPHA ("VARCHAR(x) CHARACTER SET UNICODE_FSS", JDBC_WVARCHAR, MAX_WVARCHAR_LENGTH),
 	BLOB ("BLOB SUB_TYPE TEXT CHARACTER SET UNICODE_FSS", JDBC_WLONGVARCHAR, MAX_WLONGVARCHAR_LENGTH, "'","'",CASE_SENSITIVE),
 	BLOB ("BLOB SUB_TYPE 0", JDBC_LONGVARBINARY, MAX_BLOB_LENGTH, "","",CASE_INSENSITIVE),
-	BLOB ("BLOB SUB_TYPE 0", JDBC_VARBINARY, MAX_BLOB_LENGTH, "","",CASE_INSENSITIVE),
-	BLOB ("BLOB SUB_TYPE 0", JDBC_BINARY, MAX_BLOB_LENGTH, "","",CASE_INSENSITIVE),
+	OCTETS ("VARBINARY", JDBC_VARBINARY, MAX_VARCHAR_LENGTH),
+	OCTETS ("BINARY", JDBC_BINARY, MAX_CHAR_LENGTH),
+	GUID_TYPE ("BINARY(16)", JDBC_GUID, 36),
 	NUMERIC ("NUMERIC", JDBC_NUMERIC, MAX_NUMERIC_LENGTH, "precision,scale", 0, MAX_NUMERIC_LENGTH, 10),
 	NUMERIC ("DECIMAL", JDBC_DECIMAL, MAX_DECIMAL_LENGTH, "precision,scale", 0, MAX_DECIMAL_LENGTH, 10),
 	NUMERIC ("INTEGER", JDBC_INTEGER, MAX_INT_LENGTH, "", 0, 0, 10),
@@ -135,7 +145,14 @@ static const Types defaults[] =
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
 
-TypesResultSet::TypesResultSet(int dataType, int appOdbcVersion, int bytesPerCharacter, IscConnection* conn) :
+static void setTypeName( Types & type, const char * name )
+{
+	type.lenTypeName = type.lenTypeLocalName = (short)strlen( name );
+	strcpy( type.typeName, name );
+	strcpy( type.typeLocalName, name );
+}
+
+TypesResultSet::TypesResultSet(int dataType, int appOdbcVersion, int bytesPerCharacter, IscConnection* conn, bool firebirdTypes) :
 	IscResultSet{nullptr},
 	types(defaults, defaults + sizeof(defaults) / sizeof(defaults[0])),
 	outputSqlda {conn, Sqlda::SQLDA_OUTPUT}
@@ -187,9 +204,26 @@ TypesResultSet::TypesResultSet(int dataType, int appOdbcVersion, int bytesPerCha
 		types[--endRow].typeType = JDBC_SQL_DATE;
 	}
 
+	if ( appOdbcVersion == 2 )	// SQL_GUID is of ODBC 3.5
+		types.erase( std::remove_if( types.begin(), types.end(), []( const Types & type ) { return type.typeType == JDBC_GUID; } ), types.end() );
+
+	if ( conn->attachment->majorFb < 4 )	// has no names for these types
+		for ( auto & type : types )
+		{
+			if ( type.typeType == JDBC_BINARY )
+				setTypeName( type, "CHAR(x) CHARACTER SET OCTETS" );
+			else if ( type.typeType == JDBC_VARBINARY )
+				setTypeName( type, "VARCHAR(x) CHARACTER SET OCTETS" );
+			else if ( type.typeType == JDBC_GUID )
+				setTypeName( type, "CHAR(16) CHARACTER SET OCTETS" );
+		}
+
 	types[0].typePrecision = MAX_CHAR_LENGTH / bytesPerCharacter;
 	types[1].typePrecision = MAX_VARCHAR_LENGTH / bytesPerCharacter;
 	types[2].typePrecision = MAX_BLOB_LENGTH / bytesPerCharacter;
+
+	if ( firebirdTypes && conn->attachment->majorFb >= 4 )
+		addFirebirdTypes( conn );
 
 	recordNumber = 0;
 	numberColumns = 19;
@@ -226,6 +260,65 @@ TypesResultSet::TypesResultSet(int dataType, int appOdbcVersion, int bytesPerCha
 }
 
 TypesResultSet::~TypesResultSet() {}
+
+// The types that ODBC doesn't have. How the server converts them, and so what they are for a
+// program, depends on SetCompatBind and EnableCompatBind. The server knows.
+void TypesResultSet::addFirebirdTypes( IscConnection* conn )
+{
+	static const char * const names[] = { "INT128", "DECFLOAT", "TIME WITH TIME ZONE", "TIMESTAMP WITH TIME ZONE" };
+	const int count = sizeof( names ) / sizeof( names[0] );
+
+	std::string sql = "select ";
+	for ( int i = 0; i < count; ++i )
+		sql += std::string( i ? "," : "" ) + "cast(null as " + names[i] + ")";
+	sql += " from rdb$database";
+
+	IscMetaDataResultSet server( (IscDatabaseMetaData*)conn->getMetaData() );
+	server.prepareStatement( sql.c_str() );
+
+	for ( int i = 0; i < count; ++i )
+	{
+		const CAttrSqlVar * column = server.sqlda->Var( i + 1 );
+		const char * like;
+
+		switch ( column->sqltype & ~1 )
+		{
+		case SQL_TEXT:
+		case SQL_VARYING:
+			like = "VARCHAR";
+			break;
+		case SQL_DOUBLE:
+			like = "DOUBLE PRECISION";
+			break;
+		case SQL_TYPE_TIME:
+			like = "TIME";
+			break;
+		case SQL_TIMESTAMP:
+			like = "TIMESTAMP";
+			break;
+		default:	// not converted, and the driver can't read it
+			continue;
+		}
+
+		auto base = std::find_if( types.begin(), types.end(),
+			[like]( const Types & type ) { return !strcmp( type.typeName, like ); } );
+		if ( base == types.end() )
+			continue;
+
+		Types type = *base;
+		if ( !strcmp( like, "DOUBLE PRECISION" ) )
+			type.typeType = type.typeSqlDataType = JDBC_DOUBLE;		// the first one is SQL_FLOAT
+		else if ( !strcmp( like, "VARCHAR" ) )
+		{
+			type.typePrecision = column->sqllen;
+			type.typeCaseSensitive = CASE_INSENSITIVE;
+		}
+		setTypeName( type, names[i] );
+		type.lenTypeParams = 0;		// it has no length
+		type.typeParams[0] = 0;
+		types.push_back( type );	// after the usual name of the type, which has to be first
+	}
+}
 
 bool TypesResultSet::nextFetch()
 {

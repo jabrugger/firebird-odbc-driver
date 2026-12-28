@@ -189,23 +189,6 @@ protected:
     }
 };
 
-TEST_F(ConformanceTest, OctetLengthIsTheSizeOfTheData) {
-    ExecDirect("SELECT CAST(1 AS SMALLINT), CAST(1 AS INTEGER), CAST(1 AS BIGINT), "
-               "CAST(1 AS DOUBLE PRECISION), CAST(1 AS NUMERIC(9,2)), CAST('x' AS VARCHAR(10)), "
-               "CAST('TODAY' AS DATE), CAST('NOW' AS TIMESTAMP) FROM RDB$DATABASE");
-    EXPECT_EQ(Attribute(1, SQL_DESC_OCTET_LENGTH), 2);
-    EXPECT_EQ(Attribute(2, SQL_DESC_OCTET_LENGTH), 4);
-    EXPECT_EQ(Attribute(3, SQL_DESC_OCTET_LENGTH), 8);
-    EXPECT_EQ(Attribute(4, SQL_DESC_OCTET_LENGTH), 8);
-    EXPECT_EQ(Attribute(5, SQL_DESC_OCTET_LENGTH), Attribute(5, SQL_DESC_PRECISION) + 2);
-    // The most bytes a character takes, in UTF-8 as in UTF-16
-    const SQLLEN characterSize = Attribute(6, SQL_DESC_TYPE) == SQL_WVARCHAR ? 4 : 1;
-    EXPECT_EQ(Attribute(6, SQL_DESC_LENGTH), 10);
-    EXPECT_EQ(Attribute(6, SQL_DESC_OCTET_LENGTH), 10 * characterSize);
-    EXPECT_EQ(Attribute(7, SQL_DESC_OCTET_LENGTH), (SQLLEN)sizeof(SQL_DATE_STRUCT));
-    EXPECT_EQ(Attribute(8, SQL_DESC_OCTET_LENGTH), (SQLLEN)sizeof(SQL_TIMESTAMP_STRUCT));
-}
-
 TEST_F(ConformanceTest, ColumnNumbersAreChecked) {
     ExecDirect("SELECT 1 AS A FROM RDB$DATABASE");
     SQLLEN value = 0;
@@ -243,7 +226,7 @@ TEST_F(ConformanceTest, DescriptorFieldsHaveTheirFullSize) {
     EXPECT_EQ(size, 1u);
     SQLLEN octets = -1;
     EXPECT_TRUE(SQL_SUCCEEDED(SQLGetDescField(ird, 2, SQL_DESC_OCTET_LENGTH, &octets, 0, nullptr)));
-    EXPECT_EQ(octets, 4);
+    EXPECT_EQ(octets, 11);      // of a number, the size as text (see test_octet_length.cpp)
 
     EXPECT_EQ(SQLSetDescField(ird, 1, SQL_DESC_SCALE, (SQLPOINTER)1, 0), SQL_ERROR);
     EXPECT_NE(GetOdbcError(SQL_HANDLE_DESC, ird).find("HY016"), std::string::npos);

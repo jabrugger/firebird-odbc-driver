@@ -128,14 +128,11 @@
 #include <wchar.h>
 #endif
 #include <memory.h>
-#include <vector>
-#include <string>
-#include <vector>
-#include <string>
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <inttypes.h>
+#include <limits>
 #include "IscDbc/Connection.h"
 #include "IscDbc/SQLException.h"
 #include "OdbcEnv.h"
@@ -143,7 +140,12 @@
 #include "OdbcStatement.h"
 #include "OdbcError.h"
 #include "DescRecord.h"
-#include "SqlWchar.h"
+#include "FirebirdTypes.h"
+
+#ifndef SQL_ATTR_ASYNC_STMT_NOTIFICATION_CALLBACK	// sqlspi.h
+#define SQL_ATTR_ASYNC_STMT_NOTIFICATION_CALLBACK	30
+#define SQL_ATTR_ASYNC_STMT_NOTIFICATION_CONTEXT	31
+#endif
 
 #ifdef DEBUG                               
 #define TRACE(msg)		OutputDebugString(#msg"\n");
@@ -157,33 +159,12 @@ namespace OdbcJdbcLibrary {
 
 using namespace IscDbcLibrary;
 
-// SQLCancel bypasses the connection lock. Synchronize its lifetime with the
-// running call so a late cancel cannot reach the next call on the attachment.
-class ActiveOperation
-{
-	OdbcStatement& owner;
-public:
-	explicit ActiveOperation(OdbcStatement& stmt) : owner(stmt)
-	{
-		std::lock_guard<std::mutex> guard(owner.cancelMutex);
-		owner.activeOperation = true;
-	}
-	~ActiveOperation()
-	{
-		std::lock_guard<std::mutex> guard(owner.cancelMutex);
-		owner.activeOperation = false;
-	}
-};
-
 static void TraceOutput(char * msg, intptr_t val)
 {
 	char buf[80];
 	sprintf( buf, "\t%s = %" PRIu64 " : %p\n", msg, val, (void*)val );
 	OutputDebugString(buf);
 }
-
-//	Bound Address + Binding Offset + ((Row Number - 1) x Element Size)
-//	*ptr = binding->pointer + bindOffsetPtr + ((1 - 1) * rowBindType); // <-- for single row
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -195,16 +176,30 @@ OdbcStatement::OdbcStatement(OdbcConnection *connect, int statementNumber)
 	resultSet = NULL;
 	statement = connection->connection->createInternalStatement();
 	bulkInsert = NULL;
+	asyncCall.enabled = connect->asyncEnabled;
 	execute = &OdbcStatement::executeStatement;
+	updateCountParamArray = -1;
+	keysetSize = 0;
+	extendedRowsetSize = 1;
 	fetchNext = &ResultSet::nextFetch;
 	schemaFetchData = true;
 	metaData = NULL;
+	cancel = false;
 	countFetched = 0l;
 	enFetch = NoneFetch;
     parameterNeedData = 0;	
+	waitingForData = false;
 	maxRows = 0;
 	forwardRowsFetched = 0;
 	maxLength = 0;
+	callDepth = 0;
+	callNumber = 0;
+	callTimedOut = false;
+	queryTimeout = 0;
+	callLimitOfConnection = false;
+	callHasDeadline = false;
+	watchdogIdle = false;
+	watchdogStop = false;
 	applicationRowDescriptor = connection->allocDescriptor (odtApplicationRow);
 	saveApplicationRowDescriptor = applicationRowDescriptor;
 	applicationParamDescriptor = connection->allocDescriptor (odtApplicationParameter);
@@ -217,9 +212,12 @@ OdbcStatement::OdbcStatement(OdbcConnection *connect, int statementNumber)
 	numberColumns = 0;
 	rowNumberParamArray = 0;
 	needDataParamArray = false;
-	updateCountParamArray = -1;
 	registrationOutParameter = false;
 	isRegistrationOutParameter = false;
+	currentStream = -1;
+	outputStreamed = false;
+	outputMarkers = 0;
+	isCallOfSelectable = false;
 	isResultSetFromSystemCatalog = false;
 	isFetchStaticCursor = false;
 	currency = SQL_CONCUR_READ_ONLY;
@@ -227,7 +225,6 @@ OdbcStatement::OdbcStatement(OdbcConnection *connect, int statementNumber)
 	cursorName.Format ("SQL_CUR%d", statementNumber);
 	setPreCursorName = false;
 	cursorScrollable = SQL_NONSCROLLABLE;
-	asyncEnable = false;
 	enableAutoIPD = SQL_TRUE;
 	useBookmarks = SQL_UB_OFF;
 	cursorSensitivity = SQL_INSENSITIVE;
@@ -245,23 +242,27 @@ OdbcStatement::OdbcStatement(OdbcConnection *connect, int statementNumber)
 OdbcStatement::~OdbcStatement()
 {
 	if ( closed )
-		return;
+		return;		// close() has freed everything else
 
-	OdbcDesc* own[] = { saveApplicationRowDescriptor, saveApplicationParamDescriptor,
+	OdbcDesc *own[] = { saveApplicationRowDescriptor, saveApplicationParamDescriptor,
 						implementationRowDescriptor, implementationParamDescriptor };
-	connection->statementDeleted (this);
 	close();
-	for ( OdbcDesc* descriptor : own )
+	connection->statementDeleted (this);
+	for ( OdbcDesc *descriptor : own )
 		delete descriptor;
 }
 
-// Frees everything but the descriptors, which the connection also keeps.
+// Frees everything but the descriptors of the statement, which the connection also keeps
 void OdbcStatement::close()
 {
-	// SQLCancel does not take the lock of the connection
-	std::lock_guard<std::mutex> guard(cancelMutex);
-
-	// Explicit descriptors belong to the application: release only our own.
+	if ( isBusy() )
+	{
+		sqlCancel();
+		--connection->asyncCalls;
+	}
+	asyncCall.stop();
+	stopWatchdog();
+	// Descriptors of the program stay as they are
 	applicationRowDescriptor = saveApplicationRowDescriptor;
 	applicationParamDescriptor = saveApplicationParamDescriptor;
 	try
@@ -279,7 +280,138 @@ void OdbcStatement::close()
 	listBindIn = NULL;
 	delete listBindOut;
 	listBindOut = NULL;
+	delete listBindGetData;
+	listBindGetData = NULL;
+	delete implementationGetDataDescriptor;
+	implementationGetDataDescriptor = NULL;
+	delete bulkInsert;
+	bulkInsert = NULL;
+
+	// SQLCancel does not take the lock of the connection
+	std::lock_guard<std::mutex> lock( callMutex );
 	closed = true;
+}
+
+void OdbcStatement::beginServerCall()
+{
+	std::lock_guard<std::mutex> lock( callMutex );
+
+	if ( callDepth++ )
+		return;
+
+	++callNumber;
+	callTimedOut = false;
+
+	// The shorter of the two limits, where 0 is no limit
+	SQLULEN limit = queryTimeout;
+	const SQLULEN limitOfConnection = connection->requestTimeout;
+	callLimitOfConnection = limitOfConnection && ( !limit || limitOfConnection < limit );
+	if ( callLimitOfConnection )
+		limit = limitOfConnection;
+	callHasDeadline = limit > 0;
+
+	if ( !callHasDeadline )
+		return;
+
+	callDeadline = Clock::now() + std::chrono::seconds( limit );
+
+	// The thread stays for the next calls. It is woken up only if it would come
+	// too late by itself, so that a loop of fetches costs no thread switches.
+	if ( !watchdog.joinable() )
+	{
+		watchdogWakesAt = callDeadline;
+		watchdog = std::thread( &OdbcStatement::watchQueryTimeout, this );
+	}
+	else if ( watchdogIdle || watchdogWakesAt > callDeadline )
+		watchdogWakeUp.notify_one();
+}
+
+void OdbcStatement::endServerCall()
+{
+	{
+		std::lock_guard<std::mutex> lock( callMutex );
+
+		if ( --callDepth )
+			return;
+		callHasDeadline = false;
+	}
+
+	connection->connection->absorbCancel();
+}
+
+// Stops the current call. A step that must not be interrupted, such as ending a
+// transaction, is waited for, but not for long. callMutex is locked.
+bool OdbcStatement::interruptCall( std::unique_lock<std::mutex>& lock )
+{
+	unsigned number = callNumber;
+
+	for ( int n = 0; n < 1000 && callDepth && callNumber == number; ++n )
+	{
+		if ( connection->connection->cancelOperation() )
+			return true;
+
+		lock.unlock();
+		std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
+		lock.lock();
+	}
+
+	return false;
+}
+
+void OdbcStatement::watchQueryTimeout()
+{
+	std::unique_lock<std::mutex> lock( callMutex );
+
+	while ( !watchdogStop )
+	{
+		if ( !callHasDeadline )
+		{
+			watchdogIdle = true;
+			watchdogWakeUp.wait( lock );
+			watchdogIdle = false;
+		}
+		else if ( Clock::now() < callDeadline )
+		{
+			watchdogWakesAt = callDeadline;
+			watchdogWakeUp.wait_until( lock, watchdogWakesAt );
+		}
+		else
+		{
+			callTimedOut = true;
+			callHasDeadline = false;
+			interruptCall( lock );
+		}
+	}
+}
+
+void OdbcStatement::stopWatchdog()
+{
+	if ( !watchdog.joinable() )
+		return;
+
+	{
+		std::lock_guard<std::mutex> lock( callMutex );
+		watchdogStop = true;
+	}
+	watchdogWakeUp.notify_one();
+	watchdog.join();
+}
+
+// The server reports a timeout as a cancelled operation
+OdbcError* OdbcStatement::postError( const char *sqlState, const SQLException &exception )
+{
+	const int cancelled = 335544794;	// isc_cancelled, HY008
+
+	if ( exception.getFbcode() == cancelled )
+	{
+		std::lock_guard<std::mutex> lock( callMutex );
+		if ( callTimedOut && callLimitOfConnection )
+			return OdbcObject::postError( "HYT01", JString( "Connection timeout expired" ) );
+		if ( callTimedOut )
+			return OdbcObject::postError( "HYT00", JString( "Query timeout expired" ) );
+	}
+
+	return OdbcObject::postError( sqlState, exception );
 }
 
 OdbcConnection* OdbcStatement::getConnection()
@@ -297,18 +429,11 @@ inline StatementMetaData* OdbcStatement::getStatementMetaDataIRD()
 	return resultSet ? resultSet->getMetaData() : statement->getStatementMetaDataIRD(); 
 }
 
-void OdbcStatement::clearErrors()
+inline void OdbcStatement::clearErrors()
 {
 	sqlDiagRowCount = 0;	// also without messages: a call that affects no rows
 	if ( infoPosted )
 		OdbcObject::clearErrors();
-}
-
-static std::string inputText(const SQLCHAR* data, int length)
-{
-	if (!data) return {};
-	const char* text = (const char*)data;
-	return length == SQL_NTS ? std::string(text) : std::string(text, length);
 }
 
 SQLRETURN OdbcStatement::sqlTables(SQLCHAR * catalog, int catLength, 
@@ -316,48 +441,43 @@ SQLRETURN OdbcStatement::sqlTables(SQLCHAR * catalog, int catLength,
 								 SQLCHAR * table, int tableLength, 
 								 SQLCHAR * type, int typeLength)
 {
+	ServerCall call( this );
 	clearErrors();
 	releaseStatement();
+	std::deque<std::string> temp;
+
+	const char *cat = getString (temp, catalog, catLength, NULL);
+	const char *scheme = getString (temp, schema, schemaLength, NULL);
+	const char *tbl = getString (temp, table, tableLength, NULL);
+	const char *typeString = getString (temp, type, typeLength, "");
+
+	const char *typeVector [16];
+	int numberTypes = 0;
+
+	for (const char *q = typeString; *q && numberTypes < 16;)
+		if (*q == ' ')
+			++q;
+		else
+		{
+			std::string name;
+			if (*q == '\'')
+			{
+				for (++q; *q && *q++ != '\'';)
+					name += q [-1];
+				while (*q && *q++ != ',')
+					;
+			}
+			else
+				for (char c; *q && (c = *q++) != ',';)
+					name += c;
+			temp.push_back( name );
+			typeVector [numberTypes++] = temp.back().c_str();
+		}
+
 	try
 	{
-		if ((catLength < 0 && catLength != SQL_NTS) ||
-			(schemaLength < 0 && schemaLength != SQL_NTS) ||
-			(tableLength < 0 && tableLength != SQL_NTS) ||
-			(typeLength < 0 && typeLength != SQL_NTS))
-			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
-		const std::string catText = inputText(catalog, catLength);
-		const char* cat = catalog ? catText.c_str() : nullptr;
-		const std::string schemeText = inputText(schema, schemaLength);
-		const char* scheme = schema ? schemeText.c_str() : nullptr;
-		const std::string tblText = inputText(table, tableLength);
-		const char* tbl = table ? tblText.c_str() : nullptr;
-		const std::string typeStringText = inputText(type, typeLength);
-		const char* typeString = type ? typeStringText.c_str() : "";
-		std::vector<char> typeStorage(typeStringText.size() + 1);
-		char* p = typeStorage.data();
-
-		std::vector<const char*> types;
-
-		for (const char *q = typeString; *q;)
-			if (*q == ' ')
-				++q;
-			else
-			{
-				types.push_back (p);
-				if (*q == '\'')
-				{
-					for (++q; *q && *q++ != '\'';)
-						*p++ = q [-1];
-					while (*q && *q++ != ',')
-						;
-				}
-				else
-					for (char c; *q && (c = *q++) != ',';)
-						*p++ = c;
-				*p++ = 0;
-			}
 		DatabaseMetaData *metaData = connection->getMetaData();
-		setResultSet (metaData->getTables (cat, scheme, tbl, (int)types.size(), types.data()));
+		setResultSet (metaData->getTables (cat, scheme, tbl, numberTypes, typeVector));
 	}
 	catch (const SQLException &ex)
 	{
@@ -377,20 +497,17 @@ SQLRETURN OdbcStatement::sqlTablePrivileges(SQLCHAR * catalog, int catLength,
 								 SQLCHAR * schema, int schemaLength, 
 								 SQLCHAR * table, int tableLength)
 {
+	ServerCall call( this );
 	clearErrors();
 	releaseStatement();
+	std::deque<std::string> temp;
+
+	const char *cat			= getString (temp, catalog, catLength, NULL);
+	const char *scheme		= getString (temp, schema, schemaLength, NULL);
+	const char *tbl			= getString (temp, table, tableLength, NULL);
+
 	try
 	{
-		if ((catLength < 0 && catLength != SQL_NTS) ||
-			(schemaLength < 0 && schemaLength != SQL_NTS) ||
-			(tableLength < 0 && tableLength != SQL_NTS))
-			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
-		const std::string catText = inputText(catalog, catLength);
-		const char* cat = catalog ? catText.c_str() : nullptr;
-		const std::string schemeText = inputText(schema, schemaLength);
-		const char* scheme = schema ? schemeText.c_str() : nullptr;
-		const std::string tblText = inputText(table, tableLength);
-		const char* tbl = table ? tblText.c_str() : nullptr;
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->getTablePrivileges (cat, scheme, tbl));
 	}
@@ -413,23 +530,18 @@ SQLRETURN OdbcStatement::sqlColumnPrivileges(SQLCHAR * catalog, int catLength,
 								 SQLCHAR * table, int tableLength,
 								 SQLCHAR * column, int columnLength)
 {
+	ServerCall call( this );
 	clearErrors();
 	releaseStatement();
+	std::deque<std::string> temp;
+
+	const char *cat		= getString (temp, catalog, catLength, NULL);
+	const char *scheme	= getString (temp, schema, schemaLength, NULL);
+	const char *tbl		= getString (temp, table, tableLength, NULL);
+	const char *col		= getString (temp, column, columnLength, NULL);
+
 	try
 	{
-		if ((catLength < 0 && catLength != SQL_NTS) ||
-			(schemaLength < 0 && schemaLength != SQL_NTS) ||
-			(tableLength < 0 && tableLength != SQL_NTS) ||
-			(columnLength < 0 && columnLength != SQL_NTS))
-			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
-		const std::string catText = inputText(catalog, catLength);
-		const char* cat = catalog ? catText.c_str() : nullptr;
-		const std::string schemeText = inputText(schema, schemaLength);
-		const char* scheme = schema ? schemeText.c_str() : nullptr;
-		const std::string tblText = inputText(table, tableLength);
-		const char* tbl = table ? tblText.c_str() : nullptr;
-		const std::string colText = inputText(column, columnLength);
-		const char* col = column ? colText.c_str() : nullptr;
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->getColumnPrivileges (cat, scheme, tbl, col));
 	}
@@ -447,15 +559,236 @@ SQLRETURN OdbcStatement::sqlColumnPrivileges(SQLCHAR * catalog, int catLength,
 	return sqlSuccess();
 }
 
+// The number of ? in the text, without those in quotes and comments
+static int countMarkers( const char * text )
+{
+	int count = 0;
+
+	while ( *text )
+	{
+		const char *end = NULL;
+
+		if ( *text == '\'' || *text == '"' )
+			end = strchr( text + 1, *text );
+		else if ( text[0] == '-' && text[1] == '-' )
+			end = strchr( text, '\n' );
+		else if ( text[0] == '/' && text[1] == '*' )
+		{
+			if ( (end = strstr( text + 2, "*/" )) != NULL )
+				++end;
+		}
+		else
+		{
+			count += *text++ == '?';
+			continue;
+		}
+
+		if ( !end )
+			break;
+
+		text = end + 1;
+	}
+
+	return count;
+}
+
+static const char * skipSpaces( const char * text )
+{
+	while ( *text && isspace( (unsigned char)*text ) )
+		++text;
+	return text;
+}
+
+// {? = call P(...)}
+static bool hasReturnValue( const char * text )
+{
+	text = skipSpaces( text );
+	if ( *text != '{' )
+		return false;
+	text = skipSpaces( text + 1 );
+	return *text == '?' && *skipSpaces( text + 1 ) == '=';
+}
+
+// ODBC 3.8, missing in older headers of unixODBC
+#ifndef SQL_PARAM_INPUT_OUTPUT_STREAM
+#define SQL_PARAM_INPUT_OUTPUT_STREAM	8
+#define SQL_PARAM_OUTPUT_STREAM			16
+#endif
+#ifndef SQL_PARAM_DATA_AVAILABLE
+#define SQL_PARAM_DATA_AVAILABLE		101
+#endif
+#ifndef SQL_APD_TYPE
+#define SQL_APD_TYPE					(-100)
+#endif
+
+static bool isStreamedParamType( int parameterType )
+{
+	return parameterType == SQL_PARAM_OUTPUT_STREAM || parameterType == SQL_PARAM_INPUT_OUTPUT_STREAM;
+}
+
+static bool isOutputType( int parameterType )
+{
+	return parameterType == SQL_PARAM_OUTPUT || parameterType == SQL_PARAM_OUTPUT_STREAM;
+}
+
+// ODBC has the return value of {? = call P(...)} as parameter 1, followed by the inputs.
+// Programs can also bind only the inputs, or the output after them, as in other calls.
+bool OdbcStatement::isReturnValueBound()
+{
+	return !returnValueCall.empty() && applicationParamDescriptor->headCount > 0
+		&& applicationParamDescriptor->getDescRecord( 1 )->isDefined
+		&& isOutputType( implementationParamDescriptor->getDescRecord( 1 )->parameterType );
+}
+
+// The program reads the value of such a parameter with SQLGetData. What it has bound as its
+// address is only a token, never a buffer.
+bool OdbcStatement::isStreamedParam( int param )
+{
+	return isStreamedParamType( implementationParamDescriptor->getDescRecord( param )->parameterType );
+}
+
+bool OdbcStatement::hasStreamedParam()
+{
+	for ( int param = 1; param <= applicationParamDescriptor->headCount; ++param )
+		if ( applicationParamDescriptor->getDescRecord( param )->isDefined && isStreamedParam( param ) )
+			return true;
+	return false;
+}
+
+// The procedure has returned its values. The transaction stays open until they are read.
+void OdbcStatement::beginOutputStream()
+{
+	const int inputs = implementationParamDescriptor->metaDataIn->getColumnCount();
+
+	for ( CBindColumn * bindParam = listBindOut->GetHeadPosition(); bindParam; bindParam = listBindOut->GetNext() )
+		if ( isStreamedParamType( bindParam->impRecord->parameterType ) )
+		{
+			const bool isReturnValue = implementationParamDescriptor->isReturnValueFirst && bindParam->column == 1;
+			streamedParams.push_back( { isReturnValue ? 1 : inputs + bindParam->column, bindParam->column } );
+		}
+
+	currentStream = -1;
+	outputStreamed = !streamedParams.empty();
+}
+
+// All values are read, or the program doesn't want the rest
+void OdbcStatement::endOutputStream()
+{
+	if ( !outputStreamed )
+		return;
+
+	streamedParams.clear();
+	currentStream = -1;
+	outputStreamed = false;
+	statement->commitAutoProcedure();
+}
+
+// The parameters can be bound in the other order after the statement was prepared
+SQLRETURN OdbcStatement::updateReturnValue()
+{
+	const bool isFirst = isReturnValueBound();
+
+	if ( !statement->isActive() || isFirst == implementationParamDescriptor->isReturnValueFirst )
+		return SQL_SUCCESS;
+
+	if ( isCallOfSelectable )
+	{
+		// Without the return value it is a query, see sqlPrepare()
+		std::string sql = returnValueCall;
+		const bool prepared = preparedByProgram;
+		const SQLRETURN ret = sqlPrepare( (SQLCHAR*)sql.c_str(), SQL_NTS );
+		preparedByProgram = prepared;
+		return ret;
+	}
+
+	implementationParamDescriptor->isReturnValueFirst = isFirst;
+	resetBindings();
+	return SQL_SUCCESS;
+}
+
+// The records of a descriptor have been replaced: the lists of the bindings point to the old ones
+void OdbcStatement::descriptorChanged(OdbcDesc * descriptor)
+{
+	if ( descriptor != applicationRowDescriptor && descriptor != applicationParamDescriptor )
+		return;
+
+	listBindIn->removeAll();
+	listBindOut->removeAll();
+	applicationRowDescriptor->clearPrepared();
+	applicationParamDescriptor->clearPrepared();
+	rebindColumn();		// parameters are bound at the next execution
+}
+
+// The program frees a descriptor of its own: the automatic one is used again
+void OdbcStatement::descriptorFreed(OdbcDesc * descriptor)
+{
+	if ( descriptor != applicationRowDescriptor && descriptor != applicationParamDescriptor )
+		return;
+
+	if ( isWaitingForDataOf( descriptor ) )
+		parameterNeedData = 0, needDataParamArray = false, waitingForData = false;
+	if ( descriptor == applicationRowDescriptor )
+		applicationRowDescriptor = saveApplicationRowDescriptor;
+	if ( descriptor == applicationParamDescriptor )
+		applicationParamDescriptor = saveApplicationParamDescriptor;
+
+	descriptorChanged( applicationRowDescriptor );
+}
+
+bool OdbcStatement::isWaitingForDataOf(OdbcDesc * descriptor)
+{
+	return waitingForData && descriptor == applicationParamDescriptor;
+}
+
+SQLRETURN OdbcStatement::useDescriptor(OdbcDesc *& current, OdbcDesc * automatic, OdbcDesc * descriptor)
+{
+	if ( !descriptor )
+		descriptor = automatic;
+	if ( descriptor == current )
+		return sqlSuccess();
+
+	if ( isWaitingForDataOf( current ) )
+		return sqlReturn (SQL_ERROR, "HY010", "Function sequence error");
+	if ( descriptor != automatic && descriptor->headAllocType == SQL_DESC_ALLOC_AUTO )
+		return sqlReturn (SQL_ERROR, "HY017", "Invalid use of an automatically allocated descriptor handle");
+	if ( descriptor->connection != connection )
+		return sqlReturn (SQL_ERROR, "HY024", "The descriptor belongs to another connection");
+
+	current = descriptor;
+	descriptorChanged( current );
+	return infoPosted ? SQL_SUCCESS_WITH_INFO : sqlSuccess();
+}
+
+void OdbcStatement::resetBindings()
+{
+	registrationOutParameter = false;
+	listBindIn->removeAll();
+	listBindOut->removeAll();
+	applicationRowDescriptor->clearPrepared();
+	rebindColumn();
+	implementationParamDescriptor->clearPrepared();
+	implementationParamDescriptor->updateDefinedIn();
+	applicationParamDescriptor->clearPrepared();
+}
+
 SQLRETURN OdbcStatement::sqlPrepare(SQLCHAR * sql, int sqlLength)
 {
+	ServerCall call( this );
 	clearErrors();
-	if (!sql) return sqlReturn(SQL_ERROR, "HY009", "Invalid use of null pointer");
-	if ((sqlLength <= 0 && sqlLength != SQL_NTS) || sqlLength > INT_MAX - 4097)
-		return sqlReturn(SQL_ERROR, "HY090", "Invalid SQL text length");
+
+	if (!sql)
+		return sqlReturn (SQL_ERROR, "HY009", "Invalid use of null pointer");
+	if (sqlLength != SQL_NTS && sqlLength <= 0)
+		return sqlReturn (SQL_ERROR, "HY090", "Invalid string or buffer length");
+
 	releaseStatement();
 	int retNativeSQL = 0;
+	outputMarkers = 0;
+	returnValueCall.clear();
+	isCallOfSelectable = false;
+	implementationParamDescriptor->isReturnValueFirst = false;
 	JString temp, tempNative;
+	std::string procedureText;
 	const char *string = (const char*) sql;
 
 	if (sqlLength != SQL_NTS)
@@ -477,16 +810,35 @@ SQLRETURN OdbcStatement::sqlPrepare(SQLCHAR * sql, int sqlLength)
 		if ( noscanSQL == SQL_NOSCAN_OFF )
 		{
 			int lenstrSQL = (int)strlen(string);
-			if ( lenstrSQL > (INT_MAX - 4096) / 4 )
-				throw std::length_error( "SQL text too long" );
-			int lennewstrSQL = (int)nativeSqlCapacity( lenstrSQL );
+			int lennewstrSQL = nativeSqlBufferSize( string, lenstrSQL );
 			
 			retNativeSQL = connection->connection->getNativeSql( string, lenstrSQL, tempNative. getBuffer( lennewstrSQL ), lennewstrSQL, &lenstrSQL );
 
 			if ( retNativeSQL > 0 )
 			{
 				retNativeSQL = 0;
+				// Markers for output values are not in the text for the server:
+				// {call P(?, ?, ?)} becomes "execute procedure P(?, ?)"
+				outputMarkers = countMarkers( string );
+				if ( hasReturnValue( string ) )
+					returnValueCall = string;
 				string = tempNative;
+				outputMarkers = MAX( 0, outputMarkers - countMarkers( string ) );
+
+				if ( !returnValueCall.empty() )
+				{
+					// getNativeSql() has made a query of the call if the procedure has SUSPEND.
+					// The return value is that of the first row, as with EXECUTE PROCEDURE.
+					static const char query[] = "select * from ";
+					const char *start = skipSpaces( string );
+					isCallOfSelectable = !strncmp( start, query, sizeof( query ) - 1 );
+
+					if ( isCallOfSelectable && isReturnValueBound() )
+					{
+						procedureText = std::string( "execute procedure " ) + ( start + sizeof( query ) - 1 );
+						string = procedureText.c_str();
+					}
+				}
 			}
 		}
 
@@ -510,6 +862,8 @@ SQLRETURN OdbcStatement::sqlPrepare(SQLCHAR * sql, int sqlLength)
 				execute = &OdbcStatement::executeStatement;
 			else if ( statement->isActiveProcedure() )
 				execute = &OdbcStatement::executeProcedure;
+			else if ( statement->isActiveModify() && applicationParamDescriptor->headArraySize > 1 )
+				execute = &OdbcStatement::executeStatementParamArray;
 			else
 				execute = &OdbcStatement::executeStatement;
 
@@ -521,6 +875,7 @@ SQLRETURN OdbcStatement::sqlPrepare(SQLCHAR * sql, int sqlLength)
 			applicationRowDescriptor->clearPrepared();
 			rebindColumn();
 			numberColumns = statement->getStatementMetaDataIRD()->getColumnCount();
+			implementationParamDescriptor->isReturnValueFirst = isReturnValueBound();
 			implementationParamDescriptor->updateDefinedIn();
 			applicationParamDescriptor->clearPrepared();
 			
@@ -572,14 +927,17 @@ SQLRETURN OdbcStatement::sqlPrepare(SQLCHAR * sql, int sqlLength)
 		return SQL_ERROR;
 	}
 
-	prepared = true;
+	preparedByProgram = true;
+	hasPreparedText = true;
 	return sqlSuccess();
 }
 
 void OdbcStatement::releaseStatement()
 {
-	prepared = false;
+	preparedByProgram = false;
+	hasPreparedText = false;
 	eof = false;
+	cancel = false;
 	numberColumns = 0;
 	releaseResultSet();
 	statement->drop();
@@ -587,6 +945,16 @@ void OdbcStatement::releaseStatement()
 
 void OdbcStatement::releaseResultSet()
 {
+	try
+	{
+		endOutputStream();
+	}
+	catch ( const std::exception& )
+	{
+		// Only without a driver manager: it doesn't let a program execute or prepare again
+		// before the values are read or given up, and those calls report the error
+	}
+
 	if (resultSet)
 	{
 		resultSet->release();
@@ -598,6 +966,8 @@ void OdbcStatement::releaseResultSet()
 	}
 	
 	lastRowsetSize = 0;
+	rowsInRowset = 0;
+	rowInRowset = 0;
 	countFetched = 0;
 	isResultSetFromSystemCatalog = false;
 
@@ -639,11 +1009,14 @@ void OdbcStatement::setResultSet(ResultSet * results, bool fromSystemCatalog)
 	numberColumns = resultSet->getColumnCount();
 	enFetch = NoneFetch;
 	eof = false;
+	cancel = false;
 	countFetched = 0;
 	rowNumber = 0;
 	forwardRowsFetched = 0;
 	indicatorRowNumber = 0;
 	lastRowsetSize = 0;
+	rowsInRowset = 0;
+	rowInRowset = 0;
 	rowNumberParamArray = 0;
 
 	if ( fromSystemCatalog )
@@ -701,8 +1074,6 @@ void OdbcStatement::delBindColumn(int column)
 SQLRETURN OdbcStatement::sqlBindCol(int column, int targetType, SQLPOINTER targetValuePtr, SQLLEN bufferLength, SQLLEN * indPtr)
 {
 	clearErrors();
-	if (bufferLength < 0)
-		return sqlReturn(SQL_ERROR, "HY090", "Invalid buffer length");
 
 	if (column < 0)
 		return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
@@ -751,6 +1122,10 @@ SQLRETURN OdbcStatement::sqlBindCol(int column, int targetType, SQLPOINTER targe
 		case SQL_C_INTERVAL_HOUR_TO_SECOND:
 		case SQL_C_INTERVAL_MINUTE_TO_SECOND:
 		case SQL_C_GUID:
+		case SQL_C_FB_INT128:
+		case SQL_C_FB_DECFLOAT:
+		case SQL_C_FB_TIME_TZ:
+		case SQL_C_FB_TIMESTAMP_TZ:
 			break;
 			
 		default:
@@ -763,9 +1138,6 @@ SQLRETURN OdbcStatement::sqlBindCol(int column, int targetType, SQLPOINTER targe
 			}
 		}
 
-		if ( implementationRowDescriptor->isDefined() && column > implementationRowDescriptor->headCount )
-			return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
-
 		DescRecord *record = applicationRowDescriptor->getDescRecord (column);
 
 		record->parameterType = SQL_PARAM_OUTPUT;
@@ -773,8 +1145,8 @@ SQLRETURN OdbcStatement::sqlBindCol(int column, int targetType, SQLPOINTER targe
 		record->conciseType = targetType;
 		record->dataPtr = targetValuePtr;
 		record->indicatorPtr = indPtr;
-		record->octetLength = bufferLength;
 		record->length = bufferLength;
+		record->octetLength = bufferLength;
 		record->scale = 0;
 		record->isDefined = true;
 		record->isPrepared = false;
@@ -782,6 +1154,9 @@ SQLRETURN OdbcStatement::sqlBindCol(int column, int targetType, SQLPOINTER targe
 
 		if ( implementationRowDescriptor->isDefined() )
 		{
+			if ( column > implementationRowDescriptor->headCount )
+				return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
+
 			if ( !column )
 			{
 				DescRecord *imprec = implementationRowDescriptor->getDescRecord (column);
@@ -823,35 +1198,24 @@ void OdbcStatement::setZeroColumn(int column)
 }
 
 inline
-namespace {
-struct FetchResults
+// Sets the status of a fetched row to what its conversions reported
+static void rowFetched( SQLUSMALLINT *statuses, int row, SQLRETURN ret, int &failedRows )
 {
-	int errors = 0;
-	bool warning = false;
+	if ( ret == SQL_ERROR )
+		++failedRows;
 
-	void record(SQLUSMALLINT* statuses, int row, SQLRETURN rc)
-	{
-		if (rc == SQL_ERROR) ++errors;
-		if (rc == SQL_SUCCESS_WITH_INFO) warning = true;
-		if (statuses)
-			statuses[row] = rc == SQL_ERROR ? SQL_ROW_ERROR :
-				(rc == SQL_SUCCESS_WITH_INFO ? SQL_ROW_SUCCESS_WITH_INFO : SQL_ROW_SUCCESS);
-	}
-
-	bool hasDiagnostics() const { return errors || warning; }
-	SQLRETURN code(int rows) const { return errors == rows ? SQL_ERROR : SQL_SUCCESS_WITH_INFO; }
-};
+	if ( statuses )
+		statuses[row] = ret == SQL_ERROR ? SQL_ROW_ERROR
+						: ret == SQL_SUCCESS_WITH_INFO ? SQL_ROW_SUCCESS_WITH_INFO : SQL_ROW_SUCCESS;
 }
 
-SQLRETURN OdbcStatement::fetchData()
+SQLRETURN OdbcStatement::fetchData( int nCountRow )
 {
-	ActiveOperation operation(*this);
 	SQLULEN rowCount = 0;
 	SQLULEN *rowCountPt = implementationRowDescriptor->headRowsProcessedPtr ? implementationRowDescriptor->headRowsProcessedPtr
 								: &rowCount;
 	SQLUSMALLINT *statusPtr = implementationRowDescriptor->headArrayStatusPtr ? implementationRowDescriptor->headArrayStatusPtr
 								: NULL;
-	int nCountRow = applicationRowDescriptor->headArraySize;
 	SQLLEN *&bindOffsetPtr = applicationRowDescriptor->headBindOffsetPtr;
 	SQLLEN *bindOffsetPtrSave = bindOffsetPtr;
 
@@ -863,10 +1227,12 @@ SQLRETURN OdbcStatement::fetchData()
 		return SQL_ERROR;
 	};
 
+	rowsInRowset = 0;
+	int failedRows = 0;
+
 	try
 	{
 		int nRow = 0;
-		FetchResults results;
 
 		if ( !eof )
 		{
@@ -888,7 +1254,7 @@ SQLRETURN OdbcStatement::fetchData()
 					++rowNumber; // Should stand only here!!!
 					++forwardRowsFetched;
 
-					results.record(statusPtr, nRow, fetchRetData == SQL_RD_ON ? returnData() : SQL_SUCCESS);
+					rowFetched( statusPtr, nRow, fetchRetData == SQL_RD_ON ? returnData() : SQL_SUCCESS, failedRows );
 					
 					bindOffsetPtrTmp += rowBindType;
 					++nRow;
@@ -896,10 +1262,9 @@ SQLRETURN OdbcStatement::fetchData()
 			}
 			else // if ( schemaExtendedFetchData )
 			{
-				rowBindOffsetBase = bindOffsetPtrTmp;
-				bindOffsetPtrTmp = 0;
-				SQLLEN	bindOffsetPtrData = 0;
-				SQLLEN	bindOffsetPtrInd = rowBindOffsetBase;
+				SQLLEN	bindOffset = bindOffsetPtrSave ? *bindOffsetPtrSave : 0;
+				SQLLEN	bindOffsetPtrData = bindOffset;
+				SQLLEN	bindOffsetPtrInd = bindOffset;
 				convert->setBindOffsetPtrTo(&bindOffsetPtrData, &bindOffsetPtrInd);
 				while ( nRow < nRowLimit && (resultSet->*fetchNext)() )
 				{
@@ -907,15 +1272,15 @@ SQLRETURN OdbcStatement::fetchData()
 					++rowNumber; // Should stand only here!!!
 					++forwardRowsFetched;
 
-					results.record(statusPtr, nRow, fetchRetData == SQL_RD_ON ? returnDataFromExtendedFetch() : SQL_SUCCESS);
+					rowFetched( statusPtr, nRow, fetchRetData == SQL_RD_ON
+								? returnDataFromExtendedFetch( nRow, bindOffset ) : SQL_SUCCESS, failedRows );
 					
 					bindOffsetPtrInd += sizeof(SQLLEN);
-					++bindOffsetPtrTmp;
 					++nRow;
 				}
 			}
 
-			*rowCountPt = nRow;
+			*rowCountPt = rowsInRowset = nRow;
 			setZeroColumn(rowNumber);
 			bindOffsetPtr = bindOffsetPtrSave;
 
@@ -932,7 +1297,9 @@ SQLRETURN OdbcStatement::fetchData()
 				else if ( !nRow )
 					return SQL_NO_DATA;
 			}
-			if (results.hasDiagnostics()) return results.code(nRow);
+
+			if ( nRow && failedRows == nRow )	// not a single row could be returned
+				return SQL_ERROR;
 		}
 		else
 		{
@@ -954,10 +1321,17 @@ SQLRETURN OdbcStatement::fetchData()
 
 SQLRETURN OdbcStatement::sqlFetch()
 {
+	ServerCall call( this );
 	clearErrors();
 
 	if (!resultSet)
 		return sqlReturn (SQL_ERROR, "24000", "Invalid cursor state");
+
+	if (cancel)
+	{
+		releaseResultSet();
+		return sqlReturn (SQL_ERROR, "HY008", "Operation canceled");
+	}
 
 	if( enFetch == NoneFetch )
 	{
@@ -969,13 +1343,13 @@ SQLRETURN OdbcStatement::sqlFetch()
 	}
 
 	if ( isFetchStaticCursor )
-		return sqlFetchScrollCursorStatic ( SQL_FETCH_NEXT, 1);
+		return sqlFetchScrollCursorStatic( SQL_FETCH_NEXT, 1, applicationRowDescriptor->headArraySize );
 
-	return fetchData();
+	return fetchData( applicationRowDescriptor->headArraySize );
 }
 
 #ifdef DEBUG
-char *strDebOrientFetch[]=
+const char *strDebOrientFetch[]=
 {
 	"",
 	"SQL_FETCH_NEXT",
@@ -990,10 +1364,10 @@ char *strDebOrientFetch[]=
 };
 #endif
 
-SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
+SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset, int rowsetSize)
 {
 	SQLLEN *&bindOffsetPtr = applicationRowDescriptor->headBindOffsetPtr;
-	int rowsetSize = applicationRowDescriptor->headArraySize;
+	int failedRows = 0;
 	bool bFetchAbsolute;
 	SQLULEN rowCount;
 	SQLULEN *rowCountPt =	implementationRowDescriptor->headRowsProcessedPtr ? implementationRowDescriptor->headRowsProcessedPtr
@@ -1001,6 +1375,10 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 
 	*rowCountPt = 0;	// for every early return of SQL_NO_DATA below
 	rowNumber = resultSet->getPosRowInSet();
+	if ( rowInRowset )	// the next rowset is counted from the start of this one
+		rowNumber -= rowInRowset - 1;
+	rowInRowset = 0;
+	rowsInRowset = 0;
 
 	switch(orientation) 
 	{
@@ -1149,7 +1527,7 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 		break;
 	
 	case SQL_FETCH_BOOKMARK:
-		if ( !fetchBookmarkPtr && enFetch == FetchScroll && connection->env->useAppOdbcVersion != SQL_OV_ODBC2 )
+		if ( !fetchBookmarkPtr && enFetch == FetchScroll && connection->env->useAppOdbcVersion == SQL_OV_ODBC3 )
 			return sqlReturn( SQL_ERROR, "HY111", "Invalid bookmark value" );
 
 		if ( fetchBookmarkPtr )
@@ -1181,9 +1559,10 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 	if( rowNumber >= 0 && rowNumber < sqlDiagCursorRowCount )
 	{
 		int nRow = 0;
-		FetchResults results;
+		const int firstRow = rowNumber;
 		resultSet->setPosRowInSet(rowNumber);
 		resultSet->currRowsetStart();
+		rowsInRowset = MIN( rowsetSize, sqlDiagCursorRowCount - rowNumber );
 		eof = false;
 
 		if ( fetchRetData == SQL_RD_OFF )
@@ -1212,7 +1591,7 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 					++countFetched;
 					++rowNumber; // Should stand only here!!!
 
-					results.record(statusPtr, nRow, returnData());
+					rowFetched( statusPtr, nRow, returnData(), failedRows );
 
 					bindOffsetPtrTmp += rowBindType;
 					++nRow;
@@ -1220,10 +1599,9 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 			}
 			else
 			{
-				rowBindOffsetBase = bindOffsetPtrTmp;
-				bindOffsetPtrTmp = 0;
-				SQLLEN	bindOffsetPtrData = 0;
-				SQLLEN	bindOffsetPtrInd = rowBindOffsetBase;
+				SQLLEN	bindOffset = bindOffsetPtrSave ? *bindOffsetPtrSave : 0;
+				SQLLEN	bindOffsetPtrData = bindOffset;
+				SQLLEN	bindOffsetPtrInd = bindOffset;
 				convert->setBindOffsetPtrTo(&bindOffsetPtrData, &bindOffsetPtrInd);
 				while ( nRow < rowsetSize && rowNumber < sqlDiagCursorRowCount )
 				{
@@ -1231,10 +1609,9 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 					++countFetched;
 					++rowNumber; // Should stand only here!!!
 
-					results.record(statusPtr, nRow, returnDataFromExtendedFetch());
+					rowFetched( statusPtr, nRow, returnDataFromExtendedFetch( nRow, bindOffset ), failedRows );
 
 					bindOffsetPtrInd += sizeof(SQLLEN);
-					++bindOffsetPtrTmp;
 					++nRow;
 				}
 			}
@@ -1261,7 +1638,9 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 			}
 		}
 
-		if (results.hasDiagnostics()) return results.code(nRow);
+		rowNumber = firstRow + 1;	// a fetch puts the cursor on the first row of the rowset
+		if ( nRow && failedRows == nRow )	// not a single row could be returned
+			return SQL_ERROR;
 		return sqlSuccess();
 	}
 	else if ( rowNumber < 0 )
@@ -1293,6 +1672,7 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 
 SQLRETURN OdbcStatement::sqlFetchScroll(int orientation, int offset)
 {
+	ServerCall call( this );
 #ifdef DEBUG
 	char strTmp[128];
 	sprintf(strTmp,"\t%s : bookmark %i : offset %i\n",strDebOrientFetch[orientation],
@@ -1315,18 +1695,31 @@ SQLRETURN OdbcStatement::sqlFetchScroll(int orientation, int offset)
 	if( cursorType == SQL_CURSOR_FORWARD_ONLY && orientation != SQL_FETCH_NEXT )
 		return sqlReturn (SQL_ERROR, "HY106", "Fetch type out of range");
 
-	if ( isFetchStaticCursor )
-		return sqlFetchScrollCursorStatic(orientation,offset);
+	if (cancel)
+	{
+		releaseResultSet();
+		return sqlReturn (SQL_ERROR, "HY008", "Operation canceled");
+	}
 
-	return fetchData();
+	if ( isFetchStaticCursor )
+		return sqlFetchScrollCursorStatic( orientation, offset, applicationRowDescriptor->headArraySize );
+
+	return fetchData( applicationRowDescriptor->headArraySize );
 }
 
 SQLRETURN OdbcStatement::sqlExtendedFetch(int orientation, int offset, SQLULEN *rowCountPointer, SQLUSMALLINT *rowStatusArray)
 {
+	ServerCall call( this );
 	clearErrors();
 
 	if (!resultSet)
 		return sqlReturn (SQL_ERROR, "24000", "Invalid cursor state");
+
+	if (cancel)
+	{
+		releaseResultSet();
+		return sqlReturn (SQL_ERROR, "HY008", "Operation canceled");
+	}
 
 	if( cursorType == SQL_CURSOR_FORWARD_ONLY && orientation != SQL_FETCH_NEXT )
 		return sqlReturn (SQL_ERROR, "HY106", "Fetch type out of range");
@@ -1339,31 +1732,26 @@ SQLRETURN OdbcStatement::sqlExtendedFetch(int orientation, int offset, SQLULEN *
 		isFetchStaticCursor = isStaticCursor();
 	}
 
-	// SQLExtendedFetch supplies per-call pointers. Do not retain them on
-	// the statement after the caller's storage may have gone out of scope.
-	struct RestoreFetchPointers
-	{
-		OdbcDesc* descriptor;
-		SQLULEN* count;
-		SQLUSMALLINT* status;
-		~RestoreFetchPointers()
-		{
-			descriptor->headRowsProcessedPtr = count;
-			descriptor->headArrayStatusPtr = status;
-		}
-	} restore{implementationRowDescriptor, implementationRowDescriptor->headRowsProcessedPtr,
-			  implementationRowDescriptor->headArrayStatusPtr};
+	// These arguments are valid for this call only and are independent of
+	// SQL_ATTR_ROWS_FETCHED_PTR and SQL_ATTR_ROW_STATUS_PTR, which share the
+	// same descriptor fields and must keep the application's values.
+	SQLULEN *savedRowsProcessedPtr = implementationRowDescriptor->headRowsProcessedPtr;
+	SQLUSMALLINT *savedArrayStatusPtr = implementationRowDescriptor->headArrayStatusPtr;
+
 	implementationRowDescriptor->headRowsProcessedPtr = rowCountPointer;
 	implementationRowDescriptor->headArrayStatusPtr = rowStatusArray;
 
-	if ( isFetchStaticCursor )
-		return sqlFetchScrollCursorStatic (orientation, offset);
+	SQLRETURN ret = isFetchStaticCursor ? sqlFetchScrollCursorStatic( orientation, offset, (int)extendedRowsetSize )
+										: fetchData( (int)extendedRowsetSize );
 
-	return fetchData();
+	implementationRowDescriptor->headRowsProcessedPtr = savedRowsProcessedPtr;
+	implementationRowDescriptor->headArrayStatusPtr = savedArrayStatusPtr;
+
+	return ret;
 }
 
 #ifdef DEBUG
-char *strDebOrientSetPos[]=
+const char *strDebOrientSetPos[]=
 {
 	"SQL_POSITION",
 	"SQL_REFRESH",
@@ -1387,15 +1775,27 @@ SQLRETURN OdbcStatement::sqlSetPos (SQLUSMALLINT row, SQLUSMALLINT operation, SQ
 	switch ( operation )
 	{
 	case SQL_POSITION:
-		if( fetchBookmarkPtr )
-			rowNumber = (*(int*)fetchBookmarkPtr - 1) + row - 1;
-		else
-			rowNumber = row - 1;
-		if( resultSet )
-			resultSet->setPosRowInSet(rowNumber);
-		++countFetched;
+		if( !resultSet || enFetch == NoneFetch )
+			return sqlReturn( SQL_ERROR, "24000", "Invalid cursor state" );
+		if( !row || !rowsInRowset )
+			return sqlReturn( SQL_ERROR, "HY109", "Invalid cursor position" );
+		if( row > rowsInRowset )
+			return sqlReturn( SQL_ERROR, "HY107", "Row value out of range" );
+
+		if( isFetchStaticCursor )
+		{
+			const int firstRow = resultSet->getPosRowInSet() - ( rowInRowset ? rowInRowset - 1 : 0 );
+			rowInRowset = row;
+			resultSet->setPosRowInSet( firstRow + row - 1 );
+			rowNumber = firstRow + row;
+		}
+		else if( row != rowsInRowset )	// only the row that was fetched last is still there
+			return sqlReturn( SQL_ERROR, "HY109", "Invalid cursor position: the cursor is forward-only" );
+
+		++countFetched;		// SQLGetData begins again
 		break;
 	case SQL_REFRESH:
+		return refreshRows( row, lockType );
 	case SQL_UPDATE:
 	case SQL_DELETE:
 	case SQL_ADD:
@@ -1407,8 +1807,95 @@ SQLRETURN OdbcStatement::sqlSetPos (SQLUSMALLINT row, SQLUSMALLINT operation, SQ
 	return sqlSuccess();
 }
 
+// Writes a row of the rowset, or all of them if row is 0, to the bound columns again. The
+// rows of a static cursor are in memory, and don't show later changes.
+SQLRETURN OdbcStatement::refreshRows( int row, int lockType )
+{
+	ServerCall call( this );	// a blob is read from the server
+
+	if ( lockType == SQL_LOCK_EXCLUSIVE || lockType == SQL_LOCK_UNLOCK )
+		return sqlReturn( SQL_ERROR, "HYC00", "Optional feature not implemented" );
+	if ( lockType != SQL_LOCK_NO_CHANGE )
+		return sqlReturn( SQL_ERROR, "HY092", "Invalid attribute/option identifier" );
+	if ( !resultSet || enFetch == NoneFetch )
+		return sqlReturn( SQL_ERROR, "24000", "Invalid cursor state" );
+	if ( !isFetchStaticCursor )
+		return sqlReturn( SQL_ERROR, "HYC00", "Optional feature not implemented: the cursor is forward-only" );
+	if ( !rowsInRowset )
+		return sqlReturn( SQL_ERROR, "HY109", "Invalid cursor position" );
+	if ( row > rowsInRowset )
+		return sqlReturn( SQL_ERROR, "HY107", "Row value out of range" );
+
+	const int firstRow = resultSet->getPosRowInSet() - ( rowInRowset ? rowInRowset - 1 : 0 );
+	const int current = row ? row : rowInRowset ? rowInRowset : 1;
+	const SQLUSMALLINT *operations = row ? NULL : applicationRowDescriptor->headArrayStatusPtr;
+	SQLLEN *&bindOffsetPtr = applicationRowDescriptor->headBindOffsetPtr;
+	SQLLEN *const savedOffsetPtr = bindOffsetPtr;
+	const SQLLEN bindOffset = savedOffsetPtr ? *savedOffsetPtr : 0;
+	SQLLEN dataOffset = bindOffset;
+	SQLLEN indicatorOffset = bindOffset;
+	SQLRETURN ret = SQL_SUCCESS;
+
+	if ( fetchRetData == SQL_RD_ON )
+	{
+		try
+		{
+			if ( schemaFetchData )
+			{
+				bindOffsetPtr = &dataOffset;
+				convert->setBindOffsetPtrTo( &dataOffset, &dataOffset );
+			}
+			else
+				convert->setBindOffsetPtrTo( &dataOffset, &indicatorOffset );
+
+			for ( int n = row ? row - 1 : 0; n < ( row ? row : rowsInRowset ); ++n )
+			{
+				if ( operations && operations[n] == SQL_ROW_IGNORE )
+					continue;
+
+				resultSet->setCurrentRowInBufferStaticCursor( firstRow + n );
+				resultSet->copyNextSqldaFromBufferStaticCursor();
+				++countFetched;
+				rowNumber = firstRow + n + 1;
+
+				if ( schemaFetchData )
+				{
+					dataOffset = bindOffset + (SQLLEN)applicationRowDescriptor->headBindType * n;
+					returnData();
+				}
+				else
+				{
+					indicatorOffset = bindOffset + (SQLLEN)sizeof(SQLLEN) * n;
+					returnDataFromExtendedFetch( n, bindOffset );
+				}
+			}
+		}
+		catch ( const SQLException &ex )
+		{
+			postError( "HY000", ex );
+			ret = SQL_ERROR;
+		}
+		catch ( const std::exception &ex )
+		{
+			postError( "HY000", ex );
+			ret = SQL_ERROR;
+		}
+
+		bindOffsetPtr = savedOffsetPtr;
+		convert->setBindOffsetPtrTo( bindOffsetPtr, bindOffsetPtr );
+	}
+
+	rowInRowset = current;
+	resultSet->setPosRowInSet( firstRow + current - 1 );
+	rowNumber = firstRow + current;
+	++countFetched;		// SQLGetData begins again
+
+	return ret == SQL_SUCCESS ? (SQLRETURN)sqlSuccess() : ret;
+}
+
 SQLRETURN OdbcStatement::sqlBulkOperations( int operation )
 {
+	ServerCall call( this );
 	SQLRETURN ret = SQL_SUCCESS;
 	clearErrors();
 
@@ -1509,9 +1996,11 @@ SQLRETURN OdbcStatement::sqlBulkOperations( int operation )
 			{
 				bulkInsert->statement->switchTransaction( connection->autoCommit );
 				bulkInsert->clearErrors();
-				bulkInsert->applicationParamDescriptor->headArraySize
-										= applicationRowDescriptor->headArraySize;
 			}
+
+			// The size of the rowset that is in effect
+			bulkInsert->applicationParamDescriptor->headArraySize
+				= enFetch == ExtendedFetch ? (SQLUINTEGER)extendedRowsetSize : applicationRowDescriptor->headArraySize;
 
 			bulkInsert->parameterNeedData = 0;
 			ret = bulkInsert->executeStatementParamArray();
@@ -1533,7 +2022,7 @@ SQLRETURN OdbcStatement::sqlBulkOperations( int operation )
 
 		case SQL_FETCH_BY_BOOKMARK:
 			if ( isStaticCursor() )
-				return sqlFetchScrollCursorStatic( SQL_FETCH_BOOKMARK, 0 );
+				return sqlFetchScrollCursorStatic( SQL_FETCH_BOOKMARK, 0, applicationRowDescriptor->headArraySize );
 
 		case SQL_UPDATE_BY_BOOKMARK:
 		case SQL_DELETE_BY_BOOKMARK:
@@ -1556,8 +2045,12 @@ SQLRETURN OdbcStatement::sqlBulkOperations( int operation )
 SQLRETURN OdbcStatement::sqlSetScrollOptions (SQLUSMALLINT fConcurrency, SQLLEN crowKeyset, SQLUSMALLINT crowRowset)
 {
 	bool bOk;
-	SQLUSMALLINT InfoType;
-	SQLUINTEGER InfoValuePtr = 0;
+    SQLUSMALLINT InfoType;
+    SQLUINTEGER InfoValuePtr = 0;
+
+	clearErrors();
+	if ( checkCursorCanChange() != SQL_SUCCESS )
+		return SQL_ERROR;
 
     switch( crowKeyset )
     {
@@ -1569,19 +2062,17 @@ SQLRETURN OdbcStatement::sqlSetScrollOptions (SQLUSMALLINT fConcurrency, SQLLEN 
         InfoType = SQL_STATIC_CURSOR_ATTRIBUTES2;
         break;
 
+      // A static cursor is used instead of these
       case SQL_SCROLL_KEYSET_DRIVEN:
-        InfoType = SQL_KEYSET_CURSOR_ATTRIBUTES2;
-        break;
-
       case SQL_SCROLL_DYNAMIC:
-        InfoType = SQL_DYNAMIC_CURSOR_ATTRIBUTES2;
+        InfoType = SQL_STATIC_CURSOR_ATTRIBUTES2;
         break;
 
       default:
         if ( crowKeyset > crowRowset )
-            InfoType = SQL_KEYSET_CURSOR_ATTRIBUTES2;
+            InfoType = SQL_STATIC_CURSOR_ATTRIBUTES2;
         else
-			return sqlReturn (SQL_ERROR, "HY107", "Row value out of range");
+			return sqlReturn (SQL_ERROR, "S1107", "Row value out of range");
         break;
     }
 
@@ -1608,11 +2099,11 @@ SQLRETURN OdbcStatement::sqlSetScrollOptions (SQLUSMALLINT fConcurrency, SQLLEN 
 			bOk = true;
 		break;
 	default:
-		return sqlReturn (SQL_ERROR, "HY108", "Concurrency option out of range");
+		return sqlReturn (SQL_ERROR, "S1108", "Concurrency option out of range");
 	}
 
 	if ( bOk == false )
-		return sqlReturn (SQL_ERROR, "HYC00", "Optional feature not implemented");
+		return sqlReturn (SQL_ERROR, "S1C00", "Driver not capable");
 
 	if ( crowKeyset > crowRowset )
 		sqlSetStmtAttr(SQL_ATTR_CURSOR_TYPE, (SQLPOINTER)SQL_CURSOR_KEYSET_DRIVEN, 0);
@@ -1630,31 +2121,28 @@ SQLRETURN OdbcStatement::sqlSetScrollOptions (SQLUSMALLINT fConcurrency, SQLLEN 
 
 	if ( crowKeyset > 0 )
 		sqlSetStmtAttr(SQL_ATTR_KEYSET_SIZE, (SQLPOINTER)crowKeyset, 0);
-	else
-		sqlSetStmtAttr(SQL_ROWSET_SIZE, (SQLPOINTER)crowRowset, 0);
+	sqlSetStmtAttr(SQL_ROWSET_SIZE, (SQLPOINTER)(SQLULEN)crowRowset, 0);
+
+	if ( crowKeyset > crowRowset || crowKeyset == SQL_SCROLL_KEYSET_DRIVEN || crowKeyset == SQL_SCROLL_DYNAMIC )
+		postError( "01S02", "Option value changed: a static cursor is used" );
 
 	return sqlSuccess();
 }
 
 SQLRETURN OdbcStatement::sqlColumns(SQLCHAR * catalog, int catLength, SQLCHAR * schema, int schemaLength, SQLCHAR * table, int tableLength, SQLCHAR * column, int columnLength)
 {
+	ServerCall call( this );
 	clearErrors();
 	releaseStatement();
+	std::deque<std::string> temp;
+
+	const char *cat = getString (temp, catalog, catLength, NULL);
+	const char *scheme = getString (temp, schema, schemaLength, NULL);
+	const char *tbl = getString (temp, table, tableLength, NULL);
+	const char *col = getString (temp, column, columnLength, NULL);
+
 	try
 	{
-		if ((catLength < 0 && catLength != SQL_NTS) ||
-			(schemaLength < 0 && schemaLength != SQL_NTS) ||
-			(tableLength < 0 && tableLength != SQL_NTS) ||
-			(columnLength < 0 && columnLength != SQL_NTS))
-			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
-		const std::string catText = inputText(catalog, catLength);
-		const char* cat = catalog ? catText.c_str() : nullptr;
-		const std::string schemeText = inputText(schema, schemaLength);
-		const char* scheme = schema ? schemeText.c_str() : nullptr;
-		const std::string tblText = inputText(table, tableLength);
-		const char* tbl = table ? tblText.c_str() : nullptr;
-		const std::string colText = inputText(column, columnLength);
-		const char* col = column ? colText.c_str() : nullptr;
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->getColumns (cat, scheme, tbl, col));
 	}
@@ -1672,33 +2160,6 @@ SQLRETURN OdbcStatement::sqlColumns(SQLCHAR * catalog, int catLength, SQLCHAR * 
 	return sqlSuccess();
 }
 
-// An explicit descriptor freed while assigned reverts to the implicit one.
-void OdbcStatement::descriptorDeleted( OdbcDesc *descriptor )
-{
-	// The binding lists point into the descriptor's records: rebuild them.
-	if ( descriptor == applicationRowDescriptor )
-	{
-		applicationRowDescriptor = saveApplicationRowDescriptor;
-		listBindOut->removeAll();
-		enFetch = NoneFetch;
-	}
-	if ( descriptor == applicationParamDescriptor )
-	{
-		applicationParamDescriptor = saveApplicationParamDescriptor;
-		listBindIn->removeAll();
-	}
-}
-
-void OdbcStatement::closeCursor()
-{
-	setPreCursorName = false;
-	releaseResultSet();
-	statement->close();
-	implementationParamDescriptor->setDefined( false );
-	implementationParamDescriptor->clearPrepared();
-	applicationParamDescriptor->clearPrepared();
-}
-
 SQLRETURN OdbcStatement::sqlFreeStmt(int option)
 {
 	clearErrors();
@@ -1710,7 +2171,13 @@ SQLRETURN OdbcStatement::sqlFreeStmt(int option)
 		switch (option)
 		{
 		case SQL_CLOSE:
-			closeCursor();
+			setPreCursorName = false;
+			endOutputStream();
+			releaseResultSet();
+			statement->close();
+			implementationParamDescriptor->setDefined( false );
+			implementationParamDescriptor->clearPrepared();
+			applicationParamDescriptor->clearPrepared();
 			break;
 
 		case SQL_UNBIND:
@@ -1721,7 +2188,11 @@ SQLRETURN OdbcStatement::sqlFreeStmt(int option)
 			releaseParameters();
 			break;
 		
-		default:	// SQL_DROP is done by the entry point
+		case SQL_DROP:
+			statement->release();
+			break;
+
+		default:
 			return sqlReturn (SQL_ERROR, "HY092", "Invalid attribute/option identifier");
 		}
 	}
@@ -1743,6 +2214,8 @@ void OdbcStatement::releaseBindings()
 {
 	applicationRowDescriptor->removeRecords();
 	listBindOut->removeAll();
+	if ( applicationRowDescriptor != saveApplicationRowDescriptor )
+		connection->descriptorChanged( applicationRowDescriptor );	// others can use it too
 	enFetch = NoneFetch;
 
 	if ( implementationGetDataDescriptor )
@@ -1762,9 +2235,6 @@ void OdbcStatement::releaseBindings()
 
 void OdbcStatement::releaseParameters()
 {
-	putState = PutState::Idle;
-	parameterNeedData = 0;
-	needDataParamArray = false;
 	listBindIn->removeAll();
 
 	if ( statement->isActiveProcedure() )
@@ -1773,6 +2243,8 @@ void OdbcStatement::releaseParameters()
 	implementationParamDescriptor->setDefined( false );
 	implementationParamDescriptor->clearPrepared();
 	applicationParamDescriptor->removeRecords();
+	if ( applicationParamDescriptor != saveApplicationParamDescriptor )
+		connection->descriptorChanged( applicationParamDescriptor );
 }
 
 SQLRETURN OdbcStatement::sqlStatistics(SQLCHAR * catalog, int catLength, 
@@ -1780,20 +2252,17 @@ SQLRETURN OdbcStatement::sqlStatistics(SQLCHAR * catalog, int catLength,
 									 SQLCHAR * table, int tableLength, 
 									 int unique, int reservedSic)
 {
+	ServerCall call( this );
 	clearErrors();
 	releaseStatement();
+	std::deque<std::string> temp;
+
+	const char *cat = getString (temp, catalog, catLength, NULL);
+	const char *scheme = getString (temp, schema, schemaLength, NULL);
+	const char *tbl = getString (temp, table, tableLength, NULL);
+
 	try
 	{
-		if ((catLength < 0 && catLength != SQL_NTS) ||
-			(schemaLength < 0 && schemaLength != SQL_NTS) ||
-			(tableLength < 0 && tableLength != SQL_NTS))
-			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
-		const std::string catText = inputText(catalog, catLength);
-		const char* cat = catalog ? catText.c_str() : nullptr;
-		const std::string schemeText = inputText(schema, schemaLength);
-		const char* scheme = schema ? schemeText.c_str() : nullptr;
-		const std::string tblText = inputText(table, tableLength);
-		const char* tbl = table ? tblText.c_str() : nullptr;
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->getIndexInfo (cat, scheme, tbl, 
 										unique == SQL_INDEX_UNIQUE, 
@@ -1815,20 +2284,17 @@ SQLRETURN OdbcStatement::sqlStatistics(SQLCHAR * catalog, int catLength,
 
 SQLRETURN OdbcStatement::sqlPrimaryKeys(SQLCHAR * catalog, int catLength, SQLCHAR * schema, int schemaLength, SQLCHAR * table, int tableLength)
 {
+	ServerCall call( this );
 	clearErrors();
 	releaseStatement();
+	std::deque<std::string> temp;
+
+	const char *cat = getString (temp, catalog, catLength, NULL);
+	const char *scheme = getString (temp, schema, schemaLength, NULL);
+	const char *tbl = getString (temp, table, tableLength, NULL);
+
 	try
 	{
-		if ((catLength < 0 && catLength != SQL_NTS) ||
-			(schemaLength < 0 && schemaLength != SQL_NTS) ||
-			(tableLength < 0 && tableLength != SQL_NTS))
-			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
-		const std::string catText = inputText(catalog, catLength);
-		const char* cat = catalog ? catText.c_str() : nullptr;
-		const std::string schemeText = inputText(schema, schemaLength);
-		const char* scheme = schema ? schemeText.c_str() : nullptr;
-		const std::string tblText = inputText(table, tableLength);
-		const char* tbl = table ? tblText.c_str() : nullptr;
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->getPrimaryKeys (cat, scheme, tbl));
 	}
@@ -1853,29 +2319,20 @@ SQLRETURN OdbcStatement::sqlForeignKeys (SQLCHAR * pkCatalog, int pkCatLength,
 									   SQLCHAR * fkSchema, int fkSchemaLength, 
 									   SQLCHAR * fkTable, int fkTableLength)
 {
+	ServerCall call( this );
 	clearErrors();
 	releaseStatement();
+	std::deque<std::string> temp;
+
+	const char *pkCat = getString (temp, pkCatalog, pkCatLength, NULL);
+	const char *pkScheme = getString (temp, pkSchema, pkSchemaLength, NULL);
+	const char *pkTbl = getString (temp, pkTable, pkTableLength, NULL);
+	const char *fkCat = getString (temp, fkCatalog, fkCatalogLength, NULL);
+	const char *fkScheme = getString (temp, fkSchema, fkSchemaLength, NULL);
+	const char *fkTbl = getString (temp, fkTable, fkTableLength, NULL);
+
 	try
 	{
-		if ((pkCatLength < 0 && pkCatLength != SQL_NTS) ||
-			(pkSchemaLength < 0 && pkSchemaLength != SQL_NTS) ||
-			(pkTableLength < 0 && pkTableLength != SQL_NTS) ||
-			(fkCatalogLength < 0 && fkCatalogLength != SQL_NTS) ||
-			(fkSchemaLength < 0 && fkSchemaLength != SQL_NTS) ||
-			(fkTableLength < 0 && fkTableLength != SQL_NTS))
-			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
-		const std::string pkCatText = inputText(pkCatalog, pkCatLength);
-		const char* pkCat = pkCatalog ? pkCatText.c_str() : nullptr;
-		const std::string pkSchemeText = inputText(pkSchema, pkSchemaLength);
-		const char* pkScheme = pkSchema ? pkSchemeText.c_str() : nullptr;
-		const std::string pkTblText = inputText(pkTable, pkTableLength);
-		const char* pkTbl = pkTable ? pkTblText.c_str() : nullptr;
-		const std::string fkCatText = inputText(fkCatalog, fkCatalogLength);
-		const char* fkCat = fkCatalog ? fkCatText.c_str() : nullptr;
-		const std::string fkSchemeText = inputText(fkSchema, fkSchemaLength);
-		const char* fkScheme = fkSchema ? fkSchemeText.c_str() : nullptr;
-		const std::string fkTblText = inputText(fkTable, fkTableLength);
-		const char* fkTbl = fkTable ? fkTblText.c_str() : nullptr;
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->getCrossReference (pkCat, pkScheme,pkTbl,fkCat,fkScheme,fkTbl));
 	}
@@ -1907,14 +2364,21 @@ SQLRETURN OdbcStatement::sqlNumParams(SWORD * params)
 {
 	clearErrors();
 
-	if ( !prepared )
+	if ( !hasPreparedText )
 		return sqlReturn (SQL_ERROR, "HY010", "Function sequence error");
 	
 	if ( statement->isActive() )
 		try
 		{
 			if( params )
+			{
 				*params = statement->getNumParams();
+
+				if ( statement->isActiveProcedure() )
+					*params += outputMarkers;
+				else if ( isReturnValueBound() )
+					++*params;
+			}
 		}
 		catch (const SQLException &ex)
 		{
@@ -1949,7 +2413,7 @@ SQLRETURN OdbcStatement::sqlDescribeCol(int col,
 		int realSqlType;
 		StatementMetaData *metaData = getStatementMetaDataIRD();
 
-		if ( col < 1 || col > metaData->getColumnCount() )
+		if ( col > metaData->getColumnCount() )
 			return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
 
 		const char *name = metaData->getColumnLabel (col);
@@ -2040,11 +2504,42 @@ SQLRETURN OdbcStatement::prepareGetData(int column, DescRecord *recordARD)
 	return SQL_SUCCESS;
 }
 
+// How many bytes of a text or binary value fit into a buffer, without the terminator.
+// For other types there is no limit.
+static SQLLEN getRoomForData( int conciseType, SQLLEN bufferLength )
+{
+	switch ( conciseType )
+	{
+	case SQL_C_CHAR:
+		return MAX( bufferLength - 1, 0 );
+	case SQL_C_WCHAR:
+		return MAX( bufferLength / (SQLLEN)sizeof( SQLWCHAR ) - 1, 0 ) * (SQLLEN)sizeof( SQLWCHAR );
+	case SQL_C_BINARY:
+		return MAX( bufferLength, 0 );
+	}
+	return ( std::numeric_limits<SQLLEN>::max )();
+}
+
 SQLRETURN OdbcStatement::sqlGetData(int column, int cType, PTR pointer, SQLLEN bufferLength, SQLLEN * indicatorPointer) try
 {
+	ServerCall call( this );
 	clearErrors();
-	if (bufferLength < 0)
-		return sqlReturn(SQL_ERROR, "HY090", "Invalid buffer length");
+
+	if ( outputStreamed )
+	{
+		// When SQLParamData has sent the last input value, unixODBC lets the program read at
+		// once. Otherwise a driver manager asks for another call of SQLParamData first.
+		if ( currentStream < 0 && column == streamedParams[0].param )
+			currentStream = 0;
+		if ( currentStream < 0 )
+			return sqlReturn( SQL_ERROR, "HY010", "Function sequence error: SQLParamData comes first" );
+		if ( column != streamedParams[currentStream].param )
+			return sqlReturn( SQL_ERROR, "07009", "Invalid descriptor index: another parameter is available" );
+		if ( cType == SQL_APD_TYPE )
+			cType = applicationParamDescriptor->getDescRecord( column )->conciseType;
+		column = streamedParams[currentStream].column;
+		convert->setBindOffsetPtrFrom( NULL, NULL );
+	}
 
 	if( !implementationGetDataDescriptor )
 	{
@@ -2059,11 +2554,11 @@ SQLRETURN OdbcStatement::sqlGetData(int column, int cType, PTR pointer, SQLLEN b
 	}
 
 	DescRecord *record = implementationGetDataDescriptor->getDescRecord (column);
-	// Each type starts at the beginning, and so does a column that is also bound
-	const bool startAgain = record->callType != cType || record->currentFetched != countFetched;
-
+	bool continues = record->getDataFetched == countFetched;
+	
 	if ( record->callType != cType )
 	{
+		continues = false;
 		record->parameterType = SQL_PARAM_OUTPUT;
 
 		if ( cType == SQL_ARD_TYPE )
@@ -2097,7 +2592,7 @@ SQLRETURN OdbcStatement::sqlGetData(int column, int cType, PTR pointer, SQLLEN b
 
 	if ( fetchRetData == SQL_RD_ON )
 	{
-		if ( isStaticCursor() )
+		if ( resultSet && isStaticCursor() )
 			resultSet->getDataFromStaticCursor (column);
 
 		try
@@ -2105,17 +2600,43 @@ SQLRETURN OdbcStatement::sqlGetData(int column, int cType, PTR pointer, SQLLEN b
 			CBindColumn &bindCol = (*listBindGetData)[column];
 			convert->setBindOffsetPtrTo(NULL, NULL);
 
-			if ( startAgain )
-				bindCol.impRecord->currentFetched = -1;
-			record->currentFetched = countFetched;
+			// Only calls for the same row and type return the next part. What another
+			// type or a bound column has read says nothing about this buffer.
+			if ( !continues )
+			{
+				bindCol.impRecord->currentFetched = 0;
+				record->getDataFetched = countFetched;
+			}
 
-			int retcode = (convert->*bindCol.appRecord->fnConv)(bindCol.impRecord,bindCol.appRecord);
+			// The length is needed here even if the program doesn't ask for it
+			const SQLLEN notSet = ( std::numeric_limits<SQLLEN>::min )();
+			SQLLEN dataLength = notSet;
+			int retcode;
+			{
+				struct RestorePointer	// also after an exception
+				{
+					SQLLEN *&pointer, *value;
+					~RestorePointer() { pointer = value; }
+				} restore = { record->indicatorPtr, indicatorPointer };
+
+				record->indicatorPtr = &dataLength;
+				retcode = (convert->*bindCol.appRecord->fnConv)(bindCol.impRecord,bindCol.appRecord);
+			}
+
+			if ( indicatorPointer && dataLength != notSet )
+				*indicatorPointer = dataLength;
+
 			if ( retcode )
 			{
-				if (retcode == SQL_ERROR || retcode == SQL_NO_DATA)
-					return (SQLRETURN)retcode;
+				if ( retcode == SQL_NO_DATA || retcode == SQL_ERROR )
+					return retcode;
 				return SQL_SUCCESS_WITH_INFO;
 			}
+
+			// The conversions say nothing when there is no room for any data. For bound
+			// columns that stays so: programs bind them without a buffer to get the length.
+			if ( dataLength > getRoomForData( record->conciseType, bufferLength ) )
+				return sqlReturn( SQL_SUCCESS_WITH_INFO, "01004", "Data truncated" );
 		}
 		catch (const SQLException &ex)
 		{
@@ -2136,12 +2657,81 @@ catch (const std::bad_alloc&)
 	return sqlReturn(SQL_ERROR, "HY001", "Memory allocation error");
 }
 
+// SQL_DIAG_DYNAMIC_FUNCTION and its code: what kind of statement was executed
+void OdbcStatement::setDynamicFunction()
+{
+	static const struct
+	{
+		const char	*first, *second;	// how the statement begins
+		const char	*name;
+		int			code;
+	} functions[] =
+	{
+		{ "SELECT", "", "SELECT CURSOR", SQL_DIAG_SELECT_CURSOR },
+		{ "INSERT", "", "INSERT", SQL_DIAG_INSERT },
+		{ "UPDATE", "", "UPDATE WHERE", SQL_DIAG_UPDATE_WHERE },
+		{ "DELETE", "", "DELETE WHERE", SQL_DIAG_DELETE_WHERE },
+		{ "EXECUTE", "PROCEDURE", "CALL", SQL_DIAG_CALL },
+		{ "CREATE", "TABLE", "CREATE TABLE", SQL_DIAG_CREATE_TABLE },
+		{ "CREATE", "VIEW", "CREATE VIEW", SQL_DIAG_CREATE_VIEW },
+		{ "CREATE", "INDEX", "CREATE INDEX", SQL_DIAG_CREATE_INDEX },
+		{ "CREATE", "DOMAIN", "CREATE DOMAIN", SQL_DIAG_CREATE_DOMAIN },
+		{ "ALTER", "TABLE", "ALTER TABLE", SQL_DIAG_ALTER_TABLE },
+		{ "ALTER", "DOMAIN", "ALTER DOMAIN", SQL_DIAG_ALTER_DOMAIN },
+		{ "DROP", "TABLE", "DROP TABLE", SQL_DIAG_DROP_TABLE },
+		{ "DROP", "VIEW", "DROP VIEW", SQL_DIAG_DROP_VIEW },
+		{ "DROP", "INDEX", "DROP INDEX", SQL_DIAG_DROP_INDEX },
+		{ "DROP", "DOMAIN", "DROP DOMAIN", SQL_DIAG_DROP_DOMAIN },
+		{ "GRANT", "", "GRANT", SQL_DIAG_GRANT },
+		{ "REVOKE", "", "REVOKE", SQL_DIAG_REVOKE },
+	};
+
+	const char *text = sqlPrepareString;
+	std::string words[2];
+
+	for ( std::string& word : words )
+	{
+		for ( ;; )
+		{
+			while ( *text && isspace( (unsigned char)*text ) )
+				++text;
+
+			const char *end = !strncmp( text, "--", 2 ) ? strchr( text, '\n' )
+							: !strncmp( text, "/*", 2 ) ? strstr( text + 2, "*/" ) : NULL;
+			if ( !end )
+				break;
+			text = end + ( *end == '*' ? 2 : 1 );
+		}
+
+		while ( isalpha( (unsigned char)*text ) )
+			word += (char)toupper( (unsigned char)*text++ );
+	}
+
+	sqlDiagDynamicFunction = NULL;
+	sqlDiagDynamicFunctionCode = SQL_DIAG_UNKNOWN_STATEMENT;
+
+	for ( const auto& function : functions )
+		if ( words[0] == function.first && ( !*function.second || words[1] == function.second ) )
+		{
+			sqlDiagDynamicFunction = function.name;
+			sqlDiagDynamicFunctionCode = function.code;
+			return;
+		}
+
+	if ( statement->isActiveSelect() )	// WITH ...
+	{
+		sqlDiagDynamicFunction = functions[0].name;
+		sqlDiagDynamicFunctionCode = functions[0].code;
+	}
+}
+
 SQLRETURN OdbcStatement::sqlExecute()
 {
+	ServerCall call( this );
 	clearErrors();
 	int retcode;
 
-	if ( !prepared )
+	if ( !hasPreparedText )
 		return sqlReturn (SQL_ERROR, "HY010", "Function sequence error");
 
 	try
@@ -2149,11 +2739,14 @@ SQLRETURN OdbcStatement::sqlExecute()
 		enFetch = NoneFetch;
 		releaseResultSet();
 		parameterNeedData = 0;
-		needDataParamArray = false;
-		putState = PutState::Idle;
 		updateCountParamArray = -1;
-		ActiveOperation operation(*this);
-		retcode = executeParamSet();
+		if ( (retcode = updateReturnValue()) != SQL_SUCCESS && retcode != SQL_SUCCESS_WITH_INFO )
+			return retcode;
+		if ( statement->isActiveModify() && applicationParamDescriptor->headArraySize > 1
+			&& execute != &OdbcStatement::executeStatementParamArray )
+			retcode = executeStatementParamArray();
+		else
+			retcode = executeParamSet();
 	}
 	catch (const SQLException &ex)
 	{
@@ -2166,26 +2759,30 @@ SQLRETURN OdbcStatement::sqlExecute()
 		retcode = SQL_ERROR;
 	}
 
-	if (retcode && retcode != SQL_SUCCESS_WITH_INFO)
+	if (retcode && retcode != SQL_SUCCESS_WITH_INFO && retcode != SQL_PARAM_DATA_AVAILABLE)
 		return retcode;
 
-	return sqlSuccess();
+	setDynamicFunction();
+	return retcode == SQL_PARAM_DATA_AVAILABLE ? retcode : sqlSuccess();
 }
 
 SQLRETURN OdbcStatement::sqlExecDirect(SQLCHAR * sql, int sqlLength)
 {
+	ServerCall call( this );
 	int retcode = sqlPrepare (sql, sqlLength);
+	preparedByProgram = false;
 	if (retcode && retcode != SQL_SUCCESS_WITH_INFO)
 		return retcode;
 	try
 	{
 		enFetch = NoneFetch;
 		parameterNeedData = 0;
-		needDataParamArray = false;
-		putState = PutState::Idle;
 		updateCountParamArray = -1;
-		ActiveOperation operation(*this);
-		retcode = executeParamSet();
+		if ( statement->isActiveModify() && applicationParamDescriptor->headArraySize > 1
+			&& execute != &OdbcStatement::executeStatementParamArray )
+			retcode = executeStatementParamArray();
+		else
+			retcode = executeParamSet();
 	}
 	catch (const SQLException &ex)
 	{
@@ -2198,10 +2795,17 @@ SQLRETURN OdbcStatement::sqlExecDirect(SQLCHAR * sql, int sqlLength)
 		return SQL_ERROR;
 	}
 
-	if (retcode && retcode != SQL_SUCCESS_WITH_INFO)
+	if (retcode && retcode != SQL_SUCCESS_WITH_INFO && retcode != SQL_PARAM_DATA_AVAILABLE)
 		return retcode;
 
-	return sqlSuccess();		
+	setDynamicFunction();
+	return retcode == SQL_PARAM_DATA_AVAILABLE ? retcode : sqlSuccess();		
+}
+
+// What the program has bound for an input value of the statement
+DescRecord * OdbcStatement::getInputRecord( int input )
+{
+	return applicationParamDescriptor->getDescRecord( input + implementationParamDescriptor->isReturnValueFirst );
 }
 
 void OdbcStatement::rebindParam ( bool initAttrDataAtExec )
@@ -2209,26 +2813,25 @@ void OdbcStatement::rebindParam ( bool initAttrDataAtExec )
 	int nCount = implementationParamDescriptor->metaDataIn->getColumnCount();
 	int nCountApp = applicationParamDescriptor->headCount;
 
-	for (int paramApp = 1, param = 1; param <= nCount && paramApp <= nCountApp; ++param, ++paramApp)
+	for (int paramApp = 1 + implementationParamDescriptor->isReturnValueFirst, param = 1; param <= nCount && paramApp <= nCountApp; ++param, ++paramApp)
 	{
 		DescRecord * recordApp = applicationParamDescriptor->getDescRecord ( paramApp );
 		if ( !recordApp->isPrepared && recordApp->isDefined )
-			bindInputOutputParam ( param, recordApp );
+			bindInputOutputParam ( paramApp, recordApp );
 
 		if ( initAttrDataAtExec )
 		{
 			SQLLEN * length;
 
-			if (!recordApp->indicatorPtr || !applicationParamDescriptor->headBindOffsetPtr)
+			if ( !recordApp->indicatorPtr || !applicationParamDescriptor->headBindOffsetPtr )
 				length = recordApp->indicatorPtr;
 			else
 				length = (SQLLEN*)((char*)recordApp->indicatorPtr + *applicationParamDescriptor->headBindOffsetPtr);
 	
+			recordApp->data_at_exec = length && 
+				(*length == SQL_DATA_AT_EXEC || *length <= SQL_LEN_DATA_AT_EXEC_OFFSET);
 			recordApp->startedTransfer = false;
 			recordApp->dataOffset = 0;
-			recordApp->pendingSurrogate = 0;
-			recordApp->data_at_exec = length &&
-				(*length == SQL_DATA_AT_EXEC || *length <= SQL_LEN_DATA_AT_EXEC_OFFSET);
 		}
 	}
 }
@@ -2264,17 +2867,19 @@ SQLRETURN OdbcStatement::sqlDescribeParam(int parameter, SWORD * sqlType, SQLULE
 	int paramCount = ipd->metaDataIn->getColumnCount();
 	int realSqlType;
 
-	if ( parameter > paramCount )
-	{
-		if ( !statement->isActiveProcedure() )
-			return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
+	if ( isReturnValueBound() )
+		parameter = parameter == 1 ? paramCount + 1 : parameter <= paramCount + 1 ? parameter - 1 : parameter;
 
+	if ( ( statement->isActiveProcedure() || isReturnValueBound() ) && parameter > paramCount )
+	{
 		metaData = implementationParamDescriptor->metaDataOut;
 		parameter -= paramCount;
 
 		if ( parameter > ipd->metaDataOut->getColumnCount() )
 			return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
 	}
+	else if ( parameter > paramCount )
+		return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
 
 	try
 	{
@@ -2318,10 +2923,20 @@ SQLRETURN OdbcStatement::sqlBindParameter(int parameter, int type, int cType,
 	if (parameter <= 0)
 		return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
 
-	if (type != SQL_PARAM_INPUT && type != SQL_PARAM_OUTPUT && type != SQL_PARAM_INPUT_OUTPUT)
-		return sqlReturn (SQL_ERROR, "HY105", "Invalid parameter type");
+	switch ( type )
+	{
+	case SQL_PARAM_INPUT:
+	case SQL_PARAM_OUTPUT:
+	case SQL_PARAM_INPUT_OUTPUT:
+	case SQL_PARAM_OUTPUT_STREAM:
+	case SQL_PARAM_INPUT_OUTPUT_STREAM:
+		break;
 
-	if (bufferLength < 0 && bufferLength != SQL_SETPARAM_VALUE_MAX)
+	default:
+		return sqlReturn (SQL_ERROR, "HY105", "Invalid parameter type");
+	}
+
+	if ( bufferLength < 0 && bufferLength != SQL_NTS && bufferLength != SQL_SETPARAM_VALUE_MAX )	// SQLBindParam
 		return sqlReturn (SQL_ERROR, "HY090", "Invalid string or buffer length");
 
 	int parametersNeeded = parameter;
@@ -2479,6 +3094,10 @@ SQLRETURN OdbcStatement::sqlBindParameter(int parameter, int type, int cType,
 		case SQL_C_INTERVAL_HOUR_TO_SECOND:
 		case SQL_C_INTERVAL_MINUTE_TO_SECOND:
 		case SQL_C_GUID:
+		case SQL_C_FB_INT128:
+		case SQL_C_FB_DECFLOAT:
+		case SQL_C_FB_TIME_TZ:
+		case SQL_C_FB_TIMESTAMP_TZ:
 			break;
 
 		default:
@@ -2589,45 +3208,149 @@ SQLRETURN OdbcStatement::sqlBindParameter(int parameter, int type, int cType,
 	return sqlSuccess();
 }
 
-SQLRETURN OdbcStatement::sqlCancel()
+// Called without the connection's lock, usually from another thread
+// True if the program sends or reads a parameter in parts, with SQLParamData
+bool OdbcStatement::needsSqlParamData()
 {
-	std::lock_guard<std::mutex> guard(cancelMutex);
-	if (closed)
-		return SQL_INVALID_HANDLE;
-	try
+	OdbcDesc *apd = applicationParamDescriptor;
+	const SQLLEN offset = apd->headBindOffsetPtr ? *apd->headBindOffsetPtr : 0;
+	const SQLLEN step = apd->headBindType ? (SQLLEN)apd->headBindType : (SQLLEN)sizeof( SQLLEN );
+
+	for ( int n = 1; n <= apd->headCount; ++n )
 	{
-		if (activeOperation)
-			statement->cancel();
-		else
+		const int type = implementationParamDescriptor->getDescRecord( n )->parameterType;
+		if ( isStreamedParamType( type ) )
+			return true;
+
+		const char *indicator = (const char*)apd->getDescRecord( n )->indicatorPtr;
+		if ( !indicator || type == SQL_PARAM_OUTPUT )
+			continue;
+		for ( SQLUINTEGER row = 0; row < apd->headArraySize; ++row )
 		{
-			putState = PutState::Idle;
-			needDataParamArray = false;
+			const SQLLEN length = *(const SQLLEN*)( indicator + offset + (SQLLEN)row * step );
+			if ( length == SQL_DATA_AT_EXEC || length <= SQL_LEN_DATA_AT_EXEC_OFFSET )
+				return true;
 		}
 	}
-	catch (...)
+	return false;
+}
+
+bool OdbcStatement::isConnectionBusy()
+{
+	return connection->asyncCall.isPending();
+}
+
+// A driver can always do a call at once, even if SQL_ATTR_ASYNC_ENABLE is on
+bool OdbcStatement::canExecuteAsync( SQLUSMALLINT functionId )
+{
+	if ( !asyncCall.enabled )
+		return false;
+
+	if ( connection->fullAsync )
+		return true;
+
+	// unixODBC (at least up to 2.3.14) mistakes the state of a statement after these functions
+	// have returned SQL_STILL_EXECUTING. When SQLFetch then finds no more rows, the statement
+	// can't be closed or freed any more.
+	switch ( functionId )
 	{
-		// Only the executing thread owns the statement diagnostics.
-		return SQL_ERROR;
+	case SQL_API_SQLFETCH:
+	case SQL_API_SQLFETCHSCROLL:
+	case SQL_API_SQLEXTENDEDFETCH:
+	case SQL_API_SQLGETDATA:
+	case SQL_API_SQLSETPOS:
+	case SQL_API_SQLBULKOPERATIONS:
+	case SQL_API_SQLMORERESULTS:
+	case SQL_API_SQLPARAMDATA:
+		return false;
+
+	case SQL_API_SQLEXECDIRECT:
+	case SQL_API_SQLEXECUTE:
+		return !needsSqlParamData();
 	}
+
+	return true;
+}
+
+SQLRETURN OdbcStatement::startAsyncCall( SQLUSMALLINT functionId, std::function<SQLRETURN()> work )
+{
+	++connection->asyncCalls;
+	const SQLRETURN ret = asyncCall.start( functionId, std::move( work ) );
+	if ( !isBusy() )
+		--connection->asyncCalls;
+	return ret;
+}
+
+SQLRETURN OdbcStatement::pollAsyncCall( SQLUSMALLINT functionId )
+{
+	const SQLRETURN ret = asyncCall.poll( functionId );
+	if ( !isBusy() )
+		--connection->asyncCalls;
+	return ret;
+}
+
+// SQLCancel came before the thread of the asynchronous call could begin
+SQLRETURN OdbcStatement::cancelledBeforeStart( SQLUSMALLINT functionId )
+{
+	if ( functionId == SQL_API_SQLEXECUTE || functionId == SQL_API_SQLEXECDIRECT )
+	{
+		// The results of an earlier execution must not look like those of this one
+		if ( implementationParamDescriptor->headRowsProcessedPtr )
+			*implementationParamDescriptor->headRowsProcessedPtr = 0;
+		if ( SQLUSMALLINT *status = implementationParamDescriptor->headArrayStatusPtr )
+			for ( SQLUINTEGER n = 0; n < applicationParamDescriptor->headArraySize; ++n )
+				status[n] = SQL_PARAM_UNUSED;
+	}
+
+	parameterNeedData = 0;
+	waitingForData = false;
+	needDataParamArray = false;
+	if ( hasOutputStream() )
+		sqlFreeStmt( SQL_CLOSE );
+	clearErrors();
+	return sqlReturn( SQL_ERROR, "HY008", "Operation canceled" );
+}
+
+SQLRETURN OdbcStatement::sqlCancel()
+{
+	std::unique_lock<std::mutex> lock( callMutex );
+	if ( closed )
+		return SQL_INVALID_HANDLE;
+	const bool busy = isBusy();
+
+	// The thread of the asynchronous call may still have to begin
+	if ( busy )
+		asyncCall.cancel();
+
+	// The rest of an open cursor is given up, also if this call comes between two
+	// fetches. The next execution clears it.
+	cancel = true;
+
+	if ( callDepth )
+		interruptCall( lock );
+	else if ( parameterNeedData && !busy )
+	{
+		// SQL_NEED_DATA was returned: give up this execution
+		parameterNeedData = 0;
+		waitingForData = false;
+		needDataParamArray = false;
+	}
+
 	return SQL_SUCCESS;
 }
 
 SQLRETURN OdbcStatement::sqlProcedures(SQLCHAR * catalog, int catLength, SQLCHAR * schema, int schemaLength, SQLCHAR * proc, int procLength)
 {
+	ServerCall call( this );
 	try
 	{
 		clearErrors();
 		releaseStatement();
-		if ((catLength < 0 && catLength != SQL_NTS) ||
-			(schemaLength < 0 && schemaLength != SQL_NTS) ||
-			(procLength < 0 && procLength != SQL_NTS))
-			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
-		const std::string catText = inputText(catalog, catLength);
-		const char* cat = catalog ? catText.c_str() : nullptr;
-		const std::string schemeText = inputText(schema, schemaLength);
-		const char* scheme = schema ? schemeText.c_str() : nullptr;
-		const std::string proceduresText = inputText(proc, procLength);
-		const char* procedures = proc ? proceduresText.c_str() : nullptr;
+		std::deque<std::string> temp;
+
+		const char *cat = getString (temp, catalog, catLength, NULL);
+		const char *scheme = getString (temp, schema, schemaLength, NULL);
+		const char *procedures = getString (temp, proc, procLength, NULL);
 
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->getProcedures (cat, scheme, procedures));
@@ -2648,23 +3371,18 @@ SQLRETURN OdbcStatement::sqlProcedures(SQLCHAR * catalog, int catLength, SQLCHAR
 
 SQLRETURN OdbcStatement::sqlProcedureColumns(SQLCHAR * catalog, int catLength, SQLCHAR * schema, int schemaLength, SQLCHAR * proc, int procLength, SQLCHAR * col, int colLength)
 {
+	ServerCall call( this );
 	clearErrors();
 	releaseStatement();
+	std::deque<std::string> temp;
+
+	const char *cat = getString (temp, catalog, catLength, NULL);
+	const char *scheme = getString (temp, schema, schemaLength, NULL);
+	const char *procedures = getString (temp, proc, procLength, NULL);
+	const char *columns = getString (temp, col, colLength, NULL);
+
 	try
 	{
-		if ((catLength < 0 && catLength != SQL_NTS) ||
-			(schemaLength < 0 && schemaLength != SQL_NTS) ||
-			(procLength < 0 && procLength != SQL_NTS) ||
-			(colLength < 0 && colLength != SQL_NTS))
-			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
-		const std::string catText = inputText(catalog, catLength);
-		const char* cat = catalog ? catText.c_str() : nullptr;
-		const std::string schemeText = inputText(schema, schemaLength);
-		const char* scheme = schema ? schemeText.c_str() : nullptr;
-		const std::string proceduresText = inputText(proc, procLength);
-		const char* procedures = proc ? proceduresText.c_str() : nullptr;
-		const std::string columnsText = inputText(col, colLength);
-		const char* columns = col ? columnsText.c_str() : nullptr;
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->getProcedureColumns (cat, scheme, procedures, columns));
 	}
@@ -2685,16 +3403,16 @@ SQLRETURN OdbcStatement::sqlProcedureColumns(SQLCHAR * catalog, int catLength, S
 SQLRETURN OdbcStatement::sqlSetCursorName(SQLCHAR * name, int nameLength)
 {
 	clearErrors();
+	std::deque<std::string> temp;
+
+	cursorName = getString (temp, name, nameLength, NULL);
+
 	try
 	{
-		if ((nameLength < 0 && nameLength != SQL_NTS))
-			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
-		if (!name) return sqlReturn(SQL_ERROR, "HY009", "Null cursor name");
-		cursorName = inputText(name, nameLength).c_str();
-		if ( resultSet && isServerCursorPositioned() )
-			statement->setCursorName (cursorName);
-		else
+		if ( statement->isActiveNone() || !isServerCursorPositioned() )
 			setPreCursorName = true;	// given to the server when the statement is executed
+		else
+			statement->setCursorName (cursorName);
 	}
 	catch (const SQLException &ex)
 	{
@@ -2714,12 +3432,14 @@ SQLRETURN OdbcStatement::sqlCloseCursor()
 {
 	clearErrors();
 
+	// SQLFreeStmt(SQL_CLOSE) has no such error
 	if ( !resultSet )
-		return sqlReturn (SQL_ERROR, "24000", "Invalid cursor state");
+		return sqlReturn( SQL_ERROR, "24000", "Invalid cursor state" );
 
 	try
 	{
-		closeCursor();
+		setPreCursorName = false;
+		releaseResultSet();
 	}
 	catch (const SQLException &ex)
 	{
@@ -2794,13 +3514,14 @@ SQLRETURN OdbcStatement::sqlGetStmtAttr(int attribute, SQLPOINTER ptr, int buffe
 			TRACE02(SQL_ATTR_ROW_ARRAY_SIZE,value);
 			break;
 
-		case SQL_ATTR_KEYSET_SIZE:
-			value = 0;
+		case SQL_ROWSET_SIZE:
+			value = extendedRowsetSize;
+			TRACE02(SQL_ROWSET_SIZE,value);
 			break;
 
-		case SQL_ROWSET_SIZE:
-			value = applicationRowDescriptor->headArraySize;
-			TRACE02(SQL_ROWSET_SIZE,value);
+		case SQL_ATTR_KEYSET_SIZE:
+			value = keysetSize;
+			TRACE02(SQL_ATTR_KEYSET_SIZE,value);
 			break;
 
 		case SQL_ATTR_MAX_ROWS:					// SQL_MAX_ROWS 1
@@ -2814,12 +3535,12 @@ SQLRETURN OdbcStatement::sqlGetStmtAttr(int attribute, SQLPOINTER ptr, int buffe
 			break;
 
 		case SQL_ATTR_QUERY_TIMEOUT:
-			value = 0;							// driver doesn't timeout
+			value = queryTimeout;
 			TRACE02(SQL_ATTR_QUERY_TIMEOUT,value);
 			break;
 
 		case SQL_ATTR_ASYNC_ENABLE:
-			value = 0;							// driver doesn't do async
+			value = asyncCall.enabled ? SQL_ASYNC_ENABLE_ON : SQL_ASYNC_ENABLE_OFF;
 			TRACE02(SQL_ATTR_ASYNC_ENABLE,value);
 			break;
 
@@ -2843,13 +3564,14 @@ SQLRETURN OdbcStatement::sqlGetStmtAttr(int attribute, SQLPOINTER ptr, int buffe
 			TRACE02(SQL_ATTR_ROW_BIND_TYPE,value);
 			break;
 
-		case SQL_ATTR_ROWS_FETCHED_PTR:
-			value = (intptr_t)implementationRowDescriptor->headRowsProcessedPtr;
-			break;
-
 		case SQL_ATTR_ROW_STATUS_PTR:
 			value = (intptr_t) implementationRowDescriptor->headArrayStatusPtr;
 			TRACE02(SQL_ATTR_ROW_STATUS_PTR,value);
+			break;
+
+		case SQL_ATTR_ROWS_FETCHED_PTR:
+			value = (intptr_t) implementationRowDescriptor->headRowsProcessedPtr;
+			TRACE02(SQL_ATTR_ROWS_FETCHED_PTR,value);
 			break;
 
 		case SQL_ATTR_ROW_BIND_OFFSET_PTR:
@@ -2995,8 +3717,16 @@ void OdbcStatement::bindInputOutputParam(int param, DescRecord * recordApp)
 		return;
 
 	DescRecord *record = ipd->getDescRecord ( param );
+	const int inputs = metaDataIn->getColumnCount();
 
-	if ( record->parameterType != SQL_PARAM_OUTPUT && param <= metaDataIn->getColumnCount() )
+	// From here on inputs are 1..inputs and outputs follow
+	if ( ipd->isReturnValueFirst && param <= inputs + 1 )
+		param = param == 1 ? inputs + 1 : param - 1;
+
+	if ( isOutputType( record->parameterType ) && param <= inputs )
+		throw std::runtime_error( "An input value of the statement is bound as an output parameter" );
+
+	if ( param <= inputs )
 	{
 		if ( !record->isDefined )
 		{
@@ -3031,7 +3761,7 @@ void OdbcStatement::bindInputOutputParam(int param, DescRecord * recordApp)
 //		if ( convert->isIdentity() )
 			addBindParam ( param, record, recordApp );
 	}
-	else if ( param -= metaDataIn->getColumnCount(), param <= metaDataOut->getColumnCount() )
+	else if ( param -= inputs, param <= metaDataOut->getColumnCount() )
 	{
 		ipd->defFromMetaDataOut( param, record );
 
@@ -3040,8 +3770,6 @@ void OdbcStatement::bindInputOutputParam(int param, DescRecord * recordApp)
 			record->setDefault ( recordApp );
 			recordApp->conciseType = ipd->getDefaultFromSQLToConciseType(record->type);
 		}
-
-		record->fnConv = convert->getAdressFunction(record, recordApp);
 
 		switch ( recordApp->conciseType )
 		{
@@ -3053,6 +3781,8 @@ void OdbcStatement::bindInputOutputParam(int param, DescRecord * recordApp)
 		default:	// BufferLength is ignored for fixed-length C types
 			recordApp->sizeColumnExtendedFetch = ipd->getConciseSize( recordApp->conciseType, recordApp->length );
 		}
+
+		record->fnConv = convert->getAdressFunction(record, recordApp);
 
 //		if ( convert->isIdentity() )
 			addBindColumn ( param, record, recordApp );
@@ -3137,7 +3867,16 @@ bool OdbcStatement::registerOutParameter()
 		return false;
 	}
 
-	isRegistrationOutParameter = param <= nCountApp;
+	const bool isReturnValueFirst = implementationParamDescriptor->isReturnValueFirst;
+	isRegistrationOutParameter = isReturnValueFirst || param <= nCountApp;
+
+	if ( isReturnValueFirst )
+	{
+		DescRecord * recordApp = applicationParamDescriptor->getDescRecord ( 1 );
+		if ( !recordApp->isPrepared && recordApp->isDefined )
+			bindInputOutputParam ( 1, recordApp );
+		++param;
+	}
 
 	for ( ; param <= nCountApp; ++param)
 	{
@@ -3152,13 +3891,6 @@ bool OdbcStatement::registerOutParameter()
 	return true;
 }
 
-// Only these C types are passed to a BLOB in pieces; any other value is
-// converted by the SQLPutData call that supplies it.
-static bool isStreamedType( int conciseType )
-{
-	return conciseType == SQL_C_CHAR || conciseType == SQL_C_WCHAR || conciseType == SQL_C_BINARY;
-}
-
 // Each set of an array has its own indicators.
 void OdbcStatement::setDataAtExec( bool arrayColumnWiseBinding )
 {
@@ -3168,14 +3900,13 @@ void OdbcStatement::setDataAtExec( bool arrayColumnWiseBinding )
 
 	for ( int n = 1; n <= nInputParam; ++n )
 	{
-		DescRecord *record = applicationParamDescriptor->getDescRecord ( n );
+		DescRecord *record = getInputRecord ( n );
 		SQLLEN *length = record->indicatorPtr ? (SQLLEN*)((char*)record->indicatorPtr + bindOffset) : NULL;
 
 		record->data_at_exec = length &&
 			(*length == SQL_DATA_AT_EXEC || *length <= SQL_LEN_DATA_AT_EXEC_OFFSET);
 		record->startedTransfer = false;
 		record->dataOffset = 0;
-		record->pendingSurrogate = 0;
 	}
 }
 
@@ -3200,6 +3931,8 @@ SQLRETURN OdbcStatement::inputParam( bool arrayColumnWiseBinding, bool newParamS
 	SQLRETURN retCode, ret = SQL_SUCCESS;
 	StatementMetaData *metaData = statement->getStatementMetaDataIPD();
 	int nInputParam = metaData->getColumnCount();
+
+	waitingForData = false;
 
 	if( nInputParam )
 	{
@@ -3226,7 +3959,7 @@ SQLRETURN OdbcStatement::inputParam( bool arrayColumnWiseBinding, bool newParamS
 
 		for (int n = parameterNeedData; n <= nInputParam; ++n)
 		{
-			DescRecord *record = applicationParamDescriptor->getDescRecord (n);
+			DescRecord *record = getInputRecord (n);
 
 			if ( arrayColumnWiseBinding )
 			{
@@ -3238,40 +3971,48 @@ SQLRETURN OdbcStatement::inputParam( bool arrayColumnWiseBinding, bool newParamS
 												&bindOffsetIndColumnWiseBinding );
 			}
 
-			if (record->data_at_exec)
+			if ( record->data_at_exec )
 			{
 				parameterNeedData = n;
 				
-				if (record->startedTransfer)
+				if ( record->startedTransfer )
 				{
-					record->startedTransfer = false;
-					record->dataOffset = 0;
-					if (record->pendingSurrogate)
+					if ( record->isBlobOrArray )
 					{
-						record->pendingSurrogate = 0;
-						return sqlReturn(SQL_ERROR, "22018", "The text ends within a character");
+						const SQLRETURN transferred = transferDataToBlobParam ( record );
+						if ( transferred == SQL_ERROR )
+							return abandonNeedData( record, transferred );
 					}
-					if (putState == PutState::Null)
+					else
 					{
-						DescRecord* target = (*listBindIn)[n - 1].impRecord;
-						if (!target || !target->indicatorPtr)
-							return sqlReturn(SQL_ERROR, "HY010", "Missing parameter indicator");
-						*(short*)target->indicatorPtr = SQL_NULL_DATA;
+						record->startedTransfer = false;
+						record->dataOffset = 0;
 					}
-					else if (record->isBlobOrArray && isStreamedType(record->conciseType))
-					{
-						const SQLRETURN rc = transferDataToBlobParam(record);
-						if (!SQL_SUCCEEDED(rc)) return rc;
-					}
-					putState = PutState::Idle;
 					continue;
 				}
 
-				record->isBlobOrArray = metaData->isBlobOrArray(n);
-				if (record->isBlobOrArray && !record->dataBlobPtr)
-					metaData->createBlobDataTransfer(n, record->dataBlobPtr);
-				putState = PutState::Token;
+				record->isBlobOrArray = metaData->isBlobOrArray ( parameterNeedData );
+
+				if ( record->isBlobOrArray )
+				{
+					switch (record->conciseType)
+					{
+					case SQL_C_CHAR:
+					case SQL_C_WCHAR:
+					case SQL_C_BINARY:
+						if ( !record->dataBlobPtr )
+							metaData->createBlobDataTransfer ( parameterNeedData, record->dataBlobPtr );
+					}
+				}
+
+				waitingForData = true;
 				return SQL_NEED_DATA;
+			}
+			else if ( isStreamedParam( n + implementationParamDescriptor->isReturnValueFirst )
+					 && !( record->indicatorPtr && *record->indicatorPtr == SQL_NULL_DATA ) )
+			{
+				parameterNeedData = 0;
+				return sqlReturn( SQL_ERROR, "HY090", "Invalid string or buffer length: a streamed parameter gets its value at execution" );
 			}
 			else if( record->dataPtr || 
 					 (record->indicatorPtr && *record->indicatorPtr == SQL_NULL_DATA) )
@@ -3294,10 +4035,6 @@ SQLRETURN OdbcStatement::inputParam( bool arrayColumnWiseBinding, bool newParamS
 SQLRETURN OdbcStatement::executeStatement()
 {
 	if ( needDataParamArray && parameterNeedData )	// SQLParamData continues an array
-		return executeStatementParamArray();
-
-	// Applications may set PARAMSET_SIZE after preparing a statement.
-	if (statement->isActiveModify() && applicationParamDescriptor->headArraySize > 1)
 		return executeStatementParamArray();
 
 	SQLRETURN ret;
@@ -3323,7 +4060,7 @@ SQLRETURN OdbcStatement::executeStatement()
 	}
 	else if ( statement->isActiveModify() && statement->getUpdateCount() <= 0 )
 	{
-		if ( connection->env->useAppOdbcVersion != SQL_OV_ODBC2 )
+		if ( connection->env->useAppOdbcVersion == SQL_OV_ODBC3 )
 			return SQL_NO_DATA;
 		else
 		{
@@ -3353,6 +4090,9 @@ SQLRETURN OdbcStatement::executeStatementParamArray()
 	bool resume = needDataParamArray && parameterNeedData;	// the data of the current set has arrived
 	bool isProcedureArray = isProcedure();
 
+	if ( !resume && hasStreamedParam() )
+		return sqlReturn( SQL_ERROR, "HYC00", "Streamed parameters are not supported with arrays of parameters" );
+
 	// Every way out: the array is finished, unless it waits for data
 	auto restoreBindOffset = [&]( bool needData = false )
 	{
@@ -3362,6 +4102,94 @@ SQLRETURN OdbcStatement::executeStatementParamArray()
 		headBindOffsetPtr = bindOffsetPtrSave;
 		convert->setBindOffsetPtrFrom ( applicationParamDescriptor->headBindOffsetPtr, applicationParamDescriptor->headBindOffsetPtr );
 	};
+
+	// The sets of an INSERT, UPDATE or DELETE are collected and executed together.
+	// The results are those of an execution set by set. In autocommit mode the
+	// sets are committed at the end, or when one fails.
+	struct CollectedSet
+	{
+		int			row;
+		SQLULEN		processed;
+		SQLUSMALLINT status;
+	};
+	std::vector<CollectedSet> collected;
+	bool useBatch = !resume && !isProcedureArray && nCountRow > 1 && statement->canBatch();
+	bool isBatchCommitted = true;
+	bool isBatchError = false;		// the status of the sets is already right
+
+	auto commitBatch = [&]()
+	{
+		if ( isBatchCommitted )
+			return;
+		isBatchCommitted = true;
+
+		try
+		{
+			statement->commitAutoProcedure();
+		}
+		catch ( ... )
+		{
+			// Everything since the last commit is lost
+			isBatchError = true;
+			restoreBindOffset();
+			updateCountParamArray = 0;
+			sqlDiagRowCount = 0;
+			if ( statusPtr )
+				for ( int n = 0; n < nCountRow; ++n )
+					if ( statusPtr[n] == SQL_PARAM_SUCCESS || statusPtr[n] == SQL_PARAM_SUCCESS_WITH_INFO )
+						statusPtr[n] = SQL_PARAM_ERROR;
+			throw;
+		}
+	};
+
+	auto executeBatch = [&]()
+	{
+		if ( collected.empty() )
+			return;
+
+		std::vector<CollectedSet> sets;
+		sets.swap( collected );
+		isBatchCommitted = false;
+
+		auto report = [&]()
+		{
+			const std::vector<int>& counts = statement->getBatchCounts();
+			for ( size_t n = 0; n < counts.size(); ++n )
+			{
+				if ( counts[n] > 0 )
+					updateCountParamArray += counts[n];
+				if ( statusPtr )
+					statusPtr[sets[n].row] = sets[n].status;
+			}
+			sqlDiagRowCount = updateCountParamArray;
+			return counts.size();
+		};
+
+		try
+		{
+			statement->executeBatch();
+		}
+		catch ( ... )
+		{
+			isBatchError = true;
+			restoreBindOffset();
+			const size_t failed = report();
+			statement->clearBatch();
+			if ( failed < sets.size() )
+			{
+				*rowCountPt = sets[failed].processed;
+				if ( statusPtr )
+					statusPtr[sets[failed].row] = SQL_PARAM_ERROR;
+			}
+			commitBatch();		// the sets before it
+			throw;
+		}
+
+		report();
+	};
+
+	if ( useBatch )
+		statement->clearBatch();
 
 	headBindOffsetPtr = &bindOffsetPtrTmp;
 	needDataParamArray = false;
@@ -3411,12 +4239,48 @@ SQLRETURN OdbcStatement::executeStatementParamArray()
 
 			if ( (ret = inputParam( arrayColumnWiseBinding, newParamSet ), ret) && ret != SQL_SUCCESS_WITH_INFO )
 			{
+				try
+				{
+					executeBatch();
+					commitBatch();
+				}
+				catch ( ... )
+				{
+					// An earlier set failed, so this one was not reached
+					const SQLLEN rowCountBefore = sqlDiagRowCount;
+					clearErrors();
+					sqlDiagRowCount = rowCountBefore;
+					throw;
+				}
+				useBatch = false;
 				restoreBindOffset( ret == SQL_NEED_DATA );
 				if ( ret == SQL_NEED_DATA )
 					return ret;		// SQLParamData comes back for this set
 				if ( statusPtr )
 					statusPtr[rowNumberParamArray] = SQL_PARAM_ERROR;
 				return ret;
+			}
+
+			if ( useBatch )
+			{
+				bool isAdded = statement->addBatchSet();
+				if ( !isAdded )
+				{
+					executeBatch();
+					isAdded = statement->addBatchSet();
+				}
+
+				if ( isAdded )
+				{
+					const SQLUSMALLINT status = ret == SQL_SUCCESS_WITH_INFO ? SQL_PARAM_SUCCESS_WITH_INFO : SQL_PARAM_SUCCESS;
+					collected.push_back( { rowNumberParamArray, *rowCountPt, status } );
+					bindOffsetPtrTmp += rowSize;
+					parameterNeedData = 1;
+					++rowNumberParamArray;
+					continue;
+				}
+
+				commitBatch();	// this set is executed alone
 			}
 
 			if ( !isProcedureArray )
@@ -3431,9 +4295,14 @@ SQLRETURN OdbcStatement::executeStatementParamArray()
 		}
 		catch ( ... )
 		{
-			restoreBindOffset();
-			if ( statusPtr )
-				statusPtr[rowNumberParamArray] = SQL_PARAM_ERROR;
+			if ( !isBatchError )
+			{
+				executeBatch();		// the values of this set could not be converted
+				commitBatch();
+				restoreBindOffset();
+				if ( statusPtr )
+					statusPtr[rowNumberParamArray] = SQL_PARAM_ERROR;
+			}
 			throw;
 		}
 
@@ -3450,6 +4319,8 @@ SQLRETURN OdbcStatement::executeStatementParamArray()
 		++rowNumberParamArray;
 	}
 
+	executeBatch();
+	commitBatch();
 	restoreBindOffset();
 
 	if ( isProcedureArray )
@@ -3474,6 +4345,8 @@ SQLRETURN OdbcStatement::executeProcedure()
 		return ret;
 
 	sqlDiagRowCount = statement->getUpdateCount();
+	if ( outputStreamed )
+		return SQL_PARAM_DATA_AVAILABLE;
 	setProcedureResultSet();
 	return ret;
 }
@@ -3521,6 +4394,12 @@ SQLRETURN OdbcStatement::executeProcedureParamSet( SQLRETURN ret, bool arrayColu
 			CBindColumn * bindParam = listBindOut->GetHeadPosition();
 			while( bindParam )
 			{
+				if ( isStreamedParamType( bindParam->impRecord->parameterType ) )
+				{
+					bindParam = listBindOut->GetNext();
+					continue;
+				}
+
 				if ( arrayColumnWiseBinding )
 				{
 					bindOffsetColumnWiseBinding = *bindOffsetPtr
@@ -3548,7 +4427,12 @@ SQLRETURN OdbcStatement::executeProcedureParamSet( SQLRETURN ret, bool arrayColu
 	if ( ret != SQL_SUCCESS && ret != SQL_SUCCESS_WITH_INFO )
 		statement->rollbackAutoProcedure();
 	else if ( !hasOutput || isRegistrationOutParameter )
-		statement->commitAutoProcedure();
+	{
+		if ( hasOutput )
+			beginOutputStream();
+		if ( !outputStreamed )
+			statement->commitAutoProcedure();
+	}
 
 	return ret;
 }
@@ -3567,12 +4451,12 @@ SQLRETURN OdbcStatement::executeCommit()
 		}
 		catch (const SQLException &ex)
 		{
-			postError( "HY000", ex );
+			postError( "S1000", ex );
 			return SQL_ERROR;
 		}
 		catch (const std::exception &ex)
 		{
-			postError( "HY000", ex );
+			postError( "S1000", ex );
 			return SQL_ERROR;
 		}
 	}
@@ -3593,27 +4477,16 @@ SQLRETURN OdbcStatement::executeRollback()
 		}
 		catch (const SQLException &ex)
 		{
-			postError( "HY000", ex );
+			postError( "S1000", ex );
 			return SQL_ERROR;
 		}
 		catch (const std::exception &ex)
 		{
-			postError( "HY000", ex );
+			postError( "S1000", ex );
 			return SQL_ERROR;
 		}
 	}
 	return connection->sqlEndTran( SQL_ROLLBACK );
-}
-
-SQLRETURN OdbcStatement::executeNone()
-{
-	return sqlSuccess();
-}
-
-SQLRETURN OdbcStatement::executeCreateDatabase()
-{
-	connection->connection->sqlExecuteCreateDatabase( sqlPrepareString );
-	return SQL_SUCCESS;
 }
 
 // Runs a statement that takes one set of parameters and reports that set in
@@ -3621,8 +4494,9 @@ SQLRETURN OdbcStatement::executeCreateDatabase()
 SQLRETURN OdbcStatement::executeParamSet()
 {
 	// an array of sets does its own reporting; a query runs with the first set only
-	if ( applicationParamDescriptor->headArraySize > 1
-		&& ( statement->isActiveModify() || isProcedure() ) )
+	if ( execute == &OdbcStatement::executeStatementParamArray
+		|| ( applicationParamDescriptor->headArraySize > 1
+			&& ( statement->isActiveModify() || isProcedure() ) ) )
 		return (this->*execute)();
 
 	SQLULEN *processedPtr = implementationParamDescriptor->headRowsProcessedPtr;
@@ -3661,6 +4535,7 @@ SQLRETURN OdbcStatement::executeParamSet()
 		break;	// not processed yet, SQLParamData comes back here
 	case SQL_SUCCESS:
 	case SQL_NO_DATA:
+	case SQL_PARAM_DATA_AVAILABLE:
 		report( SQL_PARAM_SUCCESS );
 		break;
 	case SQL_SUCCESS_WITH_INFO:
@@ -3673,6 +4548,17 @@ SQLRETURN OdbcStatement::executeParamSet()
 	return ret;
 }
 
+SQLRETURN OdbcStatement::executeNone()
+{
+	return sqlSuccess();
+}
+
+SQLRETURN OdbcStatement::executeCreateDatabase()
+{
+	connection->connection->sqlExecuteCreateDatabase( sqlPrepareString );
+	return SQL_SUCCESS;
+}
+
 SQLRETURN OdbcStatement::sqlGetTypeInfo(int dataType)
 {
 	clearErrors();
@@ -3681,7 +4567,9 @@ SQLRETURN OdbcStatement::sqlGetTypeInfo(int dataType)
 	try
 	{
 		DatabaseMetaData *metaData = connection->getMetaData();
-		setResultSet (metaData->getTypeInfo (dataType), false);
+		// Programs of ODBC 3.8 can handle types that ODBC doesn't have. Others might take the last
+		// name of a type instead of the first, and create INT128 columns for text.
+		setResultSet (metaData->getTypeInfo (dataType, connection->env->odbcVersion == 380), false);
 	}
 	catch (const SQLException &ex)
 	{
@@ -3697,204 +4585,269 @@ SQLRETURN OdbcStatement::sqlGetTypeInfo(int dataType)
 	return sqlSuccess();
 }
 
-bool OdbcStatement::validDataParameter() const
-{
-	return parameterNeedData > 0 && listBindIn &&
-		parameterNeedData <= listBindIn->GetCount() &&
-		parameterNeedData <= applicationParamDescriptor->headCount &&
-		parameterNeedData <= implementationParamDescriptor->headCount &&
-		(*listBindIn)[parameterNeedData - 1].column == parameterNeedData;
-}
+SQLRETURN OdbcStatement::sqlParamData(SQLPOINTER *ptr)
+{	
+	ServerCall call( this );
+	SQLRETURN retcode = sqlSuccess();
 
-SQLRETURN OdbcStatement::sqlParamData(SQLPOINTER* ptr) try
-{
 	clearErrors();
-	if (!validDataParameter() || putState == PutState::Idle || putState == PutState::Ready)
-		return sqlReturn(SQL_ERROR, "HY010", "Function sequence error");
 
-	if (putState != PutState::Token)
+	SQLPOINTER unused;
+	if ( !ptr )
+		ptr = &unused;
+
+	if ( outputStreamed )
 	{
-		ActiveOperation operation(*this);
-		const SQLRETURN rc = executeParamSet();
-		if (rc != SQL_NEED_DATA)
+		if ( ++currentStream < (int)streamedParams.size() )
 		{
-			putState = PutState::Idle;
-			return rc == SQL_SUCCESS ? sqlSuccess() : rc;
+			*ptr = getParamAddress( applicationParamDescriptor->getDescRecord( streamedParams[currentStream].param ) );
+			return SQL_PARAM_DATA_AVAILABLE;
 		}
-		if (!validDataParameter() || putState != PutState::Token)
-			return sqlReturn(SQL_ERROR, "HY010", "Invalid data-at-execution parameter");
+
+		try
+		{
+			endOutputStream();
+		}
+		catch ( const SQLException& ex )
+		{
+			postError( "HY000", ex );
+			return SQL_ERROR;
+		}
+		catch ( const std::exception& ex )
+		{
+			postError( "HY000", ex );
+			return SQL_ERROR;
+		}
+		return sqlSuccess();
 	}
 
-	DescRecord* binding = (*listBindIn)[parameterNeedData - 1].appRecord;
-	if (!binding || !binding->indicatorPtr || !binding->data_at_exec)
-		return sqlReturn(SQL_ERROR, "HY010", "Missing data-at-execution binding");
-	if (ptr)
-		*ptr = getParamAddress( binding );
-	putState = PutState::Ready;
-	return SQL_NEED_DATA;
-}
-catch (const SQLException& ex)
-{
-	putState = PutState::Idle;
-	postError("HY000", ex);
-	return SQL_ERROR;
-}
-catch (const std::bad_alloc&)
-{
-	putState = PutState::Idle;
-	return sqlReturn(SQL_ERROR, "HY001", "Memory allocation error");
-}
-catch (...)
-{
-	putState = PutState::Idle;
-	return sqlReturn(SQL_ERROR, "HY000", "Parameter transfer failed");
+	if (parameterNeedData == 0)
+		return sqlReturn (SQL_ERROR, "HY010", "Function sequence error :: OdbcStatement::sqlParamData");
+
+    if (parameterNeedData-1 > implementationParamDescriptor->headCount)
+		return sqlReturn (SQL_ERROR, "HY000", "General error :: OdbcStatement::sqlParamData");
+
+	DescRecord *binding = getInputRecord ( parameterNeedData );
+
+	*ptr = getParamAddress( binding );
+
+	if( binding->indicatorPtr && binding->data_at_exec )
+	{
+		if ( binding->startedTransfer )
+		{
+			// The other half of the last character never came
+			if ( binding->highSurrogate )
+				return abandonNeedData( binding, convert->postCharacterError() );
+
+			// continue into (this->*execute)();
+		}
+		else
+		{
+			StatementMetaData *metaData = statement->getStatementMetaDataIPD();
+
+			if( metaData )
+			{
+				binding->isBlobOrArray = metaData->isBlobOrArray(parameterNeedData);
+
+				if ( binding->isBlobOrArray )
+				{
+					switch (binding->conciseType)
+					{
+					case SQL_C_CHAR:
+					case SQL_C_WCHAR:
+					case SQL_C_BINARY:
+						if ( !binding->dataBlobPtr )
+						{
+							binding->startedTransfer = false;
+							metaData->createBlobDataTransfer ( parameterNeedData, binding->dataBlobPtr );
+						}
+						if ( !binding->startedTransfer )
+							binding->beginBlobDataTransfer();
+					}
+				}
+			}
+
+			return SQL_NEED_DATA;
+		}
+	}
+	
+	try
+	{
+
+		retcode = executeParamSet();
+		
+		if ( retcode == SQL_NEED_DATA )
+			*ptr = getParamAddress( getInputRecord ( parameterNeedData ) );
+		else if ( retcode == SQL_PARAM_DATA_AVAILABLE )
+			*ptr = getParamAddress( applicationParamDescriptor->getDescRecord( streamedParams[0].param ) );
+
+		if ( SQL_SUCCEEDED( retcode ) || retcode == SQL_PARAM_DATA_AVAILABLE )
+			setDynamicFunction();
+	}
+	catch (const SQLException &ex)
+	{
+		postError ("HY000", ex);
+		retcode = SQL_ERROR;
+	}
+	catch (const std::exception &ex)
+	{
+		postError ("HY000", ex);
+		retcode = SQL_ERROR;
+	}
+
+	if (retcode && retcode != SQL_SUCCESS_WITH_INFO)
+		return retcode;
+
+	return sqlSuccess();
 }
 
-SQLRETURN OdbcStatement::sqlPutData(SQLPOINTER value, SQLLEN size) try
+// Only these C types are passed to a BLOB in pieces; any other value is
+// converted by the SQLPutData call that supplies it.
+static bool isStreamedType( int conciseType )
 {
+	return conciseType == SQL_C_CHAR || conciseType == SQL_C_WCHAR || conciseType == SQL_C_BINARY;
+}
+
+// The value was not taken over: give up this execution
+SQLRETURN OdbcStatement::abandonNeedData( DescRecord * binding, SQLRETURN ret )
+{
+	binding->startedTransfer = false;
+	binding->dataOffset = 0;
+	binding->highSurrogate = 0;
+	binding->hasHalfUnit = false;
+	parameterNeedData = 0;
+	waitingForData = false;
+	if ( needDataParamArray && implementationParamDescriptor->headArrayStatusPtr )
+		implementationParamDescriptor->headArrayStatusPtr[rowNumberParamArray] = SQL_PARAM_ERROR;
+	needDataParamArray = false;
+	return ret;
+}
+
+SQLRETURN OdbcStatement::sqlPutData (SQLPOINTER value, SQLLEN valueSize)
+{
+	ServerCall call( this );
 	clearErrors();
-	if (!validDataParameter() || putState == PutState::Idle || putState == PutState::Token)
-		return sqlReturn(SQL_ERROR, "HY010", "Function sequence error");
 
-	CBindColumn& parameter = (*listBindIn)[parameterNeedData - 1];
-	DescRecord* binding = parameter.appRecord;
-	DescRecord* target = parameter.impRecord;
-	if (!binding || !target || !binding->indicatorPtr || !binding->data_at_exec)
-		return sqlReturn(SQL_ERROR, "HY010", "Missing data-at-execution binding");
+	if (parameterNeedData == 0)
+		return sqlReturn (SQL_ERROR, "HY010", "Function sequence error :: OdbcStatement::sqlPutData");
 
-	const bool wide = binding->conciseType == SQL_C_WCHAR;
-	const bool text = wide || binding->conciseType == SQL_C_CHAR;
-	const bool variable = isStreamedType(binding->conciseType);
-	if (putState == PutState::Null ||
-		(putState == PutState::Data && (size == SQL_NULL_DATA || size == SQL_DEFAULT_PARAM)))
-		return sqlReturn(SQL_ERROR, "HY020", "Attempt to concatenate a null value");
-	if (size == SQL_NULL_DATA)
+    if (parameterNeedData > implementationParamDescriptor->headCount)
+		return sqlReturn (SQL_ERROR, "HY000", "General error :: OdbcStatement::sqlPutData");
+
+	DescRecord *binding = getInputRecord (parameterNeedData);
+	const bool hasLength = isStreamedType( binding->conciseType );
+
+	if ( !value && valueSize != SQL_NULL_DATA && ( valueSize || !hasLength ) )
+		return abandonNeedData( binding, sqlReturn( SQL_ERROR, "HY009", "Invalid use of null pointer" ) );
+	if ( hasLength && valueSize < 0 && valueSize != SQL_NTS && valueSize != SQL_NULL_DATA )
+		return abandonNeedData( binding, sqlReturn( SQL_ERROR, "HY090", "Invalid string or buffer length" ) );
+	if ( !hasLength && binding->startedTransfer )
+		return sqlReturn( SQL_ERROR, "HY019", "A value of a fixed length cannot be sent in pieces" );
+
+	try
 	{
-		binding->startedTransfer = true;
-		putState = PutState::Null;
-		return SQL_SUCCESS;
+		return putData( binding, value, valueSize );
 	}
-	if (size == SQL_DEFAULT_PARAM)
-		return sqlReturn(SQL_ERROR, "07S01", "Default parameter unavailable");
-	const bool allowsPieces = binding->isBlobOrArray || target->type == SQL_CHAR ||
-		target->type == SQL_VARCHAR || target->type == SQL_LONGVARCHAR ||
-		target->type == SQL_WCHAR || target->type == SQL_WVARCHAR || target->type == SQL_WLONGVARCHAR ||
-		target->type == SQL_BINARY || target->type == SQL_VARBINARY || target->type == SQL_LONGVARBINARY;
-	if (putState == PutState::Data && (!variable || !allowsPieces))
-		return sqlReturn(SQL_ERROR, "HY019", "Fixed-size parameter sent in pieces");
-	if (!value && (size != 0 || !variable))
-		return sqlReturn(SQL_ERROR, "HY009", "Invalid use of null pointer");
-	if (size == SQL_NTS && text)
+	catch ( const SQLException &ex )
 	{
-		if (wide)
+		postError( "HY000", ex );
+	}
+	catch ( const std::exception &ex )
+	{
+		postError( "HY000", ex );
+	}
+	return abandonNeedData( binding, SQL_ERROR );	// the statement can be executed again
+}
+
+// Takes one piece of a parameter that is sent during execution
+SQLRETURN OdbcStatement::putData( DescRecord *binding, SQLPOINTER value, SQLLEN valueSize )
+{
+	std::vector<char> bytes;
+
+	if ( valueSize != SQL_NULL_DATA && binding->isBlobOrArray && isStreamedType( binding->conciseType ) )
+	{
+		if ( !binding->startedTransfer )
+			binding->beginBlobDataTransfer();
+
+		if ( valueSize == SQL_NTS )
+			if ( binding->conciseType == SQL_C_WCHAR )
+				valueSize = (SQLLEN)( wideLength( (WideChar*)value ) * sizeof(WideChar) );
+			else // if ( binding->conciseType == SQL_C_CHAR )
+				valueSize = (SQLINTEGER)strlen( (char*)value );
+
+		if ( binding->conciseType == SQL_C_WCHAR )
+			binding->joinBytes( value, valueSize, bytes );
+
+		if( valueSize )
 		{
-			const SQLWCHAR* p = (const SQLWCHAR*)value;
-			size = 0;
-			while (p[size]) ++size;
-			size *= sizeof(SQLWCHAR);
+			if ( binding->conciseType == SQL_C_WCHAR )
+			{
+				CBindColumn &bindParam = (*listBindIn)[ parameterNeedData - 1 ];
+
+				std::vector<WideChar> piece;
+				binding->joinPiece( (WideChar*)value, valueSize / sizeof(WideChar), piece );	// zeros belong to the piece
+
+				std::vector<char> text( piece.size() * WideCodec::MAX_BYTES_PER_UNIT + 1 );
+				bool lossy = false;
+				const size_t length = bindParam.impRecord->codec.fromWide( piece.data(), piece.size(),
+																text.data(), text.size(), &lossy );
+				if ( lossy )
+					return abandonNeedData( binding, convert->postCharacterError() );
+
+				if ( length )
+					binding->putBlobSegmentData( (int)length, text.data() );
+			}
+			else
+				binding->putBlobSegmentData (valueSize, value);
 		}
-		else size = (SQLLEN)strlen((const char*)value);
-	}
-	if (size < 0 || size > INT_MAX || (wide && size % sizeof(SQLWCHAR)))
-		return sqlReturn(SQL_ERROR, "HY090", "Invalid data length");
-	if (!variable)
-	{
-		size = applicationParamDescriptor->getConciseSize(binding->conciseType, 0);
-		if (size <= 0 || size > (SQLLEN)sizeof(SQL_INTERVAL_STRUCT))
-			return sqlReturn(SQL_ERROR, "HY003", "Invalid application buffer type");
-	}
-
-	std::string encoded;
-	if (wide)
-	{
-		std::vector<SQLWCHAR> input((size_t)size / sizeof(SQLWCHAR));
-		if (size) memcpy(input.data(), value, (size_t)size);
-		if (binding->pendingSurrogate) input.insert(input.begin(), binding->pendingSurrogate);
-		// A piece can end between the two halves of a character
-		const SQLWCHAR half = !input.empty() && isHighSurrogate(input.back()) ? input.back() : 0;
-		if (half) input.pop_back();
-		if (!sqlWcharToMbs(target->WcsToMbs, input.data(), input.size(), encoded) || encoded.size() >= INT_MAX)
-			return sqlReturn(SQL_ERROR, "22018", "Invalid wide text or length");
-		binding->pendingSurrogate = half;
-		size = (SQLLEN)encoded.size();
-		value = &encoded[0];
-	}
-
-	SQLRETURN rc = SQL_SUCCESS;
-	if (binding->isBlobOrArray && variable)
-	{
-		if (!binding->dataBlobPtr)
-			return sqlReturn(SQL_ERROR, "07006", "Unsupported BLOB input type");
-		if (!binding->startedTransfer) binding->beginBlobDataTransfer();
-		if (size) binding->putBlobSegmentData((int)size, value);
 	}
 	else
 	{
-		auto conversion = binding->fnConv;
-		if (wide && conversion == &OdbcConvert::transferStringWToAllowedType)
-			conversion = &OdbcConvert::transferStringToAllowedType;
-		else if (wide && conversion == &OdbcConvert::transferStringWToDateTime)
-			conversion = &OdbcConvert::transferStringToDateTime;
-		if (!conversion || (wide && conversion != &OdbcConvert::transferStringToAllowedType &&
-			conversion != &OdbcConvert::transferStringToDateTime && conversion != &OdbcConvert::transferStringToTinyInt))
-			return sqlReturn(SQL_ERROR, "07006", "Unsupported parameter conversion");
-		if (size > INT_MAX - binding->dataOffset)
-			return sqlReturn(SQL_ERROR, "22001", "Parameter data too long");
-
-		// The caller's indicator is the persistent DAE marker, not a writable
-		// length slot. Restore the descriptor and converter even on exceptions.
-		auto& bytes = binding->putBuffer;
-		bytes.resize((size_t)size + 1);
-		if (size) memcpy(bytes.data(), value, (size_t)size);
-		bytes[(size_t)size] = 0;
-		struct RestoreBinding
+		if ( !binding->startedTransfer )
 		{
-			DescRecord* record;
-			SQLPOINTER token;
-			SQLLEN *indicator, *octets, *offset;
-			OdbcConvert* converter;
-			~RestoreBinding()
-			{
-				record->dataPtr = token;
-				record->indicatorPtr = indicator;
-				record->octetLengthPtr = octets;
-				converter->setBindOffsetPtrFrom(offset, offset);
-			}
-		} restore{binding, binding->dataPtr, binding->indicatorPtr, binding->octetLengthPtr,
-				  applicationParamDescriptor->headBindOffsetPtr, convert};
-		convert->setBindOffsetPtrFrom(nullptr, nullptr);
-		binding->dataPtr = bytes.data();
-		binding->indicatorPtr = binding->octetLengthPtr = &size;
-		rc = (convert->*conversion)(binding, target);
-		if (!SQL_SUCCEEDED(rc))
-		{
-			// The value was not taken over: give up this execution so the
-			// statement can be executed again with a different value.
-			binding->startedTransfer = false;
-			binding->dataOffset = 0;
-			parameterNeedData = 0;
-			if ( needDataParamArray && implementationParamDescriptor->headArrayStatusPtr )
-				implementationParamDescriptor->headArrayStatusPtr[rowNumberParamArray] = SQL_PARAM_ERROR;
-			needDataParamArray = false;
-			return rc;
+			binding->startedTransfer = true;
+			binding->highSurrogate = 0;
+			binding->hasHalfUnit = false;
 		}
+
+		if ( valueSize == SQL_NTS )
+			if ( binding->conciseType == SQL_C_WCHAR )
+				valueSize = (SQLLEN)( wideLength( (WideChar*)value ) * sizeof(WideChar) );
+			else // if ( binding->conciseType == SQL_C_CHAR )
+				valueSize = (SQLINTEGER)strlen( (char*)value );
+
+		if ( binding->conciseType == SQL_C_WCHAR )
+			binding->joinBytes( value, valueSize, bytes );
+
+		CBindColumn &bindParam = (*listBindIn)[ parameterNeedData - 1 ];
+
+		// Convert from the buffer and length of this call. The application's own
+		// length/indicator keeps SQL_DATA_AT_EXEC for the next execution, and the
+		// bind offset applies to the bound buffers only.
+		SQLPOINTER dataPtrSave = binding->dataPtr;
+		SQLLEN *indicatorPtrSave = binding->indicatorPtr;
+		SQLLEN *octetLengthPtrSave = binding->octetLengthPtr;
+
+		binding->dataPtr = value;
+		binding->indicatorPtr = binding->octetLengthPtr = &valueSize;
+		convert->setBindOffsetPtrFrom ( NULL, NULL );
+
+		SQLRETURN ret = (convert->*bindParam.appRecord->fnConv)(bindParam.appRecord,bindParam.impRecord);
+
+		binding->dataPtr = dataPtrSave;
+		binding->indicatorPtr = indicatorPtrSave;
+		binding->octetLengthPtr = octetLengthPtrSave;
+		convert->setBindOffsetPtrFrom ( applicationParamDescriptor->headBindOffsetPtr, applicationParamDescriptor->headBindOffsetPtr );
+
+		if ( ret != SQL_SUCCESS && ret != SQL_SUCCESS_WITH_INFO )
+		{
+			return abandonNeedData( binding, ret );
+		}
+
+		// NULL for a BLOB is complete, there is no stream to store
+		binding->isBlobOrArray = 0;
 	}
-	binding->startedTransfer = true;
-	putState = PutState::Data;
-	return rc;
-}
-catch (const SQLException& ex)
-{
-	postError("HY000", ex);
-	return SQL_ERROR;
-}
-catch (const std::bad_alloc&)
-{
-	return sqlReturn(SQL_ERROR, "HY001", "Memory allocation error");
-}
-catch (...)
-{
-	return sqlReturn(SQL_ERROR, "HY000", "Data transfer failed");
+	return sqlSuccess();
 }
 
 inline
@@ -3929,11 +4882,10 @@ SQLRETURN OdbcStatement::returnData()
 }
 
 inline
-SQLRETURN OdbcStatement::returnDataFromExtendedFetch()
+SQLRETURN OdbcStatement::returnDataFromExtendedFetch( int row, SQLLEN bindOffset )
 {
 	SQLRETURN retCode, ret = SQL_SUCCESS;
 	SQLLEN	&bindOffsetPtrTo = convert->getBindOffsetPtrTo();
-	SQLLEN	&currentRow = *applicationRowDescriptor->headBindOffsetPtr;
 	int count = listBindOut->GetCount();
 	convert->statusReturnData = true;
 
@@ -3946,7 +4898,7 @@ SQLRETURN OdbcStatement::returnDataFromExtendedFetch()
 			DescRecord *& imp = bindCol->impRecord;
 			DescRecord *& app = bindCol->appRecord;
 
-			bindOffsetPtrTo = rowBindOffsetBase + app->sizeColumnExtendedFetch * currentRow;
+			bindOffsetPtrTo = bindOffset + app->sizeColumnExtendedFetch * row;
 			retCode = (convert->*imp->fnConv)(imp, app);
 			if ( retCode != SQL_SUCCESS )
 			{
@@ -3963,15 +4915,25 @@ SQLRETURN OdbcStatement::returnDataFromExtendedFetch()
 	return ret;
 }
 
+// The kind of cursor is chosen before the statement is prepared. unixODBC checks this itself.
+SQLRETURN OdbcStatement::checkCursorCanChange()
+{
+	if ( resultSet )
+		return sqlReturn( SQL_ERROR, "24000", "Invalid cursor state" );
+	if ( preparedByProgram )
+		return sqlReturn( SQL_ERROR, "HY011", "Attribute cannot be set now" );
+	return SQL_SUCCESS;
+}
+
 SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int length)
 {
 	clearErrors();
 
+	// The driver manager of Windows refuses some of these itself; others don't.
 	const uintptr_t number = (uintptr_t) ptr;
 	bool valid = true;
-	bool changesCursor = false;
 
-	switch (attribute)
+	switch ( attribute )
 	{
 	case SQL_ATTR_PARAMSET_SIZE:
 	case SQL_ATTR_ROW_ARRAY_SIZE:
@@ -3983,35 +4945,47 @@ SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int lengt
 		break;
 	case SQL_ATTR_CONCURRENCY:
 		valid = number >= SQL_CONCUR_READ_ONLY && number <= SQL_CONCUR_VALUES;
-		changesCursor = (intptr_t) number != currency;
 		break;
 	case SQL_ATTR_CURSOR_TYPE:
 		valid = number <= SQL_CURSOR_STATIC;
-		changesCursor = (number == SQL_CURSOR_FORWARD_ONLY) != (cursorType == SQL_CURSOR_FORWARD_ONLY);
 		break;
 	case SQL_ATTR_CURSOR_SCROLLABLE:
 		valid = number <= SQL_SCROLLABLE;
-		changesCursor = (intptr_t) number != cursorScrollable;
 		break;
 	case SQL_ATTR_CURSOR_SENSITIVITY:
 		valid = number <= SQL_SENSITIVE;
-		changesCursor = (intptr_t) number != cursorSensitivity;
 		break;
 	}
 
-	if (!valid)
-		return sqlReturn (SQL_ERROR, "HY024", "Invalid attribute value");
-	if (changesCursor && resultSet)
-		return sqlReturn (SQL_ERROR, "24000", "Invalid cursor state");
+	if ( !valid )
+		return sqlReturn( SQL_ERROR, "HY024", "Invalid attribute value" );
+
+	switch ( attribute )
+	{
+	case SQL_ATTR_CONCURRENCY:
+	case SQL_ATTR_CURSOR_TYPE:
+	case SQL_ATTR_SIMULATE_CURSOR:
+	case SQL_ATTR_USE_BOOKMARKS:
+	case SQL_ATTR_CURSOR_SCROLLABLE:
+	case SQL_ATTR_CURSOR_SENSITIVITY:
+		if ( checkCursorCanChange() != SQL_SUCCESS )
+			return SQL_ERROR;
+	}
 
 	try
 	{
 		switch (attribute)
 		{
-		case SQL_QUERY_TIMEOUT:				// 0
-			if (ptr)
-				return sqlReturn(SQL_ERROR, "HYC00", "Query timeout is not supported");
-			TRACE(SQL_QUERY_TIMEOUT);
+		case SQL_ATTR_QUERY_TIMEOUT:
+			{
+				const SQLULEN maxTimeout = 100000000;	// three years
+				SQLULEN seconds = (SQLULEN) ptr;
+				std::lock_guard<std::mutex> lock( callMutex );
+				queryTimeout = seconds > maxTimeout ? maxTimeout : seconds;
+				TRACE02(SQL_ATTR_QUERY_TIMEOUT,queryTimeout);
+				if ( seconds > maxTimeout )
+					postError( "01S02", "Option value changed" );
+			}
 			break;
 
 		case SQL_ATTR_RETRIEVE_DATA:
@@ -4050,13 +5024,12 @@ SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int lengt
 			break;
 
 		case SQL_ATTR_KEYSET_SIZE:           // 8
-			// Keyset cursors are not supported: the value stays 0.
-			if (ptr)
-				return sqlReturn(SQL_SUCCESS_WITH_INFO, "01S02", "Option value changed");
-			break;
+			keysetSize = (uintptr_t) ptr;
+			TRACE02(SQL_ATTR_KEYSET_SIZE,(intptr_t) ptr);
+		    break;
 
 		case SQL_ROWSET_SIZE:                // 9
-			applicationRowDescriptor->headArraySize = (intptr_t) ptr;
+			extendedRowsetSize = (uintptr_t) ptr;
 			TRACE02(SQL_ROWSET_SIZE,(intptr_t) ptr);
 			break;
 				
@@ -4087,8 +5060,12 @@ SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int lengt
 			break;
 
 		case SQL_ATTR_CURSOR_TYPE:			// SQL_CURSOR_TYPE 6
-			// Every scrollable cursor is a copy of the rows, a static one
-			cursorType = number == SQL_CURSOR_FORWARD_ONLY ? SQL_CURSOR_FORWARD_ONLY : SQL_CURSOR_STATIC;
+			cursorType = (intptr_t) ptr;
+			if ( cursorType == SQL_CURSOR_DYNAMIC || cursorType == SQL_CURSOR_KEYSET_DRIVEN )
+			{
+				cursorType = SQL_CURSOR_STATIC;
+				postError( "01S02", "Option value changed: a static cursor is used" );
+			}
 			if ( cursorType == SQL_CURSOR_FORWARD_ONLY )
 			{
 				cursorScrollable = SQL_NONSCROLLABLE;
@@ -4102,8 +5079,6 @@ SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int lengt
 					cursorSensitivity = SQL_INSENSITIVE;
 			}
 			TRACE02(SQL_ATTR_CURSOR_TYPE,(intptr_t) ptr);
-			if ( (intptr_t) number != cursorType )
-				return sqlReturn (SQL_SUCCESS_WITH_INFO, "01S02", "Option value changed: the cursor is static");
 			break;
 
 		case SQL_ATTR_CURSOR_SCROLLABLE:
@@ -4118,9 +5093,21 @@ SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int lengt
 			break;
 
 		case SQL_ATTR_ASYNC_ENABLE:			// 4
-			if ((uintptr_t)ptr != SQL_ASYNC_ENABLE_OFF)
-				return sqlReturn(SQL_ERROR, "HYC00", "Asynchronous execution is not supported");
 			TRACE02(SQL_ATTR_ASYNC_ENABLE,(intptr_t) ptr);
+			if ( (intptr_t) ptr != SQL_ASYNC_ENABLE_OFF && (intptr_t) ptr != SQL_ASYNC_ENABLE_ON )
+				return sqlReturn( SQL_ERROR, "HY024", "Invalid attribute value" );
+			asyncCall.enabled = (intptr_t) ptr == SQL_ASYNC_ENABLE_ON;
+			break;
+
+		// The driver manager sets these when the program has set an event or a callback
+		case SQL_ATTR_ASYNC_STMT_NOTIFICATION_CALLBACK:
+		case SQL_ATTR_ASYNC_STMT_NOTIFICATION_CONTEXT:
+			if ( !connection->fullAsync )
+				return sqlReturn( SQL_ERROR, "HYC00", "Optional feature not implemented" );
+			if ( attribute == SQL_ATTR_ASYNC_STMT_NOTIFICATION_CALLBACK )
+				asyncCall.setNotification( (AsyncNotification)ptr );
+			else
+				asyncCall.setNotificationContext( ptr );
 			break;
 
 		case SQL_ATTR_MAX_ROWS:					// SQL_MAX_ROWS 1
@@ -4194,44 +5181,17 @@ SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int lengt
 		    break;
 
 		case SQL_ATTR_APP_ROW_DESC:
-			{
-				OdbcDesc *descriptor = ptr ? (OdbcDesc *)ptr : saveApplicationRowDescriptor;
-				if ( descriptor != saveApplicationRowDescriptor )
-				{
-					if ( !descriptor->matchesHandleType (SQL_HANDLE_DESC) || descriptor->getConnection() != connection )
-						return sqlReturn (SQL_ERROR, "HY024", "The descriptor belongs to another connection");
-					if ( descriptor->headAllocType == SQL_DESC_ALLOC_AUTO )
-						return sqlReturn (SQL_ERROR, "HY017", "Invalid use of an automatically allocated descriptor handle");
-				}
-				applicationRowDescriptor = descriptor;
-			}
-			TRACE02(SQL_ATTR_APP_ROW_DESC,(intptr_t) applicationRowDescriptor);
-			break;
+			TRACE02(SQL_ATTR_APP_ROW_DESC,(intptr_t) ptr);
+			return useDescriptor( applicationRowDescriptor, saveApplicationRowDescriptor, (OdbcDesc*)ptr );
 
 		case SQL_ATTR_APP_PARAM_DESC:
-			{
-				OdbcDesc *descriptor = ptr ? (OdbcDesc *)ptr : saveApplicationParamDescriptor;
-				if ( descriptor != saveApplicationParamDescriptor )
-				{
-					if ( !descriptor->matchesHandleType (SQL_HANDLE_DESC) || descriptor->getConnection() != connection )
-						return sqlReturn (SQL_ERROR, "HY024", "The descriptor belongs to another connection");
-					if ( descriptor->headAllocType == SQL_DESC_ALLOC_AUTO )
-						return sqlReturn (SQL_ERROR, "HY017", "Invalid use of an automatically allocated descriptor handle");
-				}
-				applicationParamDescriptor = descriptor;
-			}
-			TRACE02(SQL_ATTR_APP_PARAM_DESC,(intptr_t) applicationParamDescriptor);
-			break;
-
-		case SQL_ATTR_METADATA_ID:				// 10014
-			if (ptr)
-				return sqlReturn (SQL_ERROR, "HYC00", "Optional feature not implemented");
-			break;
-
-		case SQL_ATTR_SIMULATE_CURSOR:			// 10
-			return sqlReturn (SQL_ERROR, "HYC00", "Optional feature not implemented");
+			TRACE02(SQL_ATTR_APP_PARAM_DESC,(intptr_t) ptr);
+			return useDescriptor( applicationParamDescriptor, saveApplicationParamDescriptor, (OdbcDesc*)ptr );
 
 		default:
+			// The attributes of ODBC that the driver does not have, and those that do not exist
+			if ( ( attribute >= -2 && attribute <= 27 ) || ( attribute >= 10010 && attribute <= 10014 ) )
+				return sqlReturn (SQL_ERROR, "HYC00", "Optional feature not implemented");
 			return sqlReturn (SQL_ERROR, "HY092", "Invalid attribute/option identifier");
 		}
 	}
@@ -4253,7 +5213,7 @@ SQLRETURN OdbcStatement::sqlRowCount(SQLLEN *rowCount)
 {
 	clearErrors();
 
-	if (!rowCount)
+	if ( !rowCount )
 		return sqlReturn (SQL_ERROR, "HY009", "Invalid use of null pointer");
 
 	try
@@ -4288,7 +5248,7 @@ SQLRETURN OdbcStatement::sqlRowCount(SQLLEN *rowCount)
 	return sqlSuccess();
 }
 
-#if !defined(_WIN32) || defined(_WIN64)  // unixODBC declares SQLLEN* on every ABI
+#if defined(_WIN64) || !defined(_WIN32)
 SQLRETURN OdbcStatement::sqlColAttribute( int column, int fieldId, SQLPOINTER attributePtr, int bufferLength, SQLSMALLINT *strLengthPtr, SQLLEN *numericAttributePtr )
 #else
 SQLRETURN OdbcStatement::sqlColAttribute( int column, int fieldId, SQLPOINTER attributePtr, int bufferLength, SQLSMALLINT *strLengthPtr, SQLPOINTER numericAttributePtr )
@@ -4302,9 +5262,8 @@ SQLRETURN OdbcStatement::sqlColAttribute( int column, int fieldId, SQLPOINTER at
 	try
 	{
 		StatementMetaData *metaData = getStatementMetaDataIRD();
-
-		if ( fieldId != SQL_COLUMN_COUNT && fieldId != SQL_DESC_COUNT
-			&& ( column < 1 || column > metaData->getColumnCount() ) )
+		if ( fieldId != SQL_DESC_COUNT && fieldId != SQL_COLUMN_COUNT
+			&& ( column < 0 || column > metaData->getColumnCount() ) )
 			return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
 
 		switch (fieldId)
@@ -4320,9 +5279,7 @@ SQLRETURN OdbcStatement::sqlColAttribute( int column, int fieldId, SQLPOINTER at
 			break;
 
 		case SQL_DESC_UNNAMED:
-			string = metaData->getColumnLabel (column);
-			value = ( string && *string ) ? SQL_NAMED : SQL_UNNAMED;
-			string = NULL;
+			value = (metaData->getColumnLabel (column)) ? SQL_NAMED : SQL_UNNAMED;
 			break;
 
 		case SQL_DESC_UNSIGNED:
@@ -4353,13 +5310,21 @@ SQLRETURN OdbcStatement::sqlColAttribute( int column, int fieldId, SQLPOINTER at
 			value = OdbcDesc::datetimeIntervalCodeOf( metaData->getColumnType (column, realSqlType) );
 			break;
 
-		case SQL_COLUMN_LENGTH:		// ODBC 2: the size of the transferred data
+		case SQL_COLUMN_LENGTH:		// bytes, SQL_DESC_LENGTH is characters
 		case SQL_DESC_OCTET_LENGTH:
 			value = metaData->getOctetLength (column);
 			break;
 
 		case SQL_DESC_LENGTH:
-			value = metaData->getColumnDisplaySize (column);
+			switch ( metaData->getColumnType (column, realSqlType) )
+			{
+			case SQL_BINARY:
+			case SQL_VARBINARY:
+				value = metaData->getPrecision (column);
+				break;
+			default:
+				value = metaData->getColumnDisplaySize (column);
+			}
 			break;
 
 		case SQL_COLUMN_PRECISION:
@@ -4454,13 +5419,8 @@ SQLRETURN OdbcStatement::sqlColAttribute( int column, int fieldId, SQLPOINTER at
 	}
 	else if (numericAttributePtr)
 	{
-#if !defined(_WIN32) || defined(_WIN64)  // unixODBC declares SQLLEN* on every ABI
 		*(SQLLEN*) numericAttributePtr = value;
 		if ( strLengthPtr ) *strLengthPtr = sizeof ( SQLLEN );
-#else
-		*(SQLINTEGER*) numericAttributePtr = value;
-		if ( strLengthPtr ) *strLengthPtr = sizeof ( SQLINTEGER );
-#endif
 	}
 
 	return sqlSuccess();
@@ -4469,6 +5429,13 @@ SQLRETURN OdbcStatement::sqlColAttribute( int column, int fieldId, SQLPOINTER at
 SQLRETURN OdbcStatement::sqlMoreResults()
 {
 	clearErrors();
+
+	if ( outputStreamed )
+	{
+		// The program doesn't want the rest of the parameters
+		SQLRETURN ret = sqlFreeStmt( SQL_CLOSE );
+		return SQL_SUCCEEDED( ret ) ? SQL_NO_DATA : ret;
+	}
 
 	if (!statement->isActive() || !statement->getMoreResults() || statement->isActiveProcedure() )
 		return SQL_NO_DATA;
@@ -4479,20 +5446,17 @@ SQLRETURN OdbcStatement::sqlMoreResults()
 
 SQLRETURN OdbcStatement::sqlSpecialColumns(unsigned short rowId, SQLCHAR * catalog, int catLength, SQLCHAR * schema, int schemaLength, SQLCHAR * table, int tableLength, unsigned short scope, unsigned short nullable)
 {
+	ServerCall call( this );
 	clearErrors();
 	releaseStatement();
+	std::deque<std::string> temp;
+
+	const char *cat = getString (temp, catalog, catLength, NULL);
+	const char *scheme = getString (temp, schema, schemaLength, NULL);
+	const char *tbl = getString (temp, table, tableLength, NULL);
+
 	try
 	{
-		if ((catLength < 0 && catLength != SQL_NTS) ||
-			(schemaLength < 0 && schemaLength != SQL_NTS) ||
-			(tableLength < 0 && tableLength != SQL_NTS))
-			return sqlReturn(SQL_ERROR, "HY090", "Invalid string length");
-		const std::string catText = inputText(catalog, catLength);
-		const char* cat = catalog ? catText.c_str() : nullptr;
-		const std::string schemeText = inputText(schema, schemaLength);
-		const char* scheme = schema ? schemeText.c_str() : nullptr;
-		const std::string tblText = inputText(table, tableLength);
-		const char* tbl = table ? tblText.c_str() : nullptr;
 		DatabaseMetaData *metaData = connection->getMetaData();
 		setResultSet (metaData->specialColumns (cat, scheme, tbl, scope, nullable));
 		if ( rowId == SQL_ROWVER )

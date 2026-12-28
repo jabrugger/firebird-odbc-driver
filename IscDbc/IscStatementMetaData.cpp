@@ -30,7 +30,6 @@
 #include "IscStatementMetaData.h"
 #include "IscColumnKeyInfo.h"
 #include "Sqlda.h"
-#include "MultibyteConvert.h"
 
 namespace IscDbcLibrary {
 
@@ -57,11 +56,6 @@ int IscStatementMetaData::getColumnType(int index, int &realSqlType)
 int IscStatementMetaData::getPrecision(int index)
 {
 	return sqlda->getPrecision (index);
-}
-
-int IscStatementMetaData::getOctetLength(int index)
-{
-	return sqlda->getOctetLength (index);
 }
 
 int IscStatementMetaData::getNumPrecRadix(int index)
@@ -210,21 +204,20 @@ void IscStatementMetaData::getSqlData(int index, Blob *& ptDataBlob, HeadSqlVar 
 	if ( ptHeadSqlVar )
 		ptHeadSqlVar->release();
 
-	ptHeadSqlVar = new IscHeadSqlVar(var, sqlda->describedSqlProperties(index));
+	ptHeadSqlVar = new IscHeadSqlVar(var);
 
 	createBlobDataTransfer(index, ptDataBlob);
 }
 
-WCSTOMBS IscStatementMetaData::getAdressWcsToMbs( int index )
+WideCodec IscStatementMetaData::getCodec( int index )
 {
 	int charsetCode = isBlobOrArray( index ) ? statement->connection->getConnectionCharsetCode() : sqlda->getSubType( index ) & 0xff;
-	return adressWcsToMbs( charsetCode );
+	return WideCodec( charsetCode );
 }
 
-MBSTOWCS IscStatementMetaData::getAdressMbsToWcs( int index )
+int IscStatementMetaData::getOctetLength( int index )
 {
-	int charsetCode = isBlobOrArray( index ) ? statement->connection->getConnectionCharsetCode() : sqlda->getSubType( index ) & 0xff;
-	return adressMbsToWcs( charsetCode );
+	return sqlda->getOctetLength( index );
 }
 
 int IscStatementMetaData::objectVersion()

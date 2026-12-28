@@ -276,7 +276,8 @@ void CServiceTabRepair::startRepairDatabase()
 
 			if ( !countRows )
 			{
-				char *pt;
+				const char *pt;
+				
 
 				switch ( repairParameters )
 				{

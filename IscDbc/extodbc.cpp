@@ -284,4 +284,18 @@ int getStatInformations(IscConnection * connection, const void * info_buffer, in
 	return 1;
 }
 
+signed int getVaxInteger(const unsigned char * ptr, signed short length)
+{ // FIREBIRD
+	signed int value;
+	signed short shift;
+
+	value = shift = 0;
+
+	while (--length >= 0) {
+		value += ((signed int) * ptr++) << shift;
+		shift += 8;
+	}
+	return value;
+}
+
 }; // end namespace IscDbcLibrary

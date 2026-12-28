@@ -29,21 +29,19 @@
 //
 //////////////////////////////////////////////////////////////////////
 
-#include <algorithm>
-#include <memory>
-#include <mutex>
-#include <set>
-#include <string>
-#include <utility>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <string>
+#include <map>
+#include <mutex>
+#include <utility>
+#include <vector>
 #include "IscDbc.h"
 #include "Attachment.h"
 #include "SQLError.h"
 #include "Parameters.h"
 #include "IscConnection.h"
-#include "InfoReader.h"
 
 static char databaseInfoItems [] = { 
 	isc_info_db_id,
@@ -61,143 +59,100 @@ using namespace Firebird;
 
 namespace IscDbcLibrary {
 
-namespace {
-
-// The client and the engine of Firebird 3 for Windows are built with Visual
-// C++ 2010, whose static variables are not safe between threads. Each class
-// fills its table of methods when its first object is created, so a second
-// thread could call through an incomplete table and end the application.
+//////////////////////////////////////////////////////////////////////
+// First use of a client library
 //
-// The first connection to each database is therefore made alone, and uses
-// every kind of object once. A database is enough of a key: its name decides
-// whether the embedded engine or the network is used.
-class FirstUse
+// Firebird 3 for Windows is built with a compiler whose static variables are not safe
+// for threads. The client library and the engine fill the function table of each of their
+// interfaces when they create its first object. A second thread could find the table there,
+// but empty, and crashed, mostly in SQLPrepare. So the driver opens the first connection
+// alone, and uses these interfaces once before the program gets the connection.
+
+#if defined(_WINDOWS) && !defined(PREPARE_FIRST_USE)
+#define PREPARE_FIRST_USE	1
+#endif
+
+static std::mutex firstUseMutex;
+// Open connections for which that is done: of a client library, embedded or over a network.
+// Without any, the libraries can be unloaded, and the next connection starts again.
+static std::map<std::pair<void*, bool>, int> preparedConnections;
+
+static bool needsPreparation( CFbDll * GDS )
 {
-public:
-	FirstUse( CFbDll * client, const char * dbName )
-	{
-#ifdef _WINDOWS
-		if ( client->_clientVersion >= 0x0400 )
-			return;
-
-		key = { client->_Handle, dbName };
-		if ( isKnown() )
-			return;
-
-		alone = std::unique_lock<std::mutex>( aloneMutex );
-		if ( isKnown() )
-			alone.unlock();
+#if PREPARE_FIRST_USE
+	return GDS->_master->getUtilInterface()->getClientVersion() >> 8 == 3;
+#else
+	return false;
 #endif
+}
+
+static void useInterfaces( CFbDll * GDS, IAttachment * database )
+{
+	IMaster * master = GDS->_master;
+	ThrowStatusWrapper status( GDS->_status );
+	IXpbBuilder * tpb = nullptr;
+	ITransaction * transaction = nullptr;
+	IBlob * blob = nullptr;
+	IStatement * statement = nullptr;
+	IMessageMetadata * input = nullptr;
+	IMessageMetadata * output = nullptr;
+	IMetadataBuilder * builder = nullptr;
+	IResultSet * rows = nullptr;
+
+	// Not worth an error: the program can still use the connection
+	try
+	{
+		tpb = master->getUtilInterface()->getXpbBuilder( &status, IXpbBuilder::TPB, NULL, 0 );
+		tpb->insertTag( &status, isc_tpb_read );
+		tpb->insertTag( &status, isc_tpb_nowait );
+		tpb->insertTag( &status, isc_tpb_read_committed );
+		tpb->insertTag( &status, isc_tpb_rec_version );
+		transaction = database->startTransaction( &status, tpb->getBufferLength( &status ), tpb->getBuffer( &status ) );
+
+		statement = database->prepare( &status, transaction, 0, "SELECT 1 FROM RDB$DATABASE", SQL_DIALECT_V6,
+			IStatement::PREPARE_PREFETCH_METADATA );
+		input = statement->getInputMetadata( &status );
+		output = statement->getOutputMetadata( &status );
+		builder = output->getBuilder( &status );
+		std::vector<unsigned char> row( output->getMessageLength( &status ) + 1 );
+		rows = statement->openCursor( &status, transaction, input, NULL, output, 0 );
+		rows->fetchNext( &status, row.data() );
+		rows->close( &status );
+		rows = nullptr;
+		statement->free( &status );
+		statement = nullptr;
+
+		ISC_QUAD id;
+		blob = database->createBlob( &status, transaction, &id, 0, NULL );
+		blob->putSegment( &status, 1, "x" );
+		blob->close( &status );
+		blob = nullptr;
+		blob = database->openBlob( &status, transaction, &id, 0, NULL );
+		blob->close( &status );
+		blob = nullptr;
+
+		transaction->commit( &status );
+		transaction = nullptr;
+	}
+	catch( const FbException& )
+	{
 	}
 
-	void complete( CFbDll * client, IAttachment * database )
+	if ( rows ) rows->release();
+	if ( builder ) builder->release();
+	if ( output ) output->release();
+	if ( input ) input->release();
+	if ( statement ) statement->release();
+	if ( blob ) blob->release();
+	if ( transaction )
 	{
-#ifdef _WINDOWS
-		if ( !alone.owns_lock() || !useEveryObject( client, database ) )
-			return;
-
-		// If the library were unloaded, its tables would be filled again.
-		HMODULE pinned;
-		GetModuleHandleExA( GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
-			(LPCSTR)client->_get_master_interface, &pinned );
-
-		std::lock_guard<std::mutex> guard( knownMutex );
-		known.insert( key );
-#endif
+		CheckStatusWrapper ignored( GDS->_status );
+		transaction->rollback( &ignored );
+		if ( ignored.getState() & IStatus::STATE_ERRORS )
+			transaction->release();
 	}
-
-#ifdef _WINDOWS
-private:
-	bool isKnown()
-	{
-		std::lock_guard<std::mutex> guard( knownMutex );
-		return known.count( key ) != 0;
-	}
-
-	static bool useEveryObject( CFbDll * client, IAttachment * database )
-	{
-		ThrowStatusWrapper status( client->_status );
-		ITransaction * transaction = nullptr;
-		IStatement * statement = nullptr;
-		IMessageMetadata * input = nullptr;
-		IMessageMetadata * output = nullptr;
-		IMetadataBuilder * builder = nullptr;
-		IMessageMetadata * built = nullptr;
-		IResultSet * cursor = nullptr;
-		IBlob * blob = nullptr;
-		bool done = false;
-
-		try
-		{
-			transaction = database->startTransaction( &status, 0, nullptr );
-			statement = database->prepare( &status, transaction, 0,
-				"select cast('x' as blob) from rdb$database", SQL_DIALECT_V6, IStatement::PREPARE_PREFETCH_METADATA );
-			input = statement->getInputMetadata( &status );
-			output = statement->getOutputMetadata( &status );
-			builder = output->getBuilder( &status );
-			built = builder->getMetadata( &status );
-
-			std::vector<unsigned char> row( output->getMessageLength( &status ) );
-			cursor = statement->openCursor( &status, transaction, input, nullptr, output, 0 );
-			if ( cursor->fetchNext( &status, row.data() ) == IStatus::RESULT_OK )
-			{
-				ISC_QUAD id;
-				memcpy( &id, row.data() + output->getOffset( &status, 0 ), sizeof (id) );
-				blob = database->openBlob( &status, transaction, &id, 0, nullptr );
-				char text [8];
-				unsigned length = 0;
-				blob->getSegment( &status, sizeof (text), text, &length );
-				blob->close( &status );
-				blob = nullptr;
-			}
-			cursor->close( &status );
-			cursor = nullptr;
-			statement->free( &status );
-			statement = nullptr;
-
-			statement = database->prepare( &status, transaction, 0,
-				"execute block as begin end", SQL_DIALECT_V6, 0 );
-			statement->execute( &status, transaction, nullptr, nullptr, nullptr, nullptr );
-			statement->free( &status );
-			statement = nullptr;
-
-			transaction->rollback( &status );
-			transaction = nullptr;
-			done = true;
-		}
-		catch ( const FbException & )
-		{
-			// The connection is good. The next one will try again.
-		}
-
-		if ( blob ) blob->release();
-		if ( cursor ) cursor->release();
-		if ( built ) built->release();
-		if ( builder ) builder->release();
-		if ( output ) output->release();
-		if ( input ) input->release();
-		if ( statement ) statement->release();
-		if ( transaction ) transaction->release();
-
-		return done;
-	}
-
-	static std::mutex aloneMutex;
-	static std::mutex knownMutex;
-	static std::set<std::pair<HMODULE, std::string>> known;
-
-	std::pair<HMODULE, std::string> key;
-	std::unique_lock<std::mutex> alone;
-#endif
-};
-
-#ifdef _WINDOWS
-std::mutex FirstUse::aloneMutex;
-std::mutex FirstUse::knownMutex;
-std::set<std::pair<HMODULE, std::string>> FirstUse::known;
-#endif
-
-} // anonymous namespace
+	if ( tpb ) tpb->dispose();
+}
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -220,10 +175,29 @@ Attachment::Attachment()
 	majorFb = 1;
 	minorFb = 0;
 	versionFb = 0;
+	// openDatabase() ends before it sets these when it only drops a database
+	pageSize = 0;
+	overNetwork = false;
+	connectionTimeout = 0;
+	serverBaseLevel = 0;
+	databaseDialect = SQL_DIALECT_V5;
+	quotedIdentifier = true;
+	sensitiveIdentifier = false;
+	autoQuotedIdentifier = false;
+	transactionIsolation = 0;
+	preparedFirstUse = false;
 }
 
 Attachment::~Attachment()
 {
+	if ( preparedFirstUse )
+	{
+		std::lock_guard<std::mutex> lock( firstUseMutex );
+		const auto prepared = preparedConnections.find( { GDS->_Handle, overNetwork } );
+		if ( --prepared->second == 0 )
+			preparedConnections.erase( prepared );
+	}
+
 	if ( GDS && databaseHandle ) {
 
 		ThrowStatusWrapper status( GDS->_status );
@@ -256,8 +230,9 @@ void Attachment::loadClientLiblary( Properties *properties )
 		client = "gds32.dll",
 		clientDefault = "fbclient.dll";
 #elif defined (__APPLE__)
-		client = "libgds.dylib",
-		clientDefault = "libfbclient.dylib";
+		// The Firebird installer puts the library where the loader does not look.
+		client = "libfbclient.dylib",
+		clientDefault = "/Library/Frameworks/Firebird.framework/Libraries/libfbclient.dylib";
 #else
 		client = "libgds.so",
 		clientDefault = "libfbclient.so";
@@ -266,8 +241,6 @@ void Attachment::loadClientLiblary( Properties *properties )
 	GDS = new CFbDll();
 	if ( !GDS->LoadDll (client, clientDefault) )
 	{
-		delete GDS;
-		GDS = NULL;
 		JString text;
 		text.Format ("Unable to connect to data source: library '%s' failed to load", client);
 		throw SQLEXCEPTION( -904, 335544375l, text );
@@ -276,65 +249,70 @@ void Attachment::loadClientLiblary( Properties *properties )
 
 void Attachment::createDatabase(const char *dbName, Properties *properties)
 {
-	if (!GDS)
-		loadClientLiblary(properties);
+	if( !GDS )
+		loadClientLiblary( properties );
 
-	const char* dialect = properties->findValue("dialect", NULL);
-	databaseDialect = dialect && *dialect == '1' ? SQL_DIALECT_V5 : SQL_DIALECT_V6;
-	const char* user = properties->findValue("user", NULL);
-	const char* password = properties->findValue("password", NULL);
-	const char* charset = properties->findValue("charset", NULL);
-	if (!charset) charset = properties->findValue("characterset", NULL);
+	std::string sql = std::string( "CREATE DATABASE '" ) + dbName + "' ";
 
-	const char* pagesize = properties->findValue("pagesize", NULL);
-	int pageBytes = 0;
+	const char *dialect = properties->findValue ("dialect", NULL);
+
+	if ( dialect && *dialect == '1')
+		databaseDialect = SQL_DIALECT_V5;
+	else
+		databaseDialect = SQL_DIALECT_V6;
+
+	const char *user = properties->findValue ("user", NULL);
+
+	if (user && *user)
+		sql += std::string( "USER '" ) + user + "' ";
+
+	const char *password = properties->findValue ("password", NULL);
+
+	if (password && *password)
+		sql += std::string( "PASSWORD '" ) + password + "' ";
+
+	const char *pagesize = properties->findValue ("pagesize", NULL);
+
 	if (pagesize && *pagesize)
-	{
-		if (strspn(pagesize, "0123456789") != strlen(pagesize))
-			throw SQLEXCEPTION(RUNTIME_ERROR, "Invalid database page size");
-		const unsigned long parsed = strtoul(pagesize, NULL, 10);
-		if (parsed != 4096 && parsed != 8192 && parsed != 16384 && parsed != 32768)
-			throw SQLEXCEPTION(RUNTIME_ERROR, "Unsupported database page size");
-		pageBytes = (int)parsed;
-	}
+		sql += std::string( "PAGE_SIZE " ) + pagesize + " ";
 
-	// Pass the path and properties separately. No credentials or identifiers
-	// are interpolated into SQL, and an existing file must never be replaced.
-	ThrowStatusWrapper status(GDS->_status);
+	const char *charset = properties->findValue ("charset", NULL);
+	if ( !charset )
+		charset = properties->findValue ("characterset", NULL);
+
+	if (charset && *charset)
+		sql += std::string( "DEFAULT CHARACTER SET " ) + charset + " ";
+
+	ThrowStatusWrapper status( GDS->_status );
 	try
 	{
-		struct ParametersBlock
-		{
-			IXpbBuilder* value;
-			~ParametersBlock() { value->dispose(); }
-		} block{GDS->_master->getUtilInterface()->getXpbBuilder(&status, IXpbBuilder::DPB, nullptr, 0)};
-		auto* dpb = block.value;
-		dpb->insertInt(&status, isc_dpb_overwrite, 0);
-		dpb->insertInt(&status, isc_dpb_sql_dialect, databaseDialect);
-		if (user && *user) dpb->insertString(&status, isc_dpb_user_name, user);
-		if (password && *password) dpb->insertString(&status, isc_dpb_password, password);
-		if (pageBytes) dpb->insertInt(&status, isc_dpb_page_size, pageBytes);
-		if (charset && *charset)
-		{
-			dpb->insertString(&status, isc_dpb_set_db_charset, charset);
-			dpb->insertString(&status, isc_dpb_lc_ctype, charset);
-		}
-		databaseHandle = GDS->_prov->createDatabase(&status, dbName,
-			dpb->getBufferLength(&status), dpb->getBuffer(&status));
+		databaseHandle =
+			GDS->_master->getUtilInterface()->executeCreateDatabase( &status, (unsigned)sql.length(), sql.c_str(), databaseDialect, nullptr );
 	}
-	catch (const FbException& error)
+	catch( const FbException& error )
 	{
-		const ISC_STATUS* v = error.getStatus()->getErrors();
-		throw SQLEXCEPTION(GDS->getSqlCode(v), v[1], getIscStatusText(error.getStatus()));
+		const ISC_STATUS * statusVector = error.getStatus()->getErrors();
+		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ), GDS->getSqlState( statusVector ) );
 	}
 }
 
 void Attachment::openDatabase(const char *dbName, Properties *properties)
 {
+	// The first connections wait for each other, the later ones only while the library is
+	// loaded: that calls its first functions
+	std::unique_lock<std::mutex> alone( firstUseMutex, std::defer_lock );
+#if PREPARE_FIRST_USE
+	alone.lock();
+#endif
+
 	if( !GDS )
 		loadClientLiblary( properties );
 
-	FirstUse firstUse( GDS, dbName );
+	const bool firstUse = needsPreparation( GDS );
+	if ( alone.owns_lock() && ( !firstUse
+			|| preparedConnections.count( { GDS->_Handle, false } ) || preparedConnections.count( { GDS->_Handle, true } ) ) )
+		alone.unlock();
+
 	const char *dialect = properties->findValue ("dialect", NULL);
 
 	isRoles = false;
@@ -344,11 +322,10 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 
 	IUtil* utl = GDS->_master->getUtilInterface();
 	ThrowStatusWrapper throw_status( GDS->_status );
-	auto dispose = []( IXpbBuilder* builder ) { builder->dispose(); };
-	std::unique_ptr<IXpbBuilder, decltype( dispose )> dpb( nullptr, dispose );
+	IXpbBuilder* dpb = nullptr;
 	try
 	{
-		dpb.reset( utl->getXpbBuilder(&throw_status, IXpbBuilder::DPB, NULL, 0) );
+		dpb = utl->getXpbBuilder(&throw_status, IXpbBuilder::DPB, NULL, 0);
 
 		const char *user = properties->findValue ("user", NULL);
 
@@ -403,11 +380,13 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 		if ( !charset )
 			charset = properties->findValue ("characterset", NULL);
 
-		if (charset && *charset)
-		{
-			dpb->insertString(&throw_status, isc_dpb_lc_ctype, charset);
-			charsetCode = findCharsetsCode( charset );
-		}
+		// With NONE, the server passes text on as it is stored, and nobody knows its
+		// character set. That has to be asked for.
+		if (!charset || !*charset)
+			charset = "UTF8";
+
+		dpb->insertString(&throw_status, isc_dpb_lc_ctype, charset);
+		charsetCode = findCharsetsCode( charset );
 
 		const char *property = properties->findValue ("databaseAccess", NULL);
 
@@ -439,8 +418,9 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 	}
 	catch( const FbException& error )
 	{
+		if( dpb ) dpb->dispose();
 		const ISC_STATUS * statusVector = error.getStatus()->getErrors();
-		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ) );
+		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ), GDS->getSqlState( statusVector ) );
 	}
 
 	CheckStatusWrapper check_status( GDS->_status );
@@ -448,7 +428,8 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 	databaseHandle =
 		GDS->_prov->attachDatabase( &check_status, dbName, dpb->getBufferLength(&check_status), dpb->getBuffer(&check_status) );
 
-	dpb.reset();
+	dpb->dispose();
+	dpb = nullptr;
 
 	if ( check_status.getState() & IStatus::STATE_ERRORS )
 	{
@@ -477,27 +458,26 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 					break;
 				}
 
-				throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], text );
+				throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], text, GDS->getSqlState( statusVector ) );
 			}
 		}
 		else
-			throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( &check_status ) );
+			throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( &check_status ), GDS->getSqlState( statusVector ) );
 	}
 	else if ( databaseAccess == DROP_DB )
 	{
 		try
 		{
 			databaseHandle->dropDatabase( &throw_status );
+			databaseHandle = nullptr;	// it is released with that
 		}
 		catch( const FbException& error )
 		{
 			const ISC_STATUS * statusVector = error.getStatus()->getErrors();
-			throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ) );
+			throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ), GDS->getSqlState( statusVector ) );
 		}
 		return;
 	}
-
-	firstUse.complete( GDS, databaseHandle );
 
 	char result [2048];
 	databaseDialect = SQL_DIALECT_V5;
@@ -507,40 +487,34 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 
 	if( ( check_status.getState() & IStatus::STATE_ERRORS ) == 0 )
 	{
-		for ( InfoReader info( result, sizeof (result) ); info.next(); )
+		for (auto p = result; p < result + sizeof (result) && *p != isc_info_end && *p != isc_info_truncated;)
 		{
-			const char * const p = info.data;
-			const char * const last = p + info.length;
-
-			// Text that starts with its length in one byte
-			auto textAt = [last]( const char * from ) -> JString
-			{
-				if ( from >= last )
-					return JString();
-				return JString( from + 1, (int)(std::min)( (ptrdiff_t)(unsigned char)*from, last - from - 1 ) );
-			};
-
-			switch ( info.item )
+			char item = *p++;
+			int length = GDS->_vax_integer (p, 2);
+			p += 2;
+			switch (item)
 			{
 			case isc_info_db_id:
 				{
-					databaseNameFromServer = textAt( p + 1 );
-					databaseServerName = textAt( p + 2 + databaseNameFromServer.length() );
+					char * next = p + 2 + *( p + 1 );
+
+					databaseNameFromServer.Format( "%.*s", *( p + 1 ), p + 2 );
+					databaseServerName.Format( "%.*s", *next, next + 1 );
 				}
 				break;
 
 			case isc_info_db_sql_dialect:
-				databaseDialect = info.number();
+				databaseDialect = GDS->_vax_integer (p, length);
 				break;
 			
 			case isc_info_base_level:
-				serverBaseLevel = info.number();
+				serverBaseLevel = GDS->_vax_integer (p, length);
 				break;
 
 			case isc_info_user_names:
 				if ( userAccess.IsEmpty() )
 				{
-					userName = textAt( p );
+					userName = JString ( p + 1, (int)*p );
 					userAccess = userName;
 					userType = 8;
 				}
@@ -548,12 +522,12 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 
 			case isc_info_firebird_version:
 				{
+					// One text of the engine. Over a network, the server and the client add theirs.
+					overNetwork = length > 0 && (unsigned char)*p > 1;
 					int level = 0;
-					if ( info.length < 2 )
-						break;
-					const char * start = p + 2;
-					const char * beg = start;
-					const char * end = beg + (std::min)( (ptrdiff_t)(unsigned char)p [1], last - beg );
+					char * start = p + 2;
+					char * beg = start;
+					char * end = beg + p [1];
 					
 					while ( beg < end )
 					{
@@ -563,17 +537,17 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 							{
 							case 1:
 								majorFb = atoi(beg);
-								while( ++beg < end && *beg != '.' );
+								while( *++beg != '.' );
 								break;
 							case 2:
 								minorFb = atoi(beg);
-								while( ++beg < end && *beg != '.' );
+								while( *++beg != '.' );
 								break;
 							default:
 								versionFb = atoi(beg);
-								while( beg < end && ( *beg >= '0' && *beg <= '9' || *beg == ' ' ) )
+								while( *beg >= '0' && *beg <= '9' || *beg == ' ')
 									beg++;
-								if ( beg < end && *beg == '.' )
+								if ( *beg == '.' )
 									break;
 								beg = end;
 								break;
@@ -591,12 +565,10 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 					JString productName;
 					int level = 0;
 					int major = 0, minor = 0, version = 0;
-					if ( info.length < 2 )
-						break;
-					const char * start = p + 2;
-					const char * beg = start;
-					const char * end = beg + (std::min)( (ptrdiff_t)(unsigned char)p [1], last - beg );
-					const char * tmp = NULL;
+					char * start = p + 2;
+					char * beg = start;
+					char * end = beg + p [1];
+					char * tmp = NULL;
 					
 					while ( beg < end )
 					{
@@ -607,25 +579,25 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 							case 1:
 								tmp = beg;
 								major = atoi(beg);
-								while( ++beg < end && *beg != '.' );
+								while( *++beg != '.' );
 								break;
 							case 2:
 								minor = atoi(beg);
-								while( ++beg < end && *beg != '.' );
+								while( *++beg != '.' );
 								break;
 							default: // Firebird (##.##.##.####) and Yaffil(##.##.####)
 								version = atoi(beg);
-								while( beg < end && ( *beg >= '0' && *beg <= '9' || *beg == ' ' ) )
+								while( *beg >= '0' && *beg <= '9' || *beg == ' ')
 									beg++;
-								if ( beg < end && *beg == '.' )
+								if ( *beg == '.' )
 									break;
 								if ( beg < end )
 								{
 									productName = JString( beg, end - beg );
 
-									const char *endBeg = beg;
+									char *endBeg = beg;
 
-									while( endBeg < end && *endBeg != ' ' )
+									while( *endBeg != ' ' )
 										endBeg++;
 
 									databaseProductName = JString( beg, endBeg - beg );
@@ -667,9 +639,10 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 				break;
 
 			case isc_info_page_size:
-				pageSize = info.number();
+				pageSize = GDS->_vax_integer (p, length);
 				break;
 			}
+			p += length;
 		}
 	}
 	
@@ -737,6 +710,17 @@ void Attachment::openDatabase(const char *dbName, Properties *properties)
 		dsn = property;
 
 	checkAdmin();
+
+	if ( firstUse && databaseHandle )
+	{
+		if ( !alone.owns_lock() )
+			alone.lock();
+		int & connections = preparedConnections[ { GDS->_Handle, overNetwork } ];
+		if ( !connections )
+			useInterfaces( GDS, databaseHandle );
+		++connections;
+		preparedFirstUse = true;
+	}
 }
 
 void Attachment::addRef()
@@ -762,7 +746,12 @@ int Attachment::getDatabaseDialect()
 
 void Attachment::checkAdmin()
 {
-	admin = !strcasecmp( (const char *)userName, "SYSDBA" );
+	QUAD adm1 = (QUAD)71752869960019.0;
+	QUAD adm2 = (QUAD)107075219978611.0;
+	QUAD user = (QUAD)0;
+	memcpy((void *)&user,(const char *)userName,6);
+
+	admin = user == adm1 || user == adm2;
 
 	if ( admin )
 	{

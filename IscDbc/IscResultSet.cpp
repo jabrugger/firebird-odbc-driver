@@ -64,9 +64,6 @@ IscResultSet::~IscResultSet()
 	{
 		fprintf (stdout, "Failed while deleting IscResultSet (exception: \"%s\")\n", ex.what()); 
 	}
-	catch ( ... )
-	{
-	}
 }
 
 StatementMetaData* IscResultSet::getMetaData()
@@ -269,22 +266,19 @@ void IscResultSet::close()
 
 	if (statement)
 	{
-		// detach and release the statement even if deleteResultSet() throws
-		// (e.g. closing a cursor whose transaction was already committed on
-		// Firebird 3): the reference must be dropped so the statement is not
-		// leaked, and this result set must not keep a dangling pointer.
-		IscStatement* stmt = statement;
+		// Closing the cursor can fail, but the statement must be released once
+		IscStatement *closing = statement;
 		statement = NULL;
 		try
 		{
-			stmt->deleteResultSet (this);
-			stmt->release();
+			closing->deleteResultSet (this);
 		}
 		catch (...)
 		{
-			stmt->release();
+			closing->release();
 			throw;
 		}
+		closing->release();
 	}
 }
 
@@ -398,7 +392,7 @@ void IscResultSet::setNull(int index)
 
 const char* IscResultSet::getString(int id)
 {
-	return getValue (id)->getString(conversions ? conversions + id - 1 : NULL);
+	return getValue (id)->getString(conversions + id - 1);
 }
 
 

@@ -1,5 +1,4 @@
-// Text of arrays: the closing brace, sizes and the scale of the elements.
-// From FirebirdSQL/firebird-odbc-driver #343 and #346.
+// Reading array columns: large, empty, BIGINT and quoted elements.
 #include "test_helpers.h"
 #include <cstring>
 #include <sstream>
@@ -63,6 +62,31 @@ protected:
         return ret;
     }
 };
+
+TEST_F(ArrayReadingTest, LargeArrayIsReadWhole) {
+    ExecDirect("CREATE TABLE ODBC_TEST_ARR (A CHAR(1000)[100])");
+    ASSERT_TRUE(SQL_SUCCEEDED(InsertText("{'a','b'}"))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    const std::string text = FirstColumn("SELECT A FROM ODBC_TEST_ARR");
+    EXPECT_GT(text.size(), 100000u);
+    EXPECT_EQ(text.substr(0, 4), "{'a ");
+}
+
+TEST_F(ArrayReadingTest, EmptyFirstElementAndBigintElements) {
+    ExecDirect("CREATE TABLE ODBC_TEST_ARR (A VARCHAR(10)[2])");
+    ASSERT_TRUE(SQL_SUCCEEDED(InsertText("{'','b'}"))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_EQ(FirstColumn("SELECT A FROM ODBC_TEST_ARR"), "{'','b'}");
+    ExecDirect("DROP TABLE ODBC_TEST_ARR");
+    ExecDirect("CREATE TABLE ODBC_TEST_ARR (A BIGINT[2])");
+    ASSERT_TRUE(SQL_SUCCEEDED(InsertText("{5000000000,-5000000000}"))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_EQ(FirstColumn("SELECT A FROM ODBC_TEST_ARR"), "{5000000000,-5000000000}");
+}
+
+TEST_F(ArrayReadingTest, ApostrophesInArrayElementsRoundTrip) {
+    ExecDirect("CREATE TABLE ODBC_TEST_ARR (A VARCHAR(10)[2])");
+    ASSERT_TRUE(SQL_SUCCEEDED(InsertText("{'O''Brien','b'}"))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_EQ(FirstColumn("SELECT A[1] FROM ODBC_TEST_ARR"), "O'Brien");
+    EXPECT_EQ(FirstColumn("SELECT A FROM ODBC_TEST_ARR"), "{'O''Brien','b'}");
+}
 
 TEST_F(ArrayReadingTest, ClosingBraceIsNotPartOfTheLastElement) {
     ExecDirect("CREATE TABLE ODBC_TEST_ARR (A VARCHAR(10)[3])");
@@ -161,6 +185,7 @@ TEST_F(ArrayReadingTest, DecimalElementsAreRoundedLikeTheServer) {
         ExecIgnoreError("DELETE FROM ODBC_TEST_ARR");
         ASSERT_TRUE(SQL_SUCCEEDED(InsertDecimal("L", ("{" + std::string(number) + "}").c_str()))) << number;
         ExecDirect(("UPDATE ODBC_TEST_ARR SET N = CAST('" + std::string(number) + "' AS NUMERIC(9,2))").c_str());
+        // Firebird 6 snapshots describe L[1] itself without its scale.
         EXPECT_EQ(FirstColumn("SELECT CAST(L[1] AS NUMERIC(9,2)) FROM ODBC_TEST_ARR"),
                   FirstColumn("SELECT N FROM ODBC_TEST_ARR")) << number;
     }

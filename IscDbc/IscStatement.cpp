@@ -84,7 +84,6 @@
 #include "IscDbc.h"
 #include "ListParamTransaction.h"
 #include "IscStatement.h"
-#include "InfoReader.h"
 #include "IscResultSet.h"
 #include "IscConnection.h"
 #include "Attachment.h"
@@ -129,13 +128,7 @@ IscStatement::IscStatement(IscConnection *connect) :
 IscStatement::~IscStatement()
 {
 	FOR_OBJECTS (IscResultSet*, resultSet, &resultSets)
-		try
-		{
-			resultSet->close();
-		}
-		catch (...)
-		{
-		}
+		resultSet->close();
 	END_FOR;
 
 	try
@@ -156,6 +149,7 @@ IscStatement::~IscStatement()
 
 void IscStatement::rollbackLocal()
 {
+	IscConnection::Uninterruptible protect( connection );
 	InfoTransaction	&tr = transactionInfo;
 
 	if ( tr.transactionHandle )
@@ -180,6 +174,7 @@ void IscStatement::rollbackLocal()
 
 void IscStatement::commitLocal()
 {
+	IscConnection::Uninterruptible protect( connection );
 	InfoTransaction	&tr = transactionInfo;
 
 	if ( tr.transactionHandle )
@@ -329,6 +324,9 @@ ITransaction* IscStatement::startTransaction()
 		if ( tr->transactionHandle )
 			return tr->transactionHandle;
 	}
+
+	if ( !connection->databaseHandle )
+		throw SQLEXCEPTION( CONNECTION_ERROR, "There is no database, the connection dropped it" );
 
 	IUtil* utl    = connection->GDS->_master->getUtilInterface();
 	IXpbBuilder* tpb = nullptr;
@@ -487,13 +485,7 @@ int	IscStatement::getQueryTimeout()
 
 void IscStatement::cancel()
 {
-	// The executing thread is already using the connection status vector.
-	CheckStatusWrapper status(connection->GDS->_master->getStatus());
-	connection->databaseHandle->cancelOperation(&status, fb_cancel_raise);
-	const bool failed = (status.getState() & IStatus::STATE_ERRORS) != 0;
-	status.dispose();
-	if (failed)
-		throw SQLEXCEPTION(RUNTIME_ERROR, "Unable to cancel operation");
+	connection->cancelOperation();
 }
 
 ResultList* IscStatement::search(const char * searchString)
@@ -662,6 +654,8 @@ bool IscStatement::execute()
 	if ( isActiveSelect() && connection->transactionInfo.autoCommit && resultSets.isEmpty() )
 		clearSelect();
 
+	connection->checkCancelled();
+
 	ThrowStatusWrapper status( connection->GDS->_status );
 	try
 	{
@@ -672,6 +666,7 @@ bool IscStatement::execute()
 		auto* _imeta = inputSqlda.useExecBufferMeta ? inputSqlda.execMeta   : inputSqlda.meta;
 		auto& _ibuf  = inputSqlda.useExecBufferMeta ? inputSqlda.execBuffer : inputSqlda.buffer;
 
+		IscConnection::Execution execution( connection );
 		if( openCursor == false )
 		{
 			statementHandle->execute( &status, transHandle, _imeta, _ibuf.data(), NULL, NULL);
@@ -693,7 +688,20 @@ bool IscStatement::execute()
 
 	resultsCount		= 1;
 	resultsSequence		= 0;
-	int statementType	= getUpdateCounts();
+	int statementType	= 0;
+
+	try
+	{
+		statementType = getUpdateCounts();
+	}
+	catch ( const SQLException& )
+	{
+		// It is reported as failed, for example as cancelled. So nothing of it may stay.
+		if ( connection->transactionInfo.autoCommit )
+			connection->rollbackAuto();
+		clearSelect();
+		throw;
+	}
 
 	if ( isActiveSelect() )
 		typeStmt = stmtNone;
@@ -745,6 +753,8 @@ bool IscStatement::execute()
 
 bool IscStatement::executeProcedure()
 {
+	connection->checkCancelled();
+
 	ThrowStatusWrapper status( connection->GDS->_status );
 	try
 	{
@@ -755,6 +765,7 @@ bool IscStatement::executeProcedure()
 		auto* _imeta = inputSqlda.useExecBufferMeta ? inputSqlda.execMeta   : inputSqlda.meta;
 		auto& _ibuf  = inputSqlda.useExecBufferMeta ? inputSqlda.execBuffer : inputSqlda.buffer;
 
+		IscConnection::Execution execution( connection );
 		statementHandle->execute( &status, transHandle,
 		                          _imeta, _ibuf.data(),
 		                          outputSqlda.meta, outputSqlda.buffer.data() );
@@ -768,7 +779,17 @@ bool IscStatement::executeProcedure()
 
 	resultsCount		= 1;
 	resultsSequence		= 0;
-	getUpdateCounts();
+
+	try
+	{
+		getUpdateCounts();
+	}
+	catch ( const SQLException& )
+	{
+		if ( connection->transactionInfo.autoCommit )
+			connection->rollbackAuto();
+		throw;
+	}
 
 	return outputSqlda.getColumnCount() > 0;
 }
@@ -798,9 +819,307 @@ void IscStatement::rollbackAutoProcedure()
 		connection->rollbackAuto();
 }
 
+//////////////////////////////////////////////////////////////////////
+// Batches: the sets of a parameter array go to the server together instead of
+// with one round trip each. The values are collected here first, because the
+// conversions give every text parameter the length of its current value, while
+// all sets of a batch share one message format.
+//////////////////////////////////////////////////////////////////////
+
+static const size_t MAX_BATCH_BYTES = 8 * 1024 * 1024;	// the server accepts 16 MB by default
+static const unsigned MAX_VARYING_LENGTH = 32765;
+static const short BATCH_NULL = -1;
+
+static unsigned getDataLength( const SqlProperties& properties )
+{
+	return properties.sqllen + ( properties.sqltype == SQL_VARYING ? sizeof( short ) : 0 );
+}
+
+bool IscStatement::canBatch()
+{
+	if ( connection->batchUnsupported || !isActiveModify() || outputSqlda.getColumnCount() || !inputSqlda.getColumnCount() )
+		return false;
+
+	for ( const auto& var : inputSqlda.sqlvar )
+	{
+		const short type = var.orgSqlProperties.sqltype;
+		if ( type == SQL_BLOB || type == SQL_ARRAY || type == SQL_QUAD || var.replaceForParamArray )
+			return false;
+	}
+
+	return true;
+}
+
+void IscStatement::clearBatch()
+{
+	batchColumns.clear();
+	batchValues.clear();
+	batchData.clear();
+}
+
+// Takes over the current input values. Returns false, and changes nothing, if they
+// don't fit to the sets that are already there.
+bool IscStatement::addBatchSet()
+{
+	const auto& vars = inputSqlda.sqlvar;
+	const size_t numberSets = batchValues.size() / vars.size();
+	std::vector<BatchColumn> columns = batchColumns;
+	size_t messageLength = 0;
+
+	columns.resize( vars.size() );
+
+	for ( size_t n = 0; n < vars.size(); ++n )
+	{
+		const auto& var = vars[n];
+		BatchColumn& column = columns[n];
+
+		if ( *var.sqlind != BATCH_NULL )
+		{
+			if ( var.sqltype == SQL_BLOB || var.sqltype == SQL_ARRAY || var.sqltype == SQL_QUAD )
+				return false;
+
+			if ( !column.hasValue )
+			{
+				column.properties = var;
+				column.hasValue = true;
+			}
+			else if ( !( column.properties == var ) )
+			{
+				SqlProperties& common = column.properties;
+
+				if ( common.sqltype != SQL_TEXT || var.sqltype != SQL_TEXT || common.sqlsubtype != var.sqlsubtype
+					|| common.sqlcharset != var.sqlcharset )
+					return false;
+
+				common.sqllen = MAX( common.sqllen, var.sqllen );
+				column.varying = true;
+				if ( common.sqllen > MAX_VARYING_LENGTH )
+					return false;
+			}
+		}
+
+		// with room for the length, the NULL flag and the alignment
+		messageLength += ( column.hasValue ? column.properties.sqllen : var.orgSqlProperties.sqllen ) + 16;
+	}
+
+	if ( numberSets && ( numberSets + 1 ) * messageLength > MAX_BATCH_BYTES )
+		return false;
+
+	batchColumns.swap( columns );
+
+	for ( const auto& var : vars )
+	{
+		BatchValue value { batchData.size(), 0, *var.sqlind == BATCH_NULL };
+		if ( !value.isNull )
+		{
+			value.length = getDataLength( var );
+			batchData.insert( batchData.end(), var.sqldata, var.sqldata + value.length );
+		}
+		batchValues.push_back( value );
+	}
+
+	return true;
+}
+
+// Executes the collected sets in their order, up to the first one that fails. Its
+// error is thrown. batchCounts then has an entry for each set before it.
+// The caller commits.
+void IscStatement::executeBatch()
+{
+	struct Resources
+	{
+		IscConnection*			connection;
+		IMetadataBuilder*		builder = nullptr;
+		IMessageMetadata*		metadata = nullptr;
+		IXpbBuilder*			options = nullptr;
+		IBatch*					batch = nullptr;
+		IBatchCompletionState*	result = nullptr;
+		IStatus*				setStatus = nullptr;
+
+		explicit Resources( IscConnection* connect ) : connection( connect ) {}
+
+		// If a cancel stopped this, the server would keep the batch open and refuse
+		// every later batch of the statement
+		void releaseBatch()
+		{
+			if ( !batch )
+				return;
+			IscConnection::Uninterruptible protect( connection );
+			batch->release();
+			batch = nullptr;
+		}
+
+		~Resources()
+		{
+			if ( setStatus ) setStatus->dispose();
+			if ( result ) result->dispose();
+			releaseBatch();
+			if ( options ) options->dispose();
+			if ( metadata ) metadata->release();
+			if ( builder ) builder->release();
+		}
+	} use( connection );
+
+	const size_t numberColumns = batchColumns.size();
+	const size_t numberSets = numberColumns ? batchValues.size() / numberColumns : 0;
+
+	batchCounts.clear();
+	if ( !numberSets )
+		return;
+
+	ThrowStatusWrapper status( connection->GDS->_status );
+
+	try
+	{
+		ITransaction* transaction = startTransaction();
+
+		// The message format for all sets
+		use.builder = inputSqlda.meta->getBuilder( &status );
+		for ( unsigned n = 0; n < numberColumns; ++n )
+		{
+			BatchColumn& column = batchColumns[n];
+			SqlProperties& properties = column.properties;
+
+			if ( !column.hasValue )
+				properties = inputSqlda.sqlvar[n].orgSqlProperties;
+			if ( column.varying )
+				properties.sqltype = SQL_VARYING;
+
+			const bool isText = properties.sqltype == SQL_TEXT || properties.sqltype == SQL_VARYING;
+			use.builder->setType( &status, n, properties.sqltype );
+			use.builder->setSubType( &status, n, isText ? 0 : properties.sqlsubtype );
+			use.builder->setCharSet( &status, n, properties.sqlcharset );
+			use.builder->setScale( &status, n, properties.sqlscale );
+			use.builder->setLength( &status, n, properties.sqllen );
+		}
+		use.metadata = use.builder->getMetadata( &status );
+
+		// Batches, and the length that they need, are new in Firebird 4
+		size_t messageLength = 0;
+		try
+		{
+			messageLength = use.metadata->getAlignedLength( &status );
+		}
+		catch ( const FbException& error )
+		{
+			if ( error.getStatus()->getErrors()[1] != isc_interface_version_too_old )
+				throw;
+			connection->batchUnsupported = true;
+			const size_t alignment = 8;
+			messageLength = ( use.metadata->getMessageLength( &status ) + alignment - 1 ) / alignment * alignment;
+		}
+		std::vector<char> messages( messageLength * numberSets );
+
+		for ( unsigned n = 0; n < numberColumns; ++n )
+		{
+			const unsigned offset = use.metadata->getOffset( &status, n );
+			const unsigned offsetNull = use.metadata->getNullOffset( &status, n );
+
+			for ( size_t set = 0; set < numberSets; ++set )
+			{
+				const BatchValue& value = batchValues[set * numberColumns + n];
+				char *message = &messages[set * messageLength];
+				const short nullFlag = value.isNull ? BATCH_NULL : 0;
+
+				memcpy( message + offsetNull, &nullFlag, sizeof( nullFlag ) );
+				if ( value.isNull || !value.length )
+					continue;
+
+				char *to = message + offset;
+				if ( batchColumns[n].varying )
+				{
+					const unsigned short length = (unsigned short)value.length;
+					memcpy( to, &length, sizeof( length ) );
+					to += sizeof( length );
+				}
+				memcpy( to, &batchData[value.offset], value.length );
+			}
+		}
+
+		try
+		{
+			if ( !connection->batchUnsupported )
+			{
+				use.options = connection->GDS->_master->getUtilInterface()->getXpbBuilder( &status, IXpbBuilder::BATCH, NULL, 0 );
+				use.options->insertInt( &status, IBatch::TAG_RECORD_COUNTS, 1 );
+				use.batch = statementHandle->createBatch( &status, use.metadata,
+					use.options->getBufferLength( &status ), use.options->getBuffer( &status ) );
+			}
+		}
+		catch ( const FbException& error )
+		{
+			// Batches need Firebird 4 on both sides. Other reasons concern this statement only.
+			const ISC_STATUS code = error.getStatus()->getErrors()[1];
+			if ( code == isc_wish_list || code == isc_interface_version_too_old )
+				connection->batchUnsupported = true;
+		}
+
+		if ( !use.batch )
+		{
+			for ( size_t set = 0; set < numberSets; ++set )
+			{
+				connection->checkCancelled();
+				{
+					IscConnection::Execution execution( connection );
+					statementHandle->execute( &status, transaction, use.metadata, &messages[set * messageLength], NULL, NULL );
+				}
+				try
+				{
+					getUpdateCounts();
+					batchCounts.push_back( summaryUpdateCount );
+				}
+				catch ( const SQLException& )
+				{
+					// A cancel or a timeout came after this set was done. It counts for
+					// the next one. Without a next one, it came too late.
+					batchCounts.push_back( IBatchCompletionState::SUCCESS_NO_INFO );
+					if ( set + 1 < numberSets )
+						throw;
+				}
+			}
+		}
+		else
+		{
+			connection->checkCancelled();
+			use.batch->add( &status, (unsigned)numberSets, messages.data() );
+			use.result = use.batch->execute( &status, transaction );
+
+			const unsigned failed = use.result->findError( &status, 0 );
+			const size_t finished = failed == IBatchCompletionState::NO_MORE_ERRORS ? numberSets : failed;
+
+			for ( size_t set = 0; set < finished; ++set )
+				batchCounts.push_back( use.result->getState( &status, (unsigned)set ) );
+
+			if ( finished < numberSets )
+			{
+				use.setStatus = connection->GDS->_master->getStatus();
+				use.result->getStatus( &status, use.setStatus, failed );
+				THROW_ISC_EXCEPTION( connection, use.setStatus );
+			}
+
+			use.releaseBatch();
+		}
+	}
+	catch ( const FbException& error )
+	{
+		THROW_ISC_EXCEPTION( connection, error.getStatus() );
+	}
+
+	resultsCount = 1;
+	resultsSequence = 0;
+	clearBatch();
+}
+
 void IscStatement::clearResults()
 {
-	// Retained for the Statement interface. Preparing a statement does not reset the handle here.
+#if 0
+	openCursor = false;
+	typeStmt = stmtNone;
+	closeFbResultSet();
+	freeStatementHandle();
+	inputSqlda.clearSqlda();
+	outputSqlda.clearSqlda();
+#endif
 }
 
 int IscStatement::objectVersion()
@@ -811,7 +1130,9 @@ int IscStatement::objectVersion()
 int IscStatement::getUpdateCounts()
 {
 	char buffer [128];
-	ThrowStatusWrapper status( connection->GDS->_status );
+	CFbDll * GDS = connection->GDS;
+
+	ThrowStatusWrapper status( GDS->_status );
 	try
 	{
 		statementHandle->getInfo( &status, 
@@ -826,34 +1147,44 @@ int IscStatement::getUpdateCounts()
 	int statementType = 0;
 	int insertCount = 0, updateCount = 0, deleteCount = 0;
 
-	for ( InfoReader info( buffer, sizeof( buffer ) ); info.next(); )
+	for (char *p = buffer; *p != isc_info_end;)
 	{
-		switch ( info.item )
+		char item = *p++;
+		int length = GDS->_vax_integer (p, 2);
+		p += 2;
+		switch (item)
 		{
 		case isc_info_sql_records:
-			for ( InfoReader records( info.data, info.length ); records.next(); )
 			{
-				switch ( records.item )
+				for (char *q = p; *q != isc_info_end;)
 				{
-				case isc_info_req_insert_count:
-					insertCount = records.number();
-					break;
+					char item = *q++;
+					int l = GDS->_vax_integer (q, 2);
+					q += 2;
+					switch (item)
+					{
+					case isc_info_req_insert_count:
+						insertCount = GDS->_vax_integer (q, l);
+						break;
 
-				case isc_info_req_delete_count:
-					deleteCount = records.number();
-					break;
+					case isc_info_req_delete_count:
+						deleteCount = GDS->_vax_integer (q, l);
+						break;
 
-				case isc_info_req_update_count:
-					updateCount = records.number();
-					break;
+					case isc_info_req_update_count:
+						updateCount = GDS->_vax_integer (q, l);
+						break;
+					}
+					q += l;
 				}
 			}
 			break;
 
 		case isc_info_sql_stmt_type:
-			statementType = info.number();
+			statementType = GDS->_vax_integer (p, length);
 			break;
 		}
+		p += length;
 	}
 
 	summaryUpdateCount = MAX (insertCount, deleteCount);
@@ -1009,6 +1340,7 @@ void IscStatement::freeStatementHandle()
 {
 	if ( connection && statementHandle )
 	{
+		IscConnection::Uninterruptible protect( connection );
 		ThrowStatusWrapper status( connection->GDS->_status );
 		try {
 			statementHandle->free( &status );
@@ -1026,6 +1358,8 @@ void IscStatement::freeStatementHandle()
 void IscStatement::closeFbResultSet()
 {
 	if( !fbResultSet ) return;
+
+	IscConnection::Uninterruptible protect( connection );
 
 	ThrowStatusWrapper status( connection->GDS->_status );
 	try {

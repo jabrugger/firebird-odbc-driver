@@ -34,7 +34,6 @@
 
 #include <cstring>
 #include <sstream>
-#include <stdexcept>
 
 namespace IscDbcLibrary {
 
@@ -43,7 +42,7 @@ namespace IscDbcLibrary {
 	if ( j = listSupportFunctions.SearchAndInsert( &fn ), j < 0 )																	\
 		listSupportFunctions[~j] = fn																								\
 
-thread_local SupportFunctions supportFn;
+SupportFunctions supportFn;
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -69,7 +68,7 @@ SupportFunctions::SupportFunctions()
     ADD_SUPPORT_FN( STR_FN, SQL_FN_STR_INSERT, 			"INSERT", 			"OVERLAY",			insertTranslator );
     ADD_SUPPORT_FN( STR_FN, SQL_FN_STR_LCASE, 			"LCASE", 			"LOWER",			defaultTranslator);
     ADD_SUPPORT_FN( STR_FN, SQL_FN_STR_LEFT, 			"LEFT", 			"LEFT",				defaultTranslator);
-    ADD_SUPPORT_FN( STR_FN, SQL_FN_STR_LENGTH, 			"LENGTH", "CHAR_LENGTH(TRIM(TRAILING FROM ", wrappedArgumentTranslator);
+    ADD_SUPPORT_FN( STR_FN, SQL_FN_STR_LENGTH, 			"LENGTH", 			"CHAR_LENGTH(TRIM(TRAILING FROM ",	wrappedArgumentTranslator);
     ADD_SUPPORT_FN( STR_FN, SQL_FN_STR_LOCATE, 			"LOCATE", 			"POSITION",			defaultTranslator);
     ADD_SUPPORT_FN( STR_FN, SQL_FN_STR_LOCATE_2, 		"LOCATE_2", 		"LOCATE_2",			defaultTranslator);
     ADD_SUPPORT_FN( STR_FN, SQL_FN_STR_LTRIM, 			"LTRIM", 			"TRIM",				trimTranslator   );
@@ -135,8 +134,7 @@ SupportFunctions::SupportFunctions()
 
 //  System functions
 
-    ADD_SUPPORT_FN( SYS_FN, SQL_FN_SYS_DBNAME, "DATABASE", "RDB$GET_CONTEXT('SYSTEM', 'DB_NAME')", fullreplaceTranslator);
-
+    ADD_SUPPORT_FN( SYS_FN, SQL_FN_SYS_DBNAME, 			"DATABASE", 		"RDB$GET_CONTEXT('SYSTEM', 'DB_NAME')",	fullreplaceTranslator);
     ADD_SUPPORT_FN( SYS_FN, SQL_FN_SYS_DBNAME, 			"DBNAME", 			"DBNAME",			defaultTranslator);
     ADD_SUPPORT_FN( SYS_FN, SQL_FN_SYS_IFNULL, 			"IFNULL", 			"COALESCE",			defaultTranslator);
     ADD_SUPPORT_FN( SYS_FN, SQL_FN_SYS_USERNAME, 		"USER", 			"CURRENT_USER",		fullreplaceTranslator);
@@ -146,9 +144,8 @@ SupportFunctions::SupportFunctions()
     ADD_SUPPORT_FN( CVT_FN, SQL_FN_CVT_CONVERT, 		"CONVERT", 			"CONVERT",			convertTranslator);
 }
 
-void SupportFunctions::translateNativeFunction ( char *&ptIn, char *&ptOut, char *bufferEnd )
+void SupportFunctions::translateNativeFunction ( char *&ptIn, char *&ptOut )
 {
-	outputEnd = bufferEnd;
 	CSupportFunction fn;
 
 	while( *ptIn == ' ' )ptIn++;
@@ -170,23 +167,20 @@ void SupportFunctions::translateNativeFunction ( char *&ptIn, char *&ptOut, char
 	}
 }
 
-void SupportFunctions::checkCapacity(const char *out) const
-{
-	if (lenSqlFn > lenOut || (size_t)(lenOut - lenSqlFn) + lenFbFn >= (size_t)(outputEnd - out))
-		throw std::length_error("Native SQL exceeds translation buffer");
-}
-
 // LENGTH, DAYOFWEEK and DAYOFYEAR wrap one expression in two pairs of parentheses.
-void SupportFunctions::wrappedArgumentTranslator(char*& ptIn, char*& ptOut)
+void SupportFunctions::wrappedArgumentTranslator ( char *&ptIn, char *&ptOut )
 {
 	char *end = ptIn;
 	std::vector<std::string> args;
-	if (!Tokenize(end, args) || args.size() != 1) return;
-	const std::string result = std::string(supportFn->nameFbFn) + args.front() + "))";
-	lenSqlFn = (int)(end + 1 - ptOut);
+
+	if ( !Tokenize ( end, args ) || args.size() != 1 )
+		return;
+
+	const std::string result = std::string ( supportFn->nameFbFn ) + args.front() + "))";
+	lenSqlFn = (int)( end + 1 - ptOut );
 	lenFbFn = (int)result.size();
-	lenOut = (int)strlen(ptOut);
-	writeResult(result.c_str(), ptOut);
+	lenOut = (int)strlen ( ptOut );
+	writeResult ( result.c_str(), ptOut );
 	ptIn = ptOut;
 }
 
@@ -381,10 +375,24 @@ void SupportFunctions::convertTranslator ( char *&ptIn, char *&ptOut )
 
 	end++; // ')'
 
-	const std::string result = " cast(" + std::string(paramValue, lenValue) + " as " + type + ") ";
-	lenSqlFn = (int)(end - ptOut);
-	lenFbFn = (int)result.size();
-	writeResult(result.c_str(), ptOut);
+	memcpy( ptOut, " cast(", 6 ); ptOut += 6 ;
+	memmove( ptOut, paramValue, lenValue ); ptOut += lenValue ;
+	lenOut = (int)strlen ( ptOut );
+
+	lenSqlFn = (int)( end - ptOut );
+// allSize : ' as ' : lentype : ') '
+//             4   + lentype +  2
+	lenSqlType = (int)strlen(type);
+	lenFbFn = 6 + lenSqlType;
+
+	if ( lenSqlFn > lenFbFn )
+		memmove ( ptOut, ptOut + lenSqlFn - lenFbFn, lenOut + lenFbFn - lenSqlFn + 1 );
+	else if ( lenSqlFn < lenFbFn )
+		memmove ( ptOut - lenSqlFn + lenFbFn, ptOut, lenOut + 1 );
+
+	memcpy( ptOut, " as ", 4 ); ptOut += 4 ;
+	memcpy( ptOut, type, lenSqlType ); ptOut += lenSqlType ;
+	memcpy( ptOut, ") ", 2 ); ptOut += 2 ;
 	ptIn = ptOut;
 }
 

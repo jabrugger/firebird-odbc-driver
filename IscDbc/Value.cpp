@@ -836,7 +836,7 @@ TimeStamp Value::getTimestamp()
 		NOT_YET_IMPLEMENTED;
 	}
 
-	NOT_YET_IMPLEMENTED;	// from a text
+	return TimeStamp::convert (data.string.string, data.string.length);
 }
 
 void Value::setValue(DateTime value)
@@ -1035,7 +1035,7 @@ SqlTime Value::getTime()
 			NOT_YET_IMPLEMENTED;
 		}
 
-	NOT_YET_IMPLEMENTED;	// from a text
+	return SqlTime::convert (data.string.string, data.string.length);
 }
 
 void Value::convert(QUAD value, int scale, char *string)

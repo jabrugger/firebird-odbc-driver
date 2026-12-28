@@ -46,22 +46,19 @@ class IscHeadSqlVar : public HeadSqlVar
 	short		*saveSqlind;
 	bool		replaceForParamArray;
 	short		sqlMultiple;
-	int			charsetCode;
 
 public:
 
-	// attrVar changes with each value of a parameter, described does not
-	IscHeadSqlVar( CAttrSqlVar *attrVar, const SqlProperties *described )
+	IscHeadSqlVar( CAttrSqlVar *attrVar )
 	{
 		sqlvar = attrVar;
 		saveSqldata = sqlvar->sqldata;
 		saveSqlind = sqlvar->sqlind;
 		replaceForParamArray = attrVar->replaceForParamArray;
 
-		const bool text = described->sqltype == SQL_TEXT || described->sqltype == SQL_VARYING;
-		charsetCode = text ? described->sqlsubtype & 0xff : 0;
-		sqlMultiple = getCharsetSize( charsetCode );
-		if ( described->sqllen % sqlMultiple )
+		if ( !(sqlvar->sqllen % getCharsetSize( sqlvar->sqlsubtype )) )
+			sqlMultiple = getCharsetSize( sqlvar->sqlsubtype );
+		else
 			sqlMultiple = 1;
 	}
 
@@ -103,16 +100,16 @@ public:
 	inline void	setSqlData ( char* data ) { sqlvar->sqldata = data; }
 
 	inline short	getSqlMultiple () { return sqlMultiple; }
-	int				bytesOfCharacters( const char *text, int length, int characters )
-	{
-		return IscDbcLibrary::bytesOfCharacters( charsetCode, text, length, characters );
-	}
 	inline char *	getSqlData() { return sqlvar->sqldata; }
 	inline short *	getSqlInd() { return sqlvar->sqlind; }
 
 	// Charset id for CHARACTER SET OCTETS, used to identify Firebird's
-	// FB4+ BINARY / VARBINARY types at the wire layer.  Charset id 1 =
-	// OCTETS per the driver's charset table at IscDbc/MultibyteConvert.cpp.
+	// FB4+ BINARY / VARBINARY types at the wire layer.  SqlProperties
+	// carries the charset id in a dedicated `sqlcharset` field (separate
+	// from `sqlsubtype`, which is documented as "BLOBs & Text types only";
+	// see IscDbc/Sqlda.h).  Charset id 1 = OCTETS per the driver's charset
+	// table at IscDbc/MultibyteConvert.cpp and per Firebird's
+	// RDB$CHARACTER_SETS system table.
 	static constexpr unsigned CHARSET_OCTETS = 1;
 
 	// True iff the slot describes a Firebird BINARY(n) — the FB4+ alias for

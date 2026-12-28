@@ -28,7 +28,6 @@
 #include "IscDbc.h"
 #include "IscBlob.h"
 #include "IscStatement.h"
-#include "Sqlda.h"
 #include "IscProceduresResultSet.h"
 #include "IscDatabaseMetaData.h"
 
@@ -46,10 +45,12 @@ IscProceduresResultSet::IscProceduresResultSet(IscDatabaseMetaData *metaData)
 
 void IscProceduresResultSet::getProcedures(const char * catalog, const char * schemaPattern, const char * procedureNamePattern)
 {
-	std::string sql = "";
-	sql.append("select cast( ");
-	sql += literal(catalog);
-	sql.append(" as varchar(255)) as procedure_cat,\n"									// 1
+	char sql[8192] = "";
+	char * pt = sql;
+	addString(pt, "select cast( '");
+	if (catalog && *catalog)
+		addString(pt, getLiteral( catalog ).c_str());
+	addString(pt, "' as varchar(255)) as procedure_cat,\n"									// 1
 				"\tcast (proc.rdb$owner_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as procedure_schem,\n"		// 2
 				"\tcast (proc.rdb$procedure_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as procedure_name,\n"	// 3
 				"\tproc.rdb$procedure_inputs as num_input_params,\n"		// 4
@@ -59,27 +60,29 @@ void IscProceduresResultSet::getProcedures(const char * catalog, const char * sc
 				"\t1 as procedure_type,\n"									// 8 SQL_PT_PROCEDURE
 				"\tproc.rdb$description as remarks_blob\n");				// 9
 
+	char * ptFirst = sql + strlen(sql);
 	const char *sep = " where ";
 
 	if ( addBlr )
-		sql.append(", proc.rdb$procedure_blr\n"); // 10 BLR_PROCEDURE
+		addString(ptFirst, ", proc.rdb$procedure_blr\n"		// 10 BLR_PROCEDURE
+						   ", proc.rdb$procedure_type\n");		// 11
 
-	sql.append("from rdb$procedures proc\n");
+	addString(ptFirst, "from rdb$procedures proc\n");
 
 	if (schemaPattern && *schemaPattern)
 	{
-		expandPattern (sql, " where ","proc.rdb$owner_name", schemaPattern);
+		expandPattern (ptFirst, " where ","proc.rdb$owner_name", schemaPattern, true);
 		sep = " and ";
 	}
 
 	if (procedureNamePattern && *procedureNamePattern)
 	{
-		expandPattern (sql, sep,"proc.rdb$procedure_name", procedureNamePattern);
+		expandPattern (ptFirst, sep,"proc.rdb$procedure_name", procedureNamePattern, true);
 		sep = " and ";
 	}
 
-	sql.append(" order by proc.rdb$procedure_name");
-	prepareStatement (sql.c_str());
+	addString(ptFirst, " order by proc.rdb$procedure_name");
+	prepareStatement (sql);
 	numberColumns = 8;
 }
 
@@ -114,6 +117,10 @@ static int gen_blr(int *user_arg, int /*offset*/, char * string)
 
 bool IscProceduresResultSet::canSelectFromProcedure()
 {
+	// External procedures and some system procedures have no BLR
+	if ( sqlda->isNull(10) )
+		return !sqlda->isNull(11) && sqlda->getShort(11) == 1;	// 1 = selectable
+
 	int countSUSPEND = 0;
 	//XSQLVAR *var = sqlda->Var(10);
 	auto *var = sqlda->Var(10);

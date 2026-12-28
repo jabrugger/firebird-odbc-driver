@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.15)
 
+# The oldest macOS the driver runs on. Must be set before project().
+set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
+
 project(firebird-odbc-driver LANGUAGES CXX C)
 
 # ---------------------------------------------------------------------------
@@ -29,7 +32,7 @@ configure_file(
 )
 
 # Set C++ standard
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -45,6 +48,7 @@ option(BUILD_TESTING "Build tests" ON)
 # Sanitizer options
 # ---------------------------------------------------------------------------
 option(BUILD_WITH_ASAN "Enable AddressSanitizer (-fsanitize=address)" OFF)
+option(BUILD_WITH_TSAN "Enable ThreadSanitizer (-fsanitize=thread)" OFF)
 option(BUILD_WITH_VALGRIND "Enable Valgrind memcheck via CTest" OFF)
 
 if(BUILD_WITH_ASAN AND BUILD_WITH_VALGRIND)
@@ -53,7 +57,11 @@ if(BUILD_WITH_ASAN AND BUILD_WITH_VALGRIND)
                         "They must not be combined.")
 endif()
 
-if(MSVC AND (BUILD_WITH_ASAN OR BUILD_WITH_VALGRIND))
+if(BUILD_WITH_TSAN AND (BUILD_WITH_ASAN OR BUILD_WITH_VALGRIND))
+    message(FATAL_ERROR "BUILD_WITH_TSAN can't be combined with BUILD_WITH_ASAN or BUILD_WITH_VALGRIND.")
+endif()
+
+if(MSVC AND (BUILD_WITH_ASAN OR BUILD_WITH_TSAN OR BUILD_WITH_VALGRIND))
     message(WARNING "Sanitizers are not yet supported on MSVC. "
                     "BUILD_WITH_ASAN / BUILD_WITH_VALGRIND will be ignored.")
 elseif(NOT MSVC)
@@ -61,6 +69,12 @@ elseif(NOT MSVC)
         message(STATUS "AddressSanitizer: ENABLED")
         add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
         add_link_options(-fsanitize=address)
+    endif()
+
+    if(BUILD_WITH_TSAN)
+        message(STATUS "ThreadSanitizer: ENABLED")
+        add_compile_options(-fsanitize=thread -fno-omit-frame-pointer)
+        add_link_options(-fsanitize=thread)
     endif()
 
     if(BUILD_WITH_VALGRIND)
@@ -72,7 +86,7 @@ elseif(NOT MSVC)
         message(STATUS "Valgrind memcheck: ENABLED (${VALGRIND_COMMAND})")
         set(MEMORYCHECK_COMMAND ${VALGRIND_COMMAND})
         set(MEMORYCHECK_COMMAND_OPTIONS
-            "--leak-check=full --error-exitcode=1 --suppressions=${CMAKE_SOURCE_DIR}/valgrind.supp")
+            "--leak-check=full --fair-sched=yes --keep-debuginfo=yes --error-exitcode=1 --suppressions=${CMAKE_SOURCE_DIR}/valgrind.supp")
     endif()
 endif()
 
@@ -122,12 +136,6 @@ if(WIN32)
         set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
         # Suppress same warnings as the .vcxproj (C4996, C5033)
         add_compile_options(/wd4996 /wd5033)
-        # Control Flow Guard. ASLR, DEP and /GS are on by default.
-        add_compile_options(/guard:cf)
-        add_link_options(/guard:cf)
-        # The translated texts these files include are UTF-8
-        set_source_files_properties(ConnectDialog.cpp OdbcJdbcSetup/DsnDialog.cpp
-            PROPERTIES COMPILE_OPTIONS "/utf-8")
     endif()
 else()
     # Linux/Unix
@@ -138,22 +146,23 @@ else()
     add_compile_options(
         "$<$<CONFIG:Debug>:-O0;-g3;-D_DEBUG;-fexceptions>"
         "$<$<CONFIG:Release>:-O3;-DNDEBUG>"
+        # Apple's compiler does not know this option; its -O3 includes it.
+        "$<$<AND:$<CONFIG:Release>,$<NOT:$<PLATFORM_ID:Darwin>>>:-ftree-loop-vectorize>"
         "$<$<CONFIG:RelWithDebInfo>:-O2;-g;-DNDEBUG>"
         "$<$<CONFIG:MinSizeRel>:-Os;-DNDEBUG>"
     )
 
-    # Keep file logging disabled by default, even for Debug builds;
+    # Debug macros: DEBUG and LOGGING are for Debug builds only;
     # sanitizer builds strip them for cleaner output (less noise in reports).
-    if(CMAKE_BUILD_TYPE STREQUAL "Debug" AND NOT BUILD_WITH_ASAN AND NOT BUILD_WITH_VALGRIND)
+    if(CMAKE_BUILD_TYPE STREQUAL "Debug" AND NOT BUILD_WITH_ASAN AND NOT BUILD_WITH_TSAN AND NOT BUILD_WITH_VALGRIND)
         add_definitions(-DDEBUG)
+        add_definitions(-DLOGGING)
     endif()
 
-    # Hardening
-    add_compile_options(-fstack-protector-strong)
-    add_link_options(-Wl,-z,relro -Wl,-z,now)
-    if(NOT BUILD_WITH_ASAN)
-        # Needs an optimized build
-        add_compile_options("$<$<CONFIG:Release,RelWithDebInfo>:-U_FORTIFY_SOURCE;-D_FORTIFY_SOURCE=2>")
+    # SSE4.1 for x86/x86_64 (from PR #248)
+    if(FBODBC_ARCH STREQUAL "x86" OR FBODBC_ARCH STREQUAL "i686"
+       OR FBODBC_ARCH STREQUAL "x86_64" OR FBODBC_ARCH STREQUAL "AMD64")
+        add_compile_options(-msse4.1)
     endif()
 endif()
 
@@ -166,7 +175,11 @@ if(WIN32)
 else()
     # On Unix-like systems, find ODBC (unixODBC)
     find_package(ODBC REQUIRED)
+    # Homebrew's library directory is not on the default linker path.
+    get_filename_component(ODBC_LIBRARY_DIR "${ODBC_LIBRARY}" DIRECTORY)
+    find_library(ODBCINST_LIBRARY odbcinst HINTS "${ODBC_LIBRARY_DIR}" REQUIRED)
     add_definitions(-DunixODBC)
+    include_directories(${ODBC_INCLUDE_DIRS})
 endif()
 
 # Fetch Firebird public headers from GitHub (replaces vendored FBClient.Headers)
@@ -196,11 +209,12 @@ endif()
 # Main ODBC driver library sources (from makefile.sources ODBCJDBCSRC)
 # ---------------------------------------------------------------------------
 set(ODBCJDBC_SOURCES
+    AsyncCall.cpp
     ConnectDialog.cpp
     DescRecord.cpp
+    FirebirdTypes.cpp
     Main.cpp
     MainUnicode.cpp
-    MbsAndWcs.cpp
     OdbcConnection.cpp
     OdbcConvert.cpp
     OdbcDateTime.cpp
@@ -287,14 +301,13 @@ if(WIN32)
         LINK_FLAGS "/DEF:${CMAKE_CURRENT_SOURCE_DIR}/OdbcJdbc.def /MANIFEST:NO /EXPORT:ConfigDSN /EXPORT:ConfigDriver,PRIVATE /EXPORT:DllRegisterServer,PRIVATE /EXPORT:DllUnregisterServer,PRIVATE /EXPORT:DllInstall,PRIVATE"
     )
 else()
-    # Character set conversion: part of glibc, a library of its own on macOS
+    # Part of the C library on Linux, a library of its own on macOS
     find_package(Iconv REQUIRED)
-
     target_link_libraries(OdbcFb PRIVATE
         Iconv::Iconv
         ODBC::ODBC
-        odbcinst
-        dl
+        ${ODBCINST_LIBRARY}
+        ${CMAKE_DL_LIBS}
         pthread
     )
 endif()
@@ -315,3 +328,4 @@ install(TARGETS OdbcFb
     LIBRARY DESTINATION lib
     ARCHIVE DESTINATION lib
 )
+install(FILES FirebirdOdbc.h DESTINATION include)

@@ -26,8 +26,8 @@
 #if !defined(_DESCRECORD_H_)
 #define _DESCRECORD_H_
 
-#include <vector>
 #include "OdbcConvert.h"
+#include <vector>
 
 namespace OdbcJdbcLibrary {
 
@@ -47,14 +47,30 @@ public:
     void beginBlobDataTransfer();
     void putBlobSegmentData (int length, const void *bytes);
     void endBlobDataTransfer();	
+	// One piece of SQLPutData. A character split between two pieces goes to the second.
+	void joinPiece(const WideChar *text, size_t length, std::vector<WideChar> &piece);
+	// The same for its bytes, as a piece can also end within one half of UTF-16.
+	// Changes value and size if something has to be added or kept for the next piece.
+	void joinBytes(void *&value, SQLLEN &size, std::vector<char> &bytes);
 
 	int getBufferLength()
 	{ 
-		return (int)octetLength + 1;
+		return octetLength + 1;
 	}
 
-	void reserveLocalData(int size = 0);
-	int bytesThatFit(const char *text, int size);
+	// The most characters that a text parameter can have, octetLength is the most bytes
+	int getMaxCharacters()
+	{
+		switch ( type )
+		{
+		case SQL_CHAR:
+		case SQL_VARCHAR:
+		case SQL_WCHAR:
+		case SQL_WVARCHAR:
+			return (int)length;
+		}
+		return octetLength;
+	}
 
 public:
 	bool			isDefined;
@@ -64,19 +80,15 @@ public:
 	bool			isZeroColumn;
 	bool			isLocalDataPtr;  // use sqlPutData for set data_at_exec
 	char			*localDataPtr;		
-	int				localDataSize;
 	SQLSMALLINT		callType; // use sqlGetData
 
 	int				isBlobOrArray;
 	bool			data_at_exec;
 	bool			startedTransfer;
-	// Converters may retain fixed-size input until the statement executes.
-	std::vector<SQLCHAR> putBuffer;
-	SQLWCHAR		pendingSurrogate;	// the first half of a pair that SQLPutData cut
-	std::vector<SQLWCHAR> wideText;	// the value of a text column in the current row
 	int				sizeColumnExtendedFetch;
 	SQLINTEGER		dataOffset;
 	int				currentFetched;
+	int				getDataFetched;		// the row that SQLGetData has read from, in its own records
 	bool			startedReturnSQLData;
 	HeadSqlVar		*headSqlVarPtr;
 	Blob			*dataBlobPtr; // for blob or array 
@@ -100,7 +112,7 @@ public:
 	JString			localTypeName;
 	JString			name;
 	SQLSMALLINT		nullable;
-	SQLLEN			octetLength;
+	SQLINTEGER		octetLength;
 	SQLLEN			*octetLengthPtr;
 	SQLSMALLINT		parameterType;
 	SQLSMALLINT		precision;
@@ -114,8 +126,10 @@ public:
 	SQLLEN			*indicatorPtr;
 	SQLSMALLINT		unNamed;
 	SQLPOINTER		dataPtr;
-	WCSTOMBS		WcsToMbs;
-	MBSTOWCS		MbsToWcs;
+	WideCodec		codec;			// for the character set of the column or parameter
+	WideChar		highSurrogate;	// the last piece of SQLPutData ended within a character
+	bool			hasHalfUnit;	// ... and also within a WideChar, this is its first byte
+	char			halfUnit;
 
 public:
 

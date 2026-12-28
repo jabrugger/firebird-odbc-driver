@@ -1,9 +1,10 @@
 #pragma once
 
 #include <gtest/gtest.h>
-#include <cctype>
-#include <cstdio>
 #include <cstdlib>
+#ifndef _WIN32
+#include <dlfcn.h>
+#endif
 #include <string>
 #include <cstring>
 #include <vector>
@@ -23,7 +24,15 @@ inline std::string GetConnectionString() {
     return std::string(connStr);
 }
 
-// Value of one keyword of the connection string, or an empty string
+// Skip macro for tests that need a database connection
+#define REQUIRE_FIREBIRD_CONNECTION()                                    \
+    do {                                                                 \
+        std::string connStr = GetConnectionString();                     \
+        if (connStr.empty()) {                                           \
+            GTEST_SKIP() << "FIREBIRD_ODBC_CONNECTION not set";          \
+        }                                                                \
+    } while (0)
+
 inline std::string ConnectionValue(const std::string& key) {
     auto upper = [](std::string s) {
         for (char& c : s)
@@ -36,6 +45,13 @@ inline std::string ConnectionValue(const std::string& key) {
         return "";
     const size_t begin = at + key.size() + 2;
     return all.substr(begin, all.find(';', begin) - begin);
+}
+
+// The driver doesn't return the password, so whoever connects again with the
+// completed connection string has to give it.
+inline std::string WithPassword(const std::string& completed) {
+    const std::string password = ConnectionValue("PWD");
+    return password.empty() ? completed : completed + "PWD=" + password + ";";
 }
 
 // Finds the driver DLL next to the test executable.
@@ -76,6 +92,7 @@ inline std::string FindDriverLibrary() {
         }                                                                \
     } while (0)
 
+// Get ODBC error message from a handle
 // Get ODBC error message from a handle
 inline std::string GetOdbcError(SQLSMALLINT handleType, SQLHANDLE handle) {
     SQLCHAR sqlState[6] = {};
@@ -138,6 +155,34 @@ inline size_t SqlWcharLen(const SQLWCHAR* s) {
     return n;
 }
 
+// The length that a function returns for a text that was cut. The driver manager of Windows
+// calls the ...W function of the driver and then does not convert this length from UTF-16.
+inline bool IsLengthOfCutText(long length, long expected) {
+#ifdef _WIN32
+    if (length == expected * (long)sizeof(SQLWCHAR)) return true;
+#endif
+    return length == expected;
+}
+
+// A function of the driver itself, for what a driver manager answers without asking it.
+// driverHandle comes from SQLGetInfo(SQL_DRIVER_HSTMT) and the like. It is an object with
+// virtual functions, so its first pointer leads into the driver.
+template <typename Function>
+Function DriverFunction(void* driverHandle, const char* name) {
+#ifdef _WIN32
+    HMODULE library = NULL;
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            *(LPCSTR*)driverHandle, &library))
+        return NULL;
+    return (Function)GetProcAddress(library, name);
+#else
+    Dl_info info;
+    if (!dladdr(*(void**)driverHandle, &info)) return NULL;
+    void* library = dlopen(info.dli_fname, RTLD_NOW | RTLD_NOLOAD);
+    return library ? (Function)dlsym(library, name) : NULL;
+#endif
+}
+
 // Base test fixture: ODBC environment + connection + auto-cleanup
 class OdbcConnectedTest : public ::testing::Test {
 public:
@@ -156,7 +201,7 @@ public:
         ret = SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &hEnv);
         ASSERT_TRUE(SQL_SUCCEEDED(ret)) << "Failed to allocate ENV handle";
 
-        ret = SQLSetEnvAttr(hEnv, SQL_ATTR_ODBC_VERSION, (SQLPOINTER)SQL_OV_ODBC3, 0);
+        ret = SQLSetEnvAttr(hEnv, SQL_ATTR_ODBC_VERSION, (SQLPOINTER)(intptr_t)odbcVersion, 0);
         ASSERT_TRUE(SQL_SUCCEEDED(ret)) << "Failed to set ODBC version";
 
         ret = SQLAllocHandle(SQL_HANDLE_DBC, hEnv, &hDbc);
@@ -217,6 +262,8 @@ public:
         SQLFreeHandle(SQL_HANDLE_STMT, stmt);
     }
 
+    int odbcVersion = SQL_OV_ODBC3;     // a test for ODBC 3.8 sets 380 before SetUp
+
     // Execute SQL and assert success
     void ExecDirect(const char* sql) {
         SQLRETURN ret = SQLExecDirect(hStmt, (SQLCHAR*)sql, SQL_NTS);
@@ -269,6 +316,19 @@ private:
     std::string name_;
 };
 
+// True if the server is reached over a network, false with the embedded engine
+inline bool IsOverNetwork(SQLHDBC hDbc) {
+    SQLHSTMT stmt = SQL_NULL_HSTMT;
+    SQLCHAR protocol[40] = {};
+    SQLLEN ind = SQL_NULL_DATA;
+    SQLAllocHandle(SQL_HANDLE_STMT, hDbc, &stmt);
+    if (SQL_SUCCEEDED(SQLExecDirect(stmt, (SQLCHAR*)"SELECT RDB$GET_CONTEXT('SYSTEM', 'NETWORK_PROTOCOL') FROM RDB$DATABASE", SQL_NTS))
+        && SQL_SUCCEEDED(SQLFetch(stmt)))
+        SQLGetData(stmt, 1, SQL_C_CHAR, protocol, sizeof(protocol), &ind);
+    SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+    return ind != SQL_NULL_DATA;
+}
+
 // Returns the Firebird server major version number (e.g. 5 for Firebird 5.x, 6 for 6.x)
 // via SQL_DBMS_VER which returns strings like "05.00.0001683" or "06.00.0001884".
 inline int GetServerMajorVersion(SQLHDBC hDbc) {
@@ -277,12 +337,3 @@ inline int GetServerMajorVersion(SQLHDBC hDbc) {
     SQLGetInfo(hDbc, SQL_DBMS_VER, version, sizeof(version), &len);
     return std::atoi((char*)version);
 }
-
-// Skip a test when running against Firebird 6+.
-// Parameterized query handling changed in Firebird 6 and these tests need updating.
-#define SKIP_ON_FIREBIRD6() \
-    do { \
-        if (GetServerMajorVersion(hDbc) >= 6) { \
-            GTEST_SKIP() << "Broken on Firebird 6 (parameterized query incompatibility - TODO: fix)"; \
-        } \
-    } while (0)

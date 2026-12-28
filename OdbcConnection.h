@@ -25,11 +25,12 @@
 #if !defined(_ODBCCONNECTION_H_)
 #define _ODBCCONNECTION_H_
 
-#if defined(__GNUC__)
 #include <atomic>
+#if defined(__GNUC__)
 #include <inttypes.h>
 #endif
 
+#include "AsyncCall.h"
 #include "OdbcDesc.h"
 #include "IscDbc/JString.h"
 #include "IscDbc/Mutex.h"
@@ -37,9 +38,15 @@
 
 namespace OdbcJdbcLibrary {
 
+class TransactionResourceAsync;
+
 class OdbcEnv;
 class OdbcStatement;
-class TransactionResourceAsync;
+
+// Size of a buffer for the output of getNativeSql(), which does not check it.
+// An escape sequence grows by less than 64 bytes. Outside of these, the largest
+// growth is that of TINYINT, to less than four times its length.
+int nativeSqlBufferSize( const char *sql, int length );
 
 class OdbcConnection : public OdbcObject  
 {
@@ -59,6 +66,8 @@ class OdbcConnection : public OdbcObject
 public:
 	SQLRETURN sqlGetConnectAttr (int attribute, SQLPOINTER ptr, int bufferLength, SQLINTEGER * lengthPtr);
 	void descriptorDeleted (OdbcDesc* descriptor);
+	void descriptorChanged(OdbcDesc * descriptor);
+	bool isDescriptorBusy(OdbcDesc * descriptor);
 	OdbcDesc* allocDescriptor(OdbcDescType type);
 	void expandConnectParameters();
 	void saveConnectParameters();
@@ -71,6 +80,12 @@ public:
 	virtual SQLRETURN allocHandle (int handleType, SQLHANDLE *outputHandle);
 	SQLRETURN sqlGetInfo( SQLUSMALLINT type, SQLPOINTER ptr, SQLSMALLINT maxLength, SQLSMALLINT * actualLength );
 	SQLRETURN sqlDisconnect();
+
+	// While a statement or the connection itself executes asynchronously, most functions of
+	// the connection are refused
+	bool isBusy() const { return asyncCalls > 0 || asyncCall.isPending(); }
+	SQLRETURN refuseBusy() { return asyncCall.busy.refuse(); }
+	SQLRETURN cancelledCall( SQLUSMALLINT functionId, bool connecting );
 	SQLRETURN sqlGetFunctions (SQLUSMALLINT functionId, SQLUSMALLINT *supportedPtr);
 	JString readAttribute (const char *attribute);
 	JString readAttributeFileDSN (const char * attribute);
@@ -81,7 +96,6 @@ public:
 						   int driverCompletion);
 	SQLRETURN sqlBrowseConnect(SQLCHAR * inConnectionString, SQLSMALLINT stringLength1, SQLCHAR * outConnectionString, SQLSMALLINT bufferLength, SQLSMALLINT * stringLength2Ptr);
 	SQLRETURN sqlNativeSql(SQLCHAR * inStatementText, SQLINTEGER textLength1,	SQLCHAR * outStatementText, SQLINTEGER bufferLength, SQLINTEGER * textLength2Ptr);
-	SQLRETURN	resetConnection();
 	SQLRETURN sqlSetConnectAttr( SQLINTEGER attribute, SQLPOINTER value, SQLINTEGER stringLength );
 	virtual OdbcConnection* getConnection();
 	virtual OdbcObjectType getType();
@@ -97,6 +111,8 @@ public:
 
 	void Lock();
 	void UnLock();
+	void resetConnectParameters();
+	SQLRETURN resetConnection();
 
 #ifdef _WINDOWS
 #if _MSC_VER > 1000
@@ -127,7 +143,13 @@ public:
 	classMutex::Mutex	mutex;
 	bool		connected;
 	bool		safeThread;
-	int			connectionTimeout;
+	int			connectionTimeout;	// for this connection, from TIMEOUT or loginTimeout
+	int			loginTimeout;		// SQL_ATTR_LOGIN_TIMEOUT
+	std::atomic<int>	requestTimeout;	// SQL_ATTR_CONNECTION_TIMEOUT, for each call of a statement
+	std::atomic<int>	asyncCalls;		// of its statements, not finished
+	bool		asyncEnabled;			// SQL_ATTR_ASYNC_ENABLE for new statements
+	const bool	fullAsync;				// see managerSupportsAsync()
+	AsyncCall	asyncCall;				// connecting, disconnecting and ending transactions
 	JString		dsn;
 	JString		description;
 	JString		filedsn;
@@ -143,6 +165,7 @@ public:
 	JString		jdbcDriver;
 	JString		pageSize;
 	JString		setCompatBindStr;
+	JString		connSettings;		// SQL to execute after connecting
 	bool		enableCompatBind;
 	bool		enableWireCompression;
 	int			optTpb;
@@ -153,7 +176,6 @@ public:
 	bool		sensitiveIdentifier;
 	bool		autoQuotedIdentifier;
 	bool		dialect3;
-	SQLUINTEGER	asyncEnabled;
 	bool		autoCommit;
 	int			accessMode;
 	int			transactionIsolation;
@@ -161,8 +183,7 @@ public:
 	int			statementNumber;
 	int			levelBrowseConnect;
 	int			charsetCode;
-	WCSTOMBS	WcsToMbs;
-	MBSTOWCS	MbsToWcs;
+	WideCodec	codec;		// for the character set of the connection
 
 	PODBC_USER_EVENTS_INTERFASE userEventsInterfase;
 

@@ -31,11 +31,9 @@
 #include "IscDbc.h"
 #include "Connection.h"
 #include "IscBlob.h"
-#include "InfoReader.h"
 #include "IscResultSet.h"
 #include "IscConnection.h"
 #include "IscStatement.h"
-#include "Sqlda.h"
 #include "SQLError.h"
 
 extern short conwBinToHexStr[];
@@ -316,6 +314,7 @@ bool IscBlob::writeStringHexToBlob(char * sqldata, char *data, int length)
 //
 // Block direct operations reading SQLGetData
 //
+extern signed int getVaxInteger(const unsigned char * ptr, signed short length);
 
 void IscBlob::directOpenBlob( char * sqldata )
 {
@@ -333,7 +332,6 @@ void IscBlob::directOpenBlob( char * sqldata )
 		}
 		catch( ... ) {
 			if( directBlobHandle ) directBlobHandle->release();
-			directBlobHandle = nullptr;
 		}
 
 	ITransaction* transactionHandle = statement->startTransaction();
@@ -347,8 +345,12 @@ void IscBlob::directOpenBlob( char * sqldata )
 
 		directBlobHandle->getInfo( &status, sizeof(blob_info), (const unsigned char*)blob_info, sizeof(buffer), (unsigned char*)buffer );
 
-		InfoReader info( (const char*)buffer, sizeof(buffer) );
-		directLength = info.next() && info.item == isc_info_blob_total_length ? info.number() : 0;
+		unsigned char * p = buffer;
+
+		if ( *p++ == isc_info_blob_total_length )
+			directLength = getVaxInteger(p+2, (short)getVaxInteger(p, 2));
+		else
+			directLength = 0;
 		directBlob = true;
 		offset = 0;
 	}

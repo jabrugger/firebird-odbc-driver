@@ -93,13 +93,7 @@ public:
 	SQLRETURN sqlGetDescRec(SQLSMALLINT recNumber, SQLCHAR *Name, SQLSMALLINT BufferLength, SQLSMALLINT *StringLengthPtr, 
 							SQLSMALLINT *TypePtr, SQLSMALLINT *SubTypePtr, SQLLEN *LengthPtr, SQLSMALLINT *PrecisionPtr, 
 							SQLSMALLINT *ScalePtr, SQLSMALLINT *NullablePtr);
-	DescRecord* getDescribedRecord( int recNumber );
-	SQLSMALLINT getConciseSqlType( DescRecord *record );
-	SQLSMALLINT getStoredType( DescRecord *record );
-	static SQLSMALLINT verboseSqlType( int conciseSqlType );
-	static SQLSMALLINT datetimeIntervalCodeOf( int conciseSqlType );
-	SQLLEN getOctetLength( int recNumber, DescRecord *record );
-	SQLRETURN sqlSetDescRec( SQLSMALLINT recNumber, SQLSMALLINT type, SQLSMALLINT subType, SQLLEN length,
+	SQLRETURN sqlSetDescRec( SQLSMALLINT recNumber, SQLSMALLINT type, SQLSMALLINT subType, SQLINTEGER length,
 							SQLSMALLINT	precision, SQLSMALLINT scale, SQLPOINTER dataPtr, 
 							SQLLEN *stringLengthPtr, SQLLEN *indicatorPtr);
 
@@ -119,10 +113,15 @@ public:
 	void setDefaultImplDesc (StatementMetaData * ptMetaDataOut, StatementMetaData * ptMetaDataIn = NULL);
 	void allocBookmarkField();
 	SQLRETURN operator =(OdbcDesc &sour);
+	SQLRETURN sqlCopyDesc(OdbcDesc *source);
 	void defFromMetaDataIn(int recNumber, DescRecord * record);
 	void defFromMetaDataOut(int recNumber, DescRecord * record);
 	int getConciseType(int type);
 	int getConciseSize(int type, int length);
+	void defineImplRecord(int recNumber, DescRecord * record);
+	static SQLSMALLINT conciseSqlType(int type, int datetimeIntervalCode);
+	static SQLSMALLINT verboseSqlType(int conciseSqlType);
+	static SQLSMALLINT datetimeIntervalCodeOf(int conciseSqlType);
 	int getDefaultFromSQLToConciseType(int sqlType, int bufferLength = 0);
 
 //Head
@@ -143,6 +142,7 @@ public:
 	DescRecord			**records;
 
 	bool				bDefined;
+	bool				isReturnValueFirst;	// parameter 1 is the first output, the inputs follow
 };
 
 inline

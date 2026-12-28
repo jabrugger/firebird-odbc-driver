@@ -16,6 +16,7 @@
 #include <string>
 
 #include "../SecurityPassword.h"
+#include "test_helpers.h"
 
 using namespace classSecurityPassword;
 
@@ -148,15 +149,48 @@ TEST_F(SecurityPasswordTest, RejectsOutOfRangeCharacters) {
 TEST_F(SecurityPasswordTest, RejectsUndersizedDestination) {
     std::string encoded = Encode("masterkey");  // 98 hex chars -> 9-byte password
 
-    char small[3];
-    std::memset(small, 0x7f, sizeof(small));
+    char tiny[3];
+    std::memset(tiny, 0x7f, sizeof(tiny));
     CSecurityPassword security;
-    EXPECT_FALSE(security.decode(encoded.c_str(), small, (int)sizeof(small)));
-    EXPECT_EQ(small[0], '\0');
+    EXPECT_FALSE(security.decode(encoded.c_str(), tiny, (int)sizeof(tiny)));
+    EXPECT_EQ(tiny[0], '\0');
 }
 
 TEST_F(SecurityPasswordTest, RejectsUndersizedEncodeBuffer) {
-    char small[10];
+    char tiny[10];
     CSecurityPassword security;
-    EXPECT_FALSE(security.encode("masterkey", small, (int)sizeof(small)));
+    EXPECT_FALSE(security.encode("masterkey", tiny, (int)sizeof(tiny)));
+}
+
+// Connecting again with the connection string returned by the driver must work,
+// and that string never carries the password.
+TEST(SecurityPasswordConnectionTest, ReturnedConnectionStringReconnects) {
+    const std::string conn = GetConnectionString();
+    if (conn.empty())
+        GTEST_SKIP() << "FIREBIRD_ODBC_CONNECTION not set";
+
+    SQLHENV env = SQL_NULL_HENV;
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &env)));
+    SQLSetEnvAttr(env, SQL_ATTR_ODBC_VERSION, (SQLPOINTER)SQL_OV_ODBC3, 0);
+
+    std::string current = conn;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        SQLHDBC dbc = SQL_NULL_HDBC;
+        ASSERT_TRUE(SQL_SUCCEEDED(SQLAllocHandle(SQL_HANDLE_DBC, env, &dbc)));
+        SQLCHAR out[2048] = {};
+        SQLSMALLINT outLen = 0;
+        const SQLRETURN ret = SQLDriverConnect(dbc, NULL, (SQLCHAR*)current.c_str(), SQL_NTS,
+                                               out, sizeof(out), &outLen, SQL_DRIVER_NOPROMPT);
+        EXPECT_TRUE(SQL_SUCCEEDED(ret)) << "attempt " << attempt << ": "
+                                        << GetOdbcError(SQL_HANDLE_DBC, dbc);
+        if (SQL_SUCCEEDED(ret)) {
+            EXPECT_EQ(std::string((const char*)out).find("PWD="), std::string::npos) << out;
+            current = WithPassword((const char*)out);
+            SQLDisconnect(dbc);
+        }
+        SQLFreeHandle(SQL_HANDLE_DBC, dbc);
+        if (!SQL_SUCCEEDED(ret))
+            break;
+    }
+    SQLFreeHandle(SQL_HANDLE_ENV, env);
 }
