@@ -8,7 +8,7 @@ Este es un fork comunitario mantenido por [Jorge Andrés Brugger](https://github
 release oficial de la Firebird Foundation. Ver [CREDITS.es.md](CREDITS.es.md) para conocer a las personas que escribieron el driver.
 
 Ver la [matriz de compatibilidad del fork](docs/firebird-matrix.es.md) para los resultados de las
-pruebas con Firebird 3.0.14, 4.0.7 y 5.0.4, en Windows y Linux, y lo que queda sin cubrir.
+pruebas con Firebird 3.0.15, 4.0.8 y 5.0.5, en Windows y Linux, y lo que queda sin cubrir.
 
 [![Build and Test](https://github.com/jabrugger/firebird-odbc-driver/actions/workflows/build-and-test.yml/badge.svg)](https://github.com/jabrugger/firebird-odbc-driver/actions/workflows/build-and-test.yml)
 

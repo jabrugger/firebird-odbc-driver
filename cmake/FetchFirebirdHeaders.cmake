@@ -29,13 +29,13 @@ endif()
 
 include(FetchContent)
 
-# Pin to Firebird 5.0.4 – bump when upgrading the target engine version.
-set(FIREBIRD_VERSION "5.0.4" CACHE STRING "Firebird version to fetch headers for")
+# Pin to Firebird 5.0.5 – bump when upgrading the target engine version.
+set(FIREBIRD_VERSION "5.0.5" CACHE STRING "Firebird version to fetch headers for")
 set(FIREBIRD_TAG     "v${FIREBIRD_VERSION}")
 
 # The hash belongs to the pinned version. Update both together.
-set(FIREBIRD_HASH_VERSION "5.0.4")
-set(FIREBIRD_HASH "ffd0ed389240213463345c992d81d94568a6580dea7936d50cb9aa1d979060df")
+set(FIREBIRD_HASH_VERSION "5.0.5")
+set(FIREBIRD_HASH "18082f876c5e6bc9918dc8631f21bb47a21d2670412381e0d0d2cd64f1499e95")
 if(FIREBIRD_VERSION STREQUAL FIREBIRD_HASH_VERSION)
     set(FIREBIRD_HASH_ARGS URL_HASH "SHA256=${FIREBIRD_HASH}")
 else()

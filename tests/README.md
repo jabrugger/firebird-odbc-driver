@@ -55,7 +55,7 @@ a random 48-character password and a loopback port. The runner stops that server
 `isql.exe` and `fbclient.dll`. Run the same built DLL against each engine.
 
 ```powershell
-foreach ($version in '3.0.14', '4.0.7', '5.0.4') {
+foreach ($version in '3.0.15', '4.0.8', '5.0.5') {
     $archive = (Get-Item "build-audit/Firebird-$version.*x64.zip").FullName
     python tests/run_isolated_audit.py --build-dir build-audit --firebird-home "build-audit/v$version" --auth-zip $archive --single-process
     if ($LASTEXITCODE) { throw "Firebird $version validation failed" }
@@ -152,7 +152,7 @@ in the fork. **Build and Test** remains independently dispatchable.
 
 Each Ubuntu x64 job builds the driver and test executable with AddressSanitizer
 and UndefinedBehaviorSanitizer. It checks the downloaded archive against its
-SHA-256 digest, extracts Firebird 3.0.14, 4.0.7 or 5.0.4 in the runner's
+SHA-256 digest, extracts Firebird 3.0.15, 4.0.8 or 5.0.5 in the runner's
 temporary directory and creates a fresh embedded UTF8 database. unixODBC
 loads the local build. The server version test compares the actual engine
 version against the matrix entry. Embedded runs exclude remote login checks.
