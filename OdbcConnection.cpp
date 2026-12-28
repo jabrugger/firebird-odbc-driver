@@ -742,6 +742,83 @@ SQLRETURN OdbcConnection::sqlSetConnectAttr( SQLINTEGER attribute, SQLPOINTER va
 	return sqlSuccess();
 }
 
+namespace {
+struct ConnectionAttribute
+{
+	std::string key, value;
+	bool quoted = false;
+	bool matches(const char* name) const
+	{
+		return key.size() == strlen(name) && !strncasecmp(key.c_str(), name, key.size());
+	}
+};
+
+// Validate the complete input before applying attributes to the handle.
+// Explicit input lengths do not imply an accessible trailing NUL.
+bool parseAttributes(const SQLCHAR* input, int length, bool browse,
+					 std::vector<ConnectionAttribute>& attributes)
+{
+	const char* p = (const char*)input;
+	const char* end = p + length;
+	while (p < end && *p)
+	{
+		while (p < end && (*p == ';' || *p == ' ' || (browse && *p == '*'))) ++p;
+		if (p == end || !*p) break;
+		const char* begin = p;
+		while (p < end && *p && *p != '=' && *p != ';') ++p;
+		if (p == end || *p != '=' || p == begin) return false;
+		attributes.emplace_back();
+		ConnectionAttribute& a = attributes.back();
+		a.key.assign(begin, p++);
+		while (p < end && *p == ' ') ++p;
+		a.quoted = p < end && *p == '{';
+		if (a.quoted)
+		{
+			++p;
+			for (;;)
+			{
+				if (p == end || !*p) return false;
+				char c = *p++;
+				if (c == '}')
+				{
+					if (p == end || *p != '}') break;
+					++p;
+				}
+				a.value += c;
+			}
+			while (p < end && *p == ' ') ++p;
+			if (p < end && *p && *p != ';') return false;
+		}
+		else
+		{
+			begin = p;
+			while (p < end && *p && *p != ';') ++p;
+			a.value.assign(begin, p);
+		}
+	}
+	return true;
+}
+
+void appendAttribute(std::string& output, const char* key, const char* value, bool quoted = false)
+{
+	if (!value || !*value) return;
+	if (!output.empty()) output += ';';
+	output += key;
+	output += '=';
+	if (quoted || *value == ' ' || strpbrk(value, ";{}"))
+	{
+		output += '{';
+		for (; *value; ++value)
+		{
+			if (*value == '}') output += '}';
+			output += *value;
+		}
+		output += '}';
+	}
+	else output += value;
+}
+}
+
 SQLRETURN OdbcConnection::sqlDriverConnect(SQLHWND hWnd, const SQLCHAR * connectString, int connectStringLength, SQLCHAR * outConnectBuffer, int connectBufferLength, SQLSMALLINT * outStringLength, int driverCompletion)
 {
 	clearErrors();
@@ -754,6 +831,7 @@ SQLRETURN OdbcConnection::sqlDriverConnect(SQLHWND hWnd, const SQLCHAR * connect
 
 	switch (driverCompletion)
 	{
+	case SQL_DRIVER_NOPROMPT:
 	case SQL_DRIVER_COMPLETE:
 	case SQL_DRIVER_COMPLETE_REQUIRED:
 		break;
@@ -762,58 +840,37 @@ SQLRETURN OdbcConnection::sqlDriverConnect(SQLHWND hWnd, const SQLCHAR * connect
 		if (hWnd == NULL)
 			return sqlReturn (SQL_ERROR, "HY092", "Invalid attribute/option identifier");
 		break;
+
+	default:
+		return sqlReturn (SQL_ERROR, "HY110", "Invalid driver completion");
 	}
+
+	if (!connectString)
+		return sqlReturn (SQL_ERROR, "HY009", "Invalid use of null pointer");
+	if (connectBufferLength < 0)
+		return sqlReturn (SQL_ERROR, "HY090", "Invalid string or buffer length");
 
 	resetConnectParameters();
 
-	int length = stringLength (connectString, connectStringLength);
-	const char *end = (const char*) connectString + length;
+	std::vector<ConnectionAttribute> attributes;
+	if (!parseAttributes(connectString, stringLength(connectString, connectStringLength), false, attributes))
+		return sqlReturn (SQL_ERROR, "HY000", "Malformed connection string");
+
 	JString driver = DRIVER_FULL_NAME;
+	bool quotedDriver = false;
 
-	// no name or value is longer than the whole string
-	std::vector<char> nameBuffer (length + 1), valueBuffer (length + 1);
-
-	for (const char *p = (const char*) connectString; p < end;)
+	for (const auto& attribute : attributes)
 	{
-		char *name = nameBuffer.data();
-		char *value = valueBuffer.data();
-		int nameLength;
-		char *q = name;
-		char c;
-		while (p < end && (c = *p++) && c != '=' && c != ';')
-			*q++ = c;
-		*q = 0;
-		nameLength = q - name;
+		const char* value = attribute.value.c_str();
 
-		if ( !nameLength )
-			continue;
-
-		q = value;
-		if (c == '=')
-		{
-			char term = ';';
-
-			while (p < end && *p == ' ') p++;
-
-			if (p < end && *p == '{')
-			{
-				term = '}';
-				p++;
-			}
-
-			while (p < end && (c = *p++) != term)
-				*q++ = c;
-
-			if (term != ';')
-				while (p < end && (c = *p++) != ';');
-		}
-		*q = 0;
-
-#		define IS_KEYWORD(keyword) \
-				( nameLength == LEN_KEY( keyword ) && !strncasecmp( name, keyword, LEN_KEY( keyword ) ) )
+#		define IS_KEYWORD(keyword) attribute.matches(keyword)
 
 		if ( IS_KEYWORD( SETUP_DSN ) )
+		{
+			if (attribute.value.size() > SQL_MAX_DSN_LENGTH)
+				return sqlReturn (SQL_ERROR, "IM010", "Data source name too long");
 			dsn = value;
+		}
 		else if ( IS_KEYWORD( SETUP_DESCRIPTION ) )
 			description = value;
 		else if ( IS_KEYWORD( KEY_FILEDSN ) )
@@ -861,7 +918,10 @@ SQLRETURN OdbcConnection::sqlDriverConnect(SQLHWND hWnd, const SQLCHAR * connect
 		else if ( IS_KEYWORD( KEY_DSN_CHARSET ) || IS_KEYWORD( SETUP_CHARSET ) )
 			charset = value;
 		else if ( IS_KEYWORD( SETUP_DRIVER ) )
+		{
 			driver = value;
+			quotedDriver = attribute.quoted;
+		}
 		else if ( IS_KEYWORD( KEY_DSN_JDBC_DRIVER ) || IS_KEYWORD( SETUP_JDBC_DRIVER ) )
 			jdbcDriver = value;
 		else if ( IS_KEYWORD( SETUP_READONLY_TPB ) )
@@ -942,35 +1002,6 @@ SQLRETURN OdbcConnection::sqlDriverConnect(SQLHWND hWnd, const SQLCHAR * connect
 
 	expandConnectParameters();
 
-	std::string returnString;
-
-	if (!dsn.IsEmpty())
-	{
-		returnString += SETUP_DSN"=";
-		returnString += (const char *)dsn;
-	}
-
-	if (!driver.IsEmpty())
-	{
-		if ( !returnString.empty() )
-			returnString += ";" SETUP_DRIVER"=";
-		else
-			returnString += SETUP_DRIVER"=";
-		returnString += (const char *)driver;
-	}
-
-	if (!databaseName.IsEmpty())
-	{
-		returnString += ";" SETUP_DBNAME"=";
-		returnString += (const char *)databaseName;
-	}
-
-	if (!charset.IsEmpty())
-	{
-		returnString += ";" KEY_DSN_CHARSET"=";
-		returnString += (const char *)charset;
-	}
-
 #ifdef _WINDOWS
 	if ( driverCompletion != SQL_DRIVER_NOPROMPT 
 		&& ( account.IsEmpty() || password.IsEmpty() ) )
@@ -1000,72 +1031,29 @@ SQLRETURN OdbcConnection::sqlDriverConnect(SQLHWND hWnd, const SQLCHAR * connect
 	if ( levelBrowseConnect )
 		levelBrowseConnect = 0;
 
-	if ( outConnectBuffer && connectBufferLength )
-	{
-		if (!password.IsEmpty())
-		{
-			returnString += ";" KEY_DSN_PWD"=";
-
-			if ( connection->getUseAppOdbcVersion() == SQL_OV_ODBC3 )
-			{
-				int size = (40 + (int)strlen( password )) * 2 + 1;
-				JString encoded;
-				char *buffer = encoded.getBuffer( size - 1 );
-				CSecurityPassword security;
-				if ( security.encode( password, buffer, size ) )
-					returnString += (const char *)buffer;
-			}
-			else
-				returnString += (const char *)password;
-		}
-
-		if (!account.IsEmpty())
-		{
-			returnString += ";" KEY_DSN_UID"=";
-			returnString += (const char *)account;
-		}
-
-		if (!role.IsEmpty())
-		{
-			returnString += ";" SETUP_ROLE"=";
-			returnString += (const char *)role;
-		}
-
-		if (!client.IsEmpty())
-		{
-			returnString += ";" SETUP_CLIENT"=";
-			returnString += (const char *)client;
-		}
-
-		if (!filedsn.IsEmpty())
-		{
-			returnString += ";" KEY_FILEDSN"=";
-			returnString += (const char *)filedsn;
-		}
-
-		// A connection string can't contain a '}' in braces, only a data source can have one
-		if (!connSettings.IsEmpty() && !strchr( connSettings, '}' ))
-		{
-			returnString += ";" SETUP_CONN_SETTINGS"={";
-			returnString += (const char *)connSettings;
-			returnString += '}';
-		}
-
-		returnString += ';';
-
-		if (setString ((UCHAR*) returnString.c_str(), (int)returnString.length(), outConnectBuffer, connectBufferLength, outStringLength))
-			postError ("01004", "String data, right truncated");
-	}
+	// The completed string never has the password
+	std::string result;
+	appendAttribute(result, SETUP_DSN, dsn);
+	appendAttribute(result, SETUP_DRIVER, driver, quotedDriver);
+	appendAttribute(result, SETUP_DBNAME, databaseName);
+	appendAttribute(result, KEY_DSN_CHARSET, charset);
+	appendAttribute(result, KEY_DSN_UID, account);
+	appendAttribute(result, SETUP_ROLE, role);
+	appendAttribute(result, SETUP_CLIENT, client);
+	appendAttribute(result, KEY_FILEDSN, filedsn);
+	appendAttribute(result, SETUP_CONN_SETTINGS, connSettings);
+	result += ';';
 
 	if (!savedsn.IsEmpty())
 		saveConnectParameters();
 
-	return sqlSuccess();
+	const SQLRETURN written = returnStringInfo(outConnectBuffer, connectBufferLength, outStringLength, result.c_str());
+	return written == SQL_SUCCESS ? sqlSuccess() : written;
 }
 
 SQLRETURN OdbcConnection::sqlBrowseConnect(SQLCHAR * inConnectionString, SQLSMALLINT stringLength1, 
 										 SQLCHAR * outConnectionString, SQLSMALLINT bufferLength, 
-										 SQLSMALLINT * stringLength2Ptr)
+										 SQLSMALLINT * stringLength2Ptr) try
 {
 	bool bFullConnectionString = false;
 	clearErrors();
@@ -1076,200 +1064,112 @@ SQLRETURN OdbcConnection::sqlBrowseConnect(SQLCHAR * inConnectionString, SQLSMAL
 	if (stringLength1 < 0 && stringLength1 != SQL_NTS)
 		return sqlReturn (SQL_ERROR, "HY090", "Invalid string or buffer length");
 
+	if (!inConnectionString)
+		return sqlReturn(SQL_ERROR, "HY009", "Invalid use of null pointer");
+	if (bufferLength < 0)
+		return sqlReturn(SQL_ERROR, "HY090", "Invalid buffer length");
+	std::vector<ConnectionAttribute> attributes;
+	if (!parseAttributes(inConnectionString, stringLength(inConnectionString, stringLength1), true, attributes))
+		return sqlReturn(SQL_ERROR, "HY000", "Malformed browse string");
 	if ( !levelBrowseConnect )		// not the answer to an earlier call
 		resetConnectParameters();
 
-	int length = stringLength (inConnectionString, stringLength1);
-	const char *end = (const char*) inConnectionString + length;
 	JString driver = DRIVER_FULL_NAME;
-
 	levelBrowseConnect = 0;
-
-	// no name or value is longer than the whole string
-	std::vector<char> nameBuffer (length + 1), valueBuffer (length + 1);
-
-	for (const char *p = (const char*) inConnectionString; p < end;)
+	for (const auto& attribute : attributes)
 	{
-		char *name = nameBuffer.data();
-		char *value = valueBuffer.data();
-		char *q = name;
-		char c;
-
-		while (p < end && ((c = *p),c == ' ' || c == '*'))
-			++p;
-
-		while (p < end && (c = *p++),c != '=' && c != ';')
-			*q++ = c;
-
-		*q = 0;
-		q = value;
-		if (c == '=')
-			while (p < end && (c = *p++) != ';')
-				*q++ = c;
-		*q = 0;
-		if (!strncasecmp (name, "DSN", 3))
+		const char* value = attribute.value.c_str();
+		if (attribute.matches("DSN"))
 		{
-			if (dsn != (const char *)value)
-			{
-				dsn = value;
-				levelBrowseConnect = 1;
-				break;
-			}
+			if (attribute.value.size() > SQL_MAX_DSN_LENGTH)
+				return sqlReturn(SQL_ERROR, "IM010", "Data source name too long");
+			dsn = value;
+			if (!levelBrowseConnect) levelBrowseConnect = 1;
 		}
-		else if (!strncasecmp (name, "DRIVER", 6))
+		else if (attribute.matches("DRIVER"))
 		{
-			if (driver != (const char *)value)
-			{
-				driver = value;
-				levelBrowseConnect = 1;
-				break;
-			}
+			driver = value;
+			if (!levelBrowseConnect) levelBrowseConnect = 1;
 		}
-		else if (!strncasecmp (name, "JDBC_DRIVER", 11))
+		else if (attribute.matches("JDBC_DRIVER"))
 		{
-			if (jdbcDriver != (const char *)value)
-			{
-				jdbcDriver = value;
-				levelBrowseConnect = 1;
-				break;
-			}
+			jdbcDriver = value;
+			if (!levelBrowseConnect) levelBrowseConnect = 1;
 		}
-		else if (!strncasecmp (name, "DBNAME", 6))
+		else if (attribute.matches("CLIENT"))
+			client = value;
+		else if (attribute.matches("DBNAME") || attribute.matches("DATABASE"))
 		{
 			levelBrowseConnect = 3;
 			databaseName = value;
 			bFullConnectionString = true;
 		}
-		else if (!strncasecmp (name, "UID", 3))
+		else if (attribute.matches("UID"))
 		{
 			account = value;
 			levelBrowseConnect = 2;
 		}
-		else if (!strncasecmp (name, "PWD", 3))
+		else if (attribute.matches("PWD"))
 		{
 			password = value;
 			levelBrowseConnect = 2;
 		}
-		else if (!strncasecmp (name, "ROLE", 4))
+		else if (attribute.matches("ROLE"))
 		{
 			role = value;
 			levelBrowseConnect = 2;
 		}
-		else if (!strncasecmp (name, "CHARSET", 7))
+		else if (attribute.matches("CHARSET"))
 		{
 			charset = value;
 			levelBrowseConnect = 2;
 		}
-		else if (!strncasecmp (name, "ODBC", 4))
+		else if (attribute.matches("ODBC"))
 			;
 		else
 			postError ("01S00", "Invalid connection string attribute");
 	}
 
-	if( levelBrowseConnect == 1 )
+	if (levelBrowseConnect == 1 || bFullConnectionString)
 		expandConnectParameters();
 
-	std::string returnString;
-	switch ( levelBrowseConnect )
+	std::string result;
+	switch (bFullConnectionString ? 3 : levelBrowseConnect)
 	{
 	case 1:
-		returnString += "*ROLE=";
-		if (!role.IsEmpty())
-			returnString += (const char *)role;
-		else
-			returnString += "?";
-
-		returnString += "*CHARSET=";
-		if (!charset.IsEmpty())
-			returnString += (const char *)charset;
-		else
-			returnString += "?";
-
-		returnString += ";UID=";
-		if (!account.IsEmpty())
-			returnString += (const char *)account;
-		else
-			returnString += "?";
-
-		returnString += ";PWD=";
-		if (!password.IsEmpty())
-			returnString += (const char *)password;
-		else
-			returnString += "?";
-
+		appendAttribute(result, "*ROLE", role.IsEmpty() ? "?" : (const char*)role);
+		appendAttribute(result, "*CHARSET", charset.IsEmpty() ? "?" : (const char*)charset);
+		appendAttribute(result, "UID", account.IsEmpty() ? "?" : (const char*)account);
+		appendAttribute(result, "PWD", "?");
 		break;
-
 	case 2:
-		returnString += "DBNAME=";
-		if (!databaseName.IsEmpty())
-			returnString += (const char *)databaseName;
-		else
-			returnString += "?";
+		appendAttribute(result, "DBNAME", databaseName.IsEmpty() ? "?" : (const char*)databaseName);
 		break;
-
 	case 3:
-		if (!dsn.IsEmpty())
-		{
-			returnString += "DSN=";
-			returnString += (const char *)dsn;
-		}
-
-		if (!driver.IsEmpty())
-		{
-			returnString += ";DRIVER=";
-			returnString += (const char *)driver;
-		}
-
-		if (!role.IsEmpty())
-		{
-			returnString += ";ROLE=";
-			returnString += (const char *)role;
-		}
-
-		if (!charset.IsEmpty())
-		{
-			returnString += ";CHARSET=";
-			returnString += (const char *)charset;
-		}
-
-		if (!account.IsEmpty())
-		{
-			returnString += ";UID=";
-			returnString += (const char *)account;
-		}
-
-		if (!password.IsEmpty())
-		{
-			returnString += ";PWD=";
-			returnString += (const char *)password;
-		}
-
-		if (!databaseName.IsEmpty())
-		{
-			returnString += ";DBNAME=";
-			returnString += (const char *)databaseName;
-		}
+		appendAttribute(result, "DSN", dsn);
+		appendAttribute(result, "DRIVER", driver);
+		appendAttribute(result, "ROLE", role);
+		appendAttribute(result, "CHARSET", charset);
+		appendAttribute(result, "UID", account);
+		appendAttribute(result, "DBNAME", databaseName);
 		break;
 	}
-
-	if ( outConnectionString && bufferLength )
+	if (bFullConnectionString)
 	{
-		if (setString ((UCHAR*) returnString.c_str(), (int)returnString.length(), outConnectionString, bufferLength, stringLength2Ptr))
-			postError ("01004", "String data, right truncated");
+		const SQLRETURN rc = connect(jdbcDriver, databaseName, account, password, role, charset);
+		if (!SQL_SUCCEEDED(rc)) return rc;
+		levelBrowseConnect = 0;
 	}
-
-	if ( bFullConnectionString == false )
-		return SQL_NEED_DATA;
-	else
-	{
-		levelBrowseConnect = 0;		// whether it succeeds or not
-		SQLRETURN ret = connect (jdbcDriver, databaseName, account, password, role, charset);
-
-		if (ret != SQL_SUCCESS && ret != SQL_SUCCESS_WITH_INFO)
-			return ret;
-	}
-
-	return sqlSuccess();
+	const SQLRETURN rc = returnStringInfo(outConnectionString, bufferLength, stringLength2Ptr, result.c_str());
+	return bFullConnectionString ? rc : SQL_NEED_DATA;
+}
+catch (const std::bad_alloc&)
+{
+	return sqlReturn(SQL_ERROR, "HY001", "Memory allocation error");
+}
+catch (...)
+{
+	return sqlReturn(SQL_ERROR, "HY000", "Connection operation failed");
 }
 
 int nativeSqlBufferSize( const char *sql, int length )
@@ -1957,6 +1857,12 @@ SQLRETURN OdbcConnection::sqlConnect(const SQLCHAR *dataSetName, int dsnLength, 
 	if (connected)
 		return sqlReturn (SQL_ERROR, "08002", "Connection name is use");
 
+	if (!dataSetName)
+		return sqlReturn (SQL_ERROR, "HY009", "Invalid use of null pointer");
+	if ((dsnLength < 0 && dsnLength != SQL_NTS) || (uidLength < 0 && uidLength != SQL_NTS) ||
+		(passwdLength < 0 && passwdLength != SQL_NTS) || stringLength(dataSetName, dsnLength) > SQL_MAX_DSN_LENGTH)
+		return sqlReturn (SQL_ERROR, "HY090", "Invalid string or buffer length");
+
 	auto toString = []( const SQLCHAR *string, int length )
 	{
 		if ( !string )
@@ -2455,12 +2361,9 @@ void OdbcConnection::saveConnectParameters()
 	writeAttributeFileDSN (SETUP_CONN_SETTINGS, connSettings);
 	writeAttributeFileDSN (SETUP_ENABLE_WIRECOMPRESSION, enableWireCompression ? "Y" : "N");
 
-	int size = (40 + (int)strlen( password )) * 2 + 1;
-	JString encoded;
-	char *buffer = encoded.getBuffer( size - 1 );
-	CSecurityPassword security;
-	if ( security.encode( password, buffer, size ) )
-		writeAttributeFileDSN (SETUP_PASSWORD, buffer);
+	// A saved file DSN must not retain a previous credential either.
+	writeAttributeFileDSN(SETUP_PASSWORD, NULL);
+	writeAttributeFileDSN(KEY_DSN_PWD, NULL);
 }
 
 OdbcDesc* OdbcConnection::allocDescriptor(OdbcDescType type)

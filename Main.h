@@ -204,6 +204,9 @@ template <typename F>
 SQLRETURN readDiagnostics( SQLSMALLINT handleType, SQLHANDLE handle, F function )
 {
 	CHECK_HANDLE( handle );
+	// The types of the objects follow the order of the SQL_HANDLE_* values
+	if ( ((OdbcObject*)handle)->getType() != handleType - SQL_HANDLE_ENV )
+		return SQL_INVALID_HANDLE;
 	if ( handleType == SQL_HANDLE_STMT
 		&& ( ((OdbcStatement*)handle)->isBusy() || ((OdbcStatement*)handle)->isConnectionBusy() ) )
 		return ((OdbcStatement*)handle)->asyncCall.busy.read( function );

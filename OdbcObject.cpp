@@ -188,7 +188,8 @@ SQLRETURN OdbcObject::sqlError(UCHAR * stateBuffer, SQLINTEGER * nativeCode, UCH
 		errors = error->next;
 		SQLRETURN ret = error->sqlGetDiagRec (stateBuffer, nativeCode, msgBuffer, msgBufferLength, msgLength);
 		delete error;
-		return ret;
+		// SQLError, unlike SQLGetDiagRec, reports a text that it could not give as cut
+		return ret == SQL_SUCCESS && !msgBuffer ? SQL_SUCCESS_WITH_INFO : ret;
 		}
 
 	if ( stateBuffer )
@@ -287,13 +288,17 @@ SQLRETURN OdbcObject::sqlGetDiagRec(int handleType, int recNumber, SQLCHAR * sta
 {
 	int n = 1;
 
+	if (recNumber <= 0 || msgBufferLength < 0)
+		return SQL_ERROR;
+
 	for (OdbcError *error = errors; error; error = error->next, ++n)
 		if (n == recNumber)
 			return error->sqlGetDiagRec (stateBuffer, nativeCode, msgBuffer, msgBufferLength, msgLength);
 
-	strcpy ((char*) stateBuffer, "00000");
+	if (stateBuffer)
+		strcpy ((char*) stateBuffer, "00000");
 
-	if (msgBuffer)
+	if (msgBuffer && msgBufferLength > 0)
 		msgBuffer [0] = 0;
 
     if ( msgLength )
@@ -305,6 +310,18 @@ SQLRETURN OdbcObject::sqlGetDiagRec(int handleType, int recNumber, SQLCHAR * sta
 SQLRETURN OdbcObject::sqlGetDiagField(int recNumber, int diagId, SQLPOINTER ptr, int bufferLength, SQLSMALLINT *stringLength)
 {
 	int n = 1;
+
+	// Without a buffer there is nowhere to put a number
+	if ( !ptr )
+		switch( diagId )
+		{
+		case SQL_DIAG_CURSOR_ROW_COUNT:
+		case SQL_DIAG_DYNAMIC_FUNCTION_CODE:
+		case SQL_DIAG_NUMBER:
+		case SQL_DIAG_RETURNCODE:
+		case SQL_DIAG_ROW_COUNT:
+			return SQL_SUCCESS;
+		}
 
 	switch( diagId )
 	{
@@ -368,15 +385,18 @@ SQLRETURN OdbcObject::sqlGetDiagField(int recNumber, int diagId, SQLPOINTER ptr,
 	// The buffer length is only for texts
 	const bool isNumber = diagId == SQL_DIAG_NATIVE || diagId == SQL_DIAG_ROW_NUMBER || diagId == SQL_DIAG_COLUMN_NUMBER;
 
-	if ( ptr && ( bufferLength || isNumber ) )
-	{
-		if ( !isNumber )
-			*(char*)ptr = '\0';
+	if ( recNumber <= 0 || ( !isNumber && bufferLength < 0 ) )
+		return SQL_ERROR;
 
-		for (OdbcError *error = errors; error; error = error->next, ++n)
-			if (n == recNumber)
-				return error->sqlGetDiagField (diagId, ptr, bufferLength, stringLength);
-	}
+	if ( ( diagId == SQL_DIAG_ROW_NUMBER || diagId == SQL_DIAG_COLUMN_NUMBER ) && getType() != odbcTypeStatement )
+		return SQL_ERROR;
+
+	if ( ptr && !isNumber && bufferLength > 0 )
+		*(char*)ptr = '\0';
+
+	for (OdbcError *error = errors; error; error = error->next, ++n)
+		if (n == recNumber)
+			return error->sqlGetDiagField (diagId, ptr, bufferLength, stringLength);
 
 	return SQL_NO_DATA_FOUND;
 }

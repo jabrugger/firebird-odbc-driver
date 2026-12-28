@@ -69,6 +69,15 @@ public:
 	operator SQLCHAR*()	{ return isNull ? NULL : text.data(); }
 	int getLength() const { return isNull ? 0 : (int)text.size() - 1; }
 
+	// The length to pass on with the converted text. A length that is not valid stays as
+	// it is, for the function to refuse it.
+	int lengthFor( SQLINTEGER given ) const
+	{
+		if ( given != SQL_NTS && given <= 0 )
+			return given;
+		return given == SQL_NTS && !getLength() ? SQL_NTS : getLength();
+	}
+
 	// True if the text has characters that the connection's character set does not have
 	bool isLossy() const { return lossy; }
 };
@@ -387,7 +396,7 @@ SQLRETURN SQL_API SQLExecDirectW( SQLHSTMT hStmt, SQLWCHAR *statementText, SQLIN
 	{
 		if ( StatementText.isLossy() )
 			return refuseText( (OdbcStatement*) hStmt );
-		return ((OdbcStatement*) hStmt)->sqlExecDirect( StatementText, StatementText.getLength() );
+		return ((OdbcStatement*) hStmt)->sqlExecDirect( StatementText, StatementText.lengthFor( textLength ) );
 	} );
 }
 
@@ -422,7 +431,7 @@ SQLRETURN SQL_API SQLPrepareW( SQLHSTMT hStmt,
 	{
 		if ( StatementText.isLossy() )
 			return refuseText( (OdbcStatement*) hStmt );
-		return ((OdbcStatement*) hStmt)->sqlPrepare( StatementText, StatementText.getLength() );
+		return ((OdbcStatement*) hStmt)->sqlPrepare( StatementText, StatementText.lengthFor( textLength ) );
 	} );
 }
 
@@ -484,7 +493,7 @@ SQLRETURN SQL_API SQLDriverConnectW( SQLHDBC hDbc, SQLHWND hWnd, SQLWCHAR *szCon
 		// The connection string goes back the way it came: its character set is only
 		// that of the connection once there is one
 		WideOutput<> ConnStrOut( (OdbcConnection*)hDbc, cbConnStrOutMax, szConnStrOut, pcbConnStrOut, false );
-		return ConnStrOut.finish( ((OdbcConnection*) hDbc)->sqlDriverConnect( hWnd, ConnStrIn, ConnStrIn.getLength(),
+		return ConnStrOut.finish( ((OdbcConnection*) hDbc)->sqlDriverConnect( hWnd, ConnStrIn, ConnStrIn.lengthFor( cbConnStrIn ),
 													ConnStrOut, ConnStrOut.getLength(), pcbConnStrOut,
 													fDriverCompletion ), (OdbcConnection*) hDbc );
 	} );
@@ -747,12 +756,12 @@ SQLRETURN SQL_API SQLBrowseConnectW( SQLHDBC hDbc,
 		LOCK_HDBC( hDbc );
 		WideOutput<> ConnStrOut( (OdbcConnection*)hDbc, cbConnStrOutMax, szConnStrOut, pcbConnStrOut, false );
 
-		SQLRETURN ret = ((OdbcConnection*) hDbc)->sqlBrowseConnect( ConnStrIn, ConnStrIn.getLength(),
+		SQLRETURN ret = ((OdbcConnection*) hDbc)->sqlBrowseConnect( ConnStrIn, ConnStrIn.lengthFor( cbConnStrIn ),
 													  ConnStrOut, ConnStrOut.getLength(),
 													  pcbConnStrOut );
 		if ( ret == SQL_NEED_DATA )		// the string says what is missing
 		{
-			ConnStrOut.finish( SQL_SUCCESS, NULL );
+			ConnStrOut.finish( SQL_SUCCESS, (OdbcConnection*) hDbc );
 			return ret;
 		}
 		return ConnStrOut.finish( ret, (OdbcConnection*) hDbc );
@@ -1147,16 +1156,22 @@ SQLRETURN SQL_API SQLGetDiagFieldW( SQLSMALLINT handleType, SQLHANDLE handle,
 	case SQL_DIAG_SQLSTATE:
 	case SQL_DIAG_SUBCLASS_ORIGIN:
 
-		if ( bufferLength > 0 || bufferLength == SQL_NTS )
+		if ( bufferLength >= 0 || bufferLength == SQL_NTS )
 		{
-			WideOutput<> DiagInfo( GETCONNECT_HNDL( handle ), bufferLength, diagInfo, stringLength );
+			// Without room the text goes to a buffer of our own: its length is wanted
+			SQLWCHAR probe[1];
+			const bool noRoom = !diagInfo || bufferLength == 0 || bufferLength == 1;
+			WideOutput<> DiagInfo( GETCONNECT_HNDL( handle ), noRoom ? (SQLSMALLINT)sizeof( probe ) : bufferLength,
+									noRoom ? (SQLPOINTER)probe : diagInfo, stringLength );
 
 			// The diagnostic functions report nothing about themselves
-			return readDiagnostics( handleType, handle, [&]( OdbcObject *object )
+			SQLRETURN ret = readDiagnostics( handleType, handle, [&]( OdbcObject *object )
 			{
 				return DiagInfo.finish( object->sqlGetDiagField( recNumber, diagIdentifier,
 											(SQLPOINTER)(SQLCHAR*)DiagInfo, DiagInfo.getLength(), stringLength ), NULL );
 			} );
+
+			return !diagInfo && ret == SQL_SUCCESS_WITH_INFO ? SQL_SUCCESS : ret;
 		}
 	}
 
@@ -1176,6 +1191,9 @@ SQLRETURN SQL_API SQLGetDiagRecW( SQLSMALLINT handleType, SQLHANDLE handle,
 	TRACE ("SQLGetDiagRecW");
 	CHECK_HANDLE( handle );
 
+	if ( bufferLength < 0 )
+		return SQL_ERROR;
+
 	WideOutput<> State( GETCONNECT_HNDL( handle ), 12, sqlState );
 // MSDN
 // DOC: ODBC Spec Incorrectly says SQLGetDiagRecW Takes in Bufferlength as the Number of Bytes
@@ -1185,14 +1203,20 @@ SQLRETURN SQL_API SQLGetDiagRecW( SQLSMALLINT handleType, SQLHANDLE handle,
 // should be Number of Bytes!!!
 // however ODBC.DLL wait Number of Character
 	bool isByte = false;
-	WideOutput<> MessageText( GETCONNECT_HNDL( handle ), bufferLength, messageText, textLength, isByte );
+	// Without room the text goes to a buffer of our own: its length is wanted
+	SQLWCHAR probe[1];
+	const bool noRoom = !messageText || !bufferLength;
+	WideOutput<> MessageText( GETCONNECT_HNDL( handle ), noRoom ? 1 : bufferLength,
+							  noRoom ? probe : messageText, textLength, isByte );
 
-	return readDiagnostics( handleType, handle, [&]( OdbcObject *object )
+	SQLRETURN ret = readDiagnostics( handleType, handle, [&]( OdbcObject *object )
 	{
 		return State.finish( MessageText.finish( object->sqlGetDiagRec( handleType, recNumber, State,
 												 nativeError, MessageText,
 												 MessageText.getLength(), textLength ), NULL ), NULL );
 	} );
+
+	return !messageText && ret == SQL_SUCCESS_WITH_INFO ? SQL_SUCCESS : ret;
 }
 
 ///// SQLGetStmtAttrW /////
@@ -1247,6 +1271,9 @@ SQLRETURN SQL_API SQLSetConnectAttrW( SQLHDBC hDbc, SQLINTEGER attribute,
 	case SQL_ATTR_CURRENT_CATALOG:
 	case SQL_ATTR_TRACEFILE:
 	case SQL_ATTR_TRANSLATE_LIB:
+
+		if ( isOddLength( value, stringLength ) )
+			return refuseOddLength( (OdbcConnection*) hDbc );
 
 		if ( stringLength > 0 || stringLength == SQL_NTS )
 		{

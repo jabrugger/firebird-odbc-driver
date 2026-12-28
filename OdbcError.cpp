@@ -503,8 +503,8 @@ OdbcError::OdbcError(int code, const char *state, JString errorMsg)
 
 	msg += errorMsg;
 	next = NULL;
-	rowNumber = 0;
-	columnNumber = 0;
+	rowNumber = SQL_NO_ROW_NUMBER;
+	columnNumber = SQL_NO_COLUMN_NUMBER;
 	connection = NULL;
 }
 
@@ -577,8 +577,8 @@ OdbcError::OdbcError(int code, int fbcode, const char *state, JString errorMsg, 
 
 	msg += errorMsg;
 	next = NULL;
-	rowNumber = 0;
-	columnNumber = 0;
+	rowNumber = SQL_NO_ROW_NUMBER;
+	columnNumber = SQL_NO_COLUMN_NUMBER;
 	connection = NULL;
 }
 
@@ -601,8 +601,15 @@ SQLRETURN OdbcError::sqlGetDiagRec(UCHAR * stateBuffer, SQLINTEGER * nativeCodeP
 	if (msgLength)
 		*msgLength = length;
 
-	if (msgBufferLength <= 0 || !msgBuffer)
+	if (!msgBuffer)		// only the length is asked for
+		return SQL_SUCCESS;
+
+	if (msgBufferLength <= 0)
+	{
+		if (msgBufferLength == 0)
+			msgBuffer [0] = 0;
 		return SQL_SUCCESS_WITH_INFO;
+	}
 
 	if (length <= msgBufferLength)
 		{
@@ -684,7 +691,13 @@ SQLRETURN OdbcError::sqlGetDiagField(int diagId, SQLPOINTER ptr, int msgBufferLe
 
 	if (!string)
 		{
-		*(SQLINTEGER*) ptr = value;
+		if (ptr)
+			{
+			if (diagId == SQL_DIAG_ROW_NUMBER)		// an SQLLEN field
+				*(SQLLEN*) ptr = value;
+			else
+				*(SQLINTEGER*) ptr = value;
+			}
 		return SQL_SUCCESS;
 		}
 
@@ -695,7 +708,10 @@ SQLRETURN OdbcError::sqlGetDiagField(int diagId, SQLPOINTER ptr, int msgBufferLe
 	if (msgLength)
 		*msgLength = length;
 
-	if (msgBufferLength <= 0 || !ptr)
+	if (!ptr)		// only the length is asked for
+		return SQL_SUCCESS;
+
+	if (msgBufferLength <= 0)
 		return SQL_SUCCESS_WITH_INFO;
 
 	if (length <= msgBufferLength)
