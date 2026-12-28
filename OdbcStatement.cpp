@@ -180,6 +180,7 @@ OdbcStatement::OdbcStatement(OdbcConnection *connect, int statementNumber)
 	execute = &OdbcStatement::executeStatement;
 	updateCountParamArray = -1;
 	keysetSize = 0;
+	extendedRowsetSize = 1;
 	fetchNext = &ResultSet::nextFetch;
 	schemaFetchData = true;
 	metaData = NULL;
@@ -1208,14 +1209,13 @@ static void rowFetched( SQLUSMALLINT *statuses, int row, SQLRETURN ret, int &fai
 						: ret == SQL_SUCCESS_WITH_INFO ? SQL_ROW_SUCCESS_WITH_INFO : SQL_ROW_SUCCESS;
 }
 
-SQLRETURN OdbcStatement::fetchData()
+SQLRETURN OdbcStatement::fetchData( int nCountRow )
 {
 	SQLULEN rowCount = 0;
 	SQLULEN *rowCountPt = implementationRowDescriptor->headRowsProcessedPtr ? implementationRowDescriptor->headRowsProcessedPtr
 								: &rowCount;
 	SQLUSMALLINT *statusPtr = implementationRowDescriptor->headArrayStatusPtr ? implementationRowDescriptor->headArrayStatusPtr
 								: NULL;
-	int nCountRow = applicationRowDescriptor->headArraySize;
 	SQLLEN *&bindOffsetPtr = applicationRowDescriptor->headBindOffsetPtr;
 	SQLLEN *bindOffsetPtrSave = bindOffsetPtr;
 
@@ -1343,9 +1343,9 @@ SQLRETURN OdbcStatement::sqlFetch()
 	}
 
 	if ( isFetchStaticCursor )
-		return sqlFetchScrollCursorStatic ( SQL_FETCH_NEXT, 1);
+		return sqlFetchScrollCursorStatic( SQL_FETCH_NEXT, 1, applicationRowDescriptor->headArraySize );
 
-	return fetchData();
+	return fetchData( applicationRowDescriptor->headArraySize );
 }
 
 #ifdef DEBUG
@@ -1364,11 +1364,10 @@ const char *strDebOrientFetch[]=
 };
 #endif
 
-SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
+SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset, int rowsetSize)
 {
 	SQLLEN *&bindOffsetPtr = applicationRowDescriptor->headBindOffsetPtr;
 	int failedRows = 0;
-	int rowsetSize = applicationRowDescriptor->headArraySize;
 	bool bFetchAbsolute;
 	SQLULEN rowCount;
 	SQLULEN *rowCountPt =	implementationRowDescriptor->headRowsProcessedPtr ? implementationRowDescriptor->headRowsProcessedPtr
@@ -1703,9 +1702,9 @@ SQLRETURN OdbcStatement::sqlFetchScroll(int orientation, int offset)
 	}
 
 	if ( isFetchStaticCursor )
-		return sqlFetchScrollCursorStatic(orientation,offset);
+		return sqlFetchScrollCursorStatic( orientation, offset, applicationRowDescriptor->headArraySize );
 
-	return fetchData();
+	return fetchData( applicationRowDescriptor->headArraySize );
 }
 
 SQLRETURN OdbcStatement::sqlExtendedFetch(int orientation, int offset, SQLULEN *rowCountPointer, SQLUSMALLINT *rowStatusArray)
@@ -1742,7 +1741,8 @@ SQLRETURN OdbcStatement::sqlExtendedFetch(int orientation, int offset, SQLULEN *
 	implementationRowDescriptor->headRowsProcessedPtr = rowCountPointer;
 	implementationRowDescriptor->headArrayStatusPtr = rowStatusArray;
 
-	SQLRETURN ret = isFetchStaticCursor ? sqlFetchScrollCursorStatic (orientation, offset) : fetchData();
+	SQLRETURN ret = isFetchStaticCursor ? sqlFetchScrollCursorStatic( orientation, offset, (int)extendedRowsetSize )
+										: fetchData( (int)extendedRowsetSize );
 
 	implementationRowDescriptor->headRowsProcessedPtr = savedRowsProcessedPtr;
 	implementationRowDescriptor->headArrayStatusPtr = savedArrayStatusPtr;
@@ -1996,9 +1996,11 @@ SQLRETURN OdbcStatement::sqlBulkOperations( int operation )
 			{
 				bulkInsert->statement->switchTransaction( connection->autoCommit );
 				bulkInsert->clearErrors();
-				bulkInsert->applicationParamDescriptor->headArraySize
-										= applicationRowDescriptor->headArraySize;
 			}
+
+			// The size of the rowset that is in effect
+			bulkInsert->applicationParamDescriptor->headArraySize
+				= enFetch == ExtendedFetch ? (SQLUINTEGER)extendedRowsetSize : applicationRowDescriptor->headArraySize;
 
 			bulkInsert->parameterNeedData = 0;
 			ret = bulkInsert->executeStatementParamArray();
@@ -2020,7 +2022,7 @@ SQLRETURN OdbcStatement::sqlBulkOperations( int operation )
 
 		case SQL_FETCH_BY_BOOKMARK:
 			if ( isStaticCursor() )
-				return sqlFetchScrollCursorStatic( SQL_FETCH_BOOKMARK, 0 );
+				return sqlFetchScrollCursorStatic( SQL_FETCH_BOOKMARK, 0, applicationRowDescriptor->headArraySize );
 
 		case SQL_UPDATE_BY_BOOKMARK:
 		case SQL_DELETE_BY_BOOKMARK:
@@ -3513,7 +3515,7 @@ SQLRETURN OdbcStatement::sqlGetStmtAttr(int attribute, SQLPOINTER ptr, int buffe
 			break;
 
 		case SQL_ROWSET_SIZE:
-			value = applicationRowDescriptor->headArraySize;
+			value = extendedRowsetSize;
 			TRACE02(SQL_ROWSET_SIZE,value);
 			break;
 
@@ -4996,7 +4998,7 @@ SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int lengt
 		    break;
 
 		case SQL_ROWSET_SIZE:                // 9
-			applicationRowDescriptor->headArraySize = (intptr_t) ptr;
+			extendedRowsetSize = (uintptr_t) ptr;
 			TRACE02(SQL_ROWSET_SIZE,(intptr_t) ptr);
 			break;
 				

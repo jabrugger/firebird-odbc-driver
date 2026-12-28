@@ -41,20 +41,15 @@ jobs:
           # doesn't run on ubuntu-22.04.
           - os: windows-2022
             artifact-name: windows-x64-binaries
-            firebird-version: '5.0.4'
+            firebird-version: '5.0.5'
             python: true
             crusher: true
-          - os: windows-2022
-            firebird-branch: master
 
           # ── Windows x86 native (WoW64) ──────────────────────────────────────
           - os: windows-2022
             artifact-name: windows-x86-binaries
             arch: Win32
-            firebird-version: '5.0.4'
-          - os: windows-2022
-            arch: Win32
-            firebird-branch: master
+            firebird-version: '5.0.5'
 
           # ── Windows ARM64 native ─────────────────────────────────────────────
           # Official Firebird releases have no win-arm64 binaries; snapshots do.
@@ -70,61 +65,55 @@ jobs:
           # ── Linux x64 native ─────────────────────────────────────────────────
           - os: ubuntu-22.04
             artifact-name: linux-x64-binaries
-            firebird-version: '5.0.4'
+            firebird-version: '5.0.5'
           - os: ubuntu-26.04
-            firebird-version: '5.0.4'
-            python: true
-            crusher: true
-          - os: ubuntu-26.04
-            firebird-branch: master
+            firebird-version: '5.0.5'
             python: true
             crusher: true
 
           # ── Firebird 3 and 4 ─────────────────────────────────────────────────
           # On Linux they need libncurses5, which only ubuntu-22.04 has.
           - os: ubuntu-22.04
-            firebird-version: '4.0.7'
+            firebird-version: '4.0.8'
           - os: ubuntu-22.04
-            firebird-version: '3.0.14'
+            firebird-version: '3.0.15'
             python: true
           - os: windows-2022
-            firebird-version: '4.0.7'
+            firebird-version: '4.0.8'
             crusher: true
           - os: windows-2022
-            firebird-version: '3.0.14'
+            firebird-version: '3.0.15'
             crusher: true
 
           # ── Linux ARM64 native ──────────────────────────────────────────────
           - os: ubuntu-22.04-arm
             artifact-name: linux-arm64-binaries
-            firebird-version: '5.0.4'
+            firebird-version: '5.0.5'
           - os: ubuntu-26.04-arm
-            firebird-version: '5.0.4'
-          - os: ubuntu-26.04-arm
-            firebird-branch: master
+            firebird-version: '5.0.5'
 
           # ── A server over TCP ───────────────────────────────────────────────
           # Everything else uses the embedded engine.
           - os: ubuntu-26.04
-            firebird-version: '5.0.4'
+            firebird-version: '5.0.5'
             server: true
           - os: ubuntu-22.04
-            firebird-version: '3.0.14'
+            firebird-version: '3.0.15'
             server: true
           - os: windows-2022
-            firebird-version: '5.0.4'
+            firebird-version: '5.0.5'
             server: true
 
-          # ── Linux x64 sanitizers (Debug, Firebird 5.0.4) ─────────────────────
+          # ── Linux x64 sanitizers (Debug, Firebird 5.0.5) ─────────────────────
           - os: ubuntu-26.04
             sanitizer: Asan
-            firebird-version: '5.0.4'
+            firebird-version: '5.0.5'
           - os: ubuntu-26.04
             sanitizer: Tsan
-            firebird-version: '5.0.4'
+            firebird-version: '5.0.5'
           - os: ubuntu-26.04
             sanitizer: Valgrind
-            firebird-version: '5.0.4'
+            firebird-version: '5.0.5'
 
     runs-on: ${{ matrix.os }}
 
@@ -247,9 +236,7 @@ jobs:
           # ── macOS ARM64 (Apple silicon) ─────────────────────────────────────
           - os: macos-15
             artifact-name: macos-arm64-binaries
-            firebird-version: '5.0.4'
-          - os: macos-26
-            firebird-branch: master
+            firebird-version: '5.0.5'
 
     runs-on: ${{ matrix.os }}
     steps: *steps

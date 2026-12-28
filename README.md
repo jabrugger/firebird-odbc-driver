@@ -49,7 +49,7 @@ Transactions, threads, cursors, procedures, arrays and Clarion are covered in [U
 | Parameter | Aliases | Description | Values | Default |
 |-----------|---------|-------------|--------|---------|
 | **DSN** | - | Data source name | Any valid DSN | (none) |
-| **CHARSET** | - | Character set for connection | `UTF8`, `WIN1252`, `ISO8859_1`, etc. | `NONE` |
+| **CHARSET** | - | Character set for connection | `UTF8`, `WIN1252`, `ISO8859_1`, etc. | `UTF8` |
 | **CLIENT** | - | Path to Firebird client library | Absolute path, relative path or library name | (auto-detect) |
 | **DIALECT** | - | SQL dialect | `1` or `3` | `3` |
 | **READONLY** | - | Read-only transaction mode | `Y` or `N` | `N` |
