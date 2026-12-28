@@ -221,6 +221,7 @@ public:
 	int convNumericToTagNumeric(DescRecord * from, DescRecord * to);
 
 // TagNumeric
+	int convTagNumericToString(DescRecord * from, DescRecord * to);
 	int convTagNumericToTinyInt(DescRecord * from, DescRecord * to);
 	int convTagNumericToShort(DescRecord * from, DescRecord * to);
 	int convTagNumericToLong(DescRecord * from, DescRecord * to);

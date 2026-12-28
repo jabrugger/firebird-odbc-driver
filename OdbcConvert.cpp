@@ -733,6 +733,11 @@ ADRESS_FUNCTION OdbcConvert::getAdressFunction(DescRecord * from, DescRecord * t
 				return &OdbcConvert::convTagNumericToBigint;
 			bIdentity = true;
 			return &OdbcConvert::convNumericToTagNumeric;
+		case SQL_C_CHAR:
+		case SQL_C_WCHAR:
+			if ( to->isIndicatorSqlDa )		// a number bound to a character or text BLOB parameter
+				return &OdbcConvert::convTagNumericToString;
+			return &OdbcConvert::notYetImplemented;
 		default:
 			return &OdbcConvert::notYetImplemented;
 		}
@@ -1568,6 +1573,7 @@ static int formatNumber( T number, int scale, int maxScale, char * string )
 		for ( ; n > scale; --n )
 			*p++ = '0';
 		*p++ = '.';
+		*p++ = '0';		// a fraction has a zero before the point
 	}
 
 	char *q = string;
@@ -1901,6 +1907,52 @@ int OdbcConvert::setParamText( DescRecord * to, char * pointer, const char * tex
 	to->headSqlVarPtr->setSqlLen( (short)len );
 
 	return SQL_SUCCESS;
+}
+
+// SQL_NUMERIC_STRUCT is a sign, a scale and a little endian magnitude of 16 bytes
+int OdbcConvert::convTagNumericToString( DescRecord * from, DescRecord * to )
+{
+	SQLPOINTER pointer = getAdressBindDataTo((char*)to->dataPtr);
+	SQLLEN * indicatorTo = getAdressBindIndTo((char*)to->indicatorPtr);
+	SQLLEN * indicatorFrom = getAdressBindIndFrom((char*)from->indicatorPtr);
+
+	ODBCCONVERT_CHECKNULL( pointer );
+
+	SQL_NUMERIC_STRUCT number;
+	memcpy( &number, getAdressBindDataFrom((char*)from->dataPtr), sizeof(number) );
+
+	std::string digits;
+	bool more;
+
+	do
+	{
+		unsigned remainder = 0;
+		more = false;
+
+		for ( int i = SQL_MAX_NUMERIC_LEN - 1; i >= 0; --i )
+		{
+			const unsigned value = remainder * 256 + number.val[i];
+			number.val[i] = (SQLCHAR)( value / 10 );
+			remainder = value % 10;
+			more = more || number.val[i];
+		}
+
+		digits.insert( digits.begin(), (char)( '0' + remainder ) );
+	} while ( more );
+
+	if ( number.scale < 0 && digits != "0" )
+		digits.append( -number.scale, '0' );
+	else if ( number.scale > 0 )
+	{
+		if ( digits.size() <= (size_t)number.scale )
+			digits.insert( 0, number.scale + 1 - digits.size(), '0' );
+		digits.insert( digits.size() - number.scale, 1, '.' );
+	}
+
+	if ( !number.sign && digits.find_first_not_of( "0." ) != std::string::npos )
+		digits.insert( digits.begin(), '-' );
+
+	return setParamText( to, (char*)pointer, digits.c_str(), (int)digits.size() );
 }
 
 #define ODBCCONVERT_CONV_TO_STRING(TYPE_FROM,C_TYPE_FROM,DEF_SCALE)									\

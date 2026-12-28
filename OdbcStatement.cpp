@@ -1197,6 +1197,17 @@ void OdbcStatement::setZeroColumn(int column)
 }
 
 inline
+// Sets the status of a fetched row to what its conversions reported
+static void rowFetched( SQLUSMALLINT *statuses, int row, SQLRETURN ret, int &failedRows )
+{
+	if ( ret == SQL_ERROR )
+		++failedRows;
+
+	if ( statuses )
+		statuses[row] = ret == SQL_ERROR ? SQL_ROW_ERROR
+						: ret == SQL_SUCCESS_WITH_INFO ? SQL_ROW_SUCCESS_WITH_INFO : SQL_ROW_SUCCESS;
+}
+
 SQLRETURN OdbcStatement::fetchData()
 {
 	SQLULEN rowCount = 0;
@@ -1217,6 +1228,7 @@ SQLRETURN OdbcStatement::fetchData()
 	};
 
 	rowsInRowset = 0;
+	int failedRows = 0;
 
 	try
 	{
@@ -1242,14 +1254,11 @@ SQLRETURN OdbcStatement::fetchData()
 					++rowNumber; // Should stand only here!!!
 					++forwardRowsFetched;
 
-					if ( fetchRetData == SQL_RD_ON )
-						returnData();
+					rowFetched( statusPtr, nRow, fetchRetData == SQL_RD_ON ? returnData() : SQL_SUCCESS, failedRows );
 					
 					bindOffsetPtrTmp += rowBindType;
 					++nRow;
 				}
-				if ( statusPtr && nRow )
-					memset(statusPtr, SQL_ROW_SUCCESS, sizeof(*statusPtr) * nRow);
 			}
 			else // if ( schemaExtendedFetchData )
 			{
@@ -1263,14 +1272,12 @@ SQLRETURN OdbcStatement::fetchData()
 					++rowNumber; // Should stand only here!!!
 					++forwardRowsFetched;
 
-					if ( fetchRetData == SQL_RD_ON )
-						returnDataFromExtendedFetch( nRow, bindOffset );
+					rowFetched( statusPtr, nRow, fetchRetData == SQL_RD_ON
+								? returnDataFromExtendedFetch( nRow, bindOffset ) : SQL_SUCCESS, failedRows );
 					
 					bindOffsetPtrInd += sizeof(SQLLEN);
 					++nRow;
 				}
-				if ( statusPtr && nRow )
-					memset(statusPtr, SQL_ROW_SUCCESS, sizeof(*statusPtr) * nRow);
 			}
 
 			*rowCountPt = rowsInRowset = nRow;
@@ -1290,6 +1297,9 @@ SQLRETURN OdbcStatement::fetchData()
 				else if ( !nRow )
 					return SQL_NO_DATA;
 			}
+
+			if ( nRow && failedRows == nRow )	// not a single row could be returned
+				return SQL_ERROR;
 		}
 		else
 		{
@@ -1357,6 +1367,7 @@ const char *strDebOrientFetch[]=
 SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 {
 	SQLLEN *&bindOffsetPtr = applicationRowDescriptor->headBindOffsetPtr;
+	int failedRows = 0;
 	int rowsetSize = applicationRowDescriptor->headArraySize;
 	bool bFetchAbsolute;
 	SQLULEN rowCount;
@@ -1581,13 +1592,11 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 					++countFetched;
 					++rowNumber; // Should stand only here!!!
 
-					returnData();
+					rowFetched( statusPtr, nRow, returnData(), failedRows );
 
 					bindOffsetPtrTmp += rowBindType;
 					++nRow;
 				}
-				if ( statusPtr )
-					memset(statusPtr, SQL_ROW_SUCCESS, sizeof(*statusPtr) * nRow);
 			}
 			else
 			{
@@ -1601,13 +1610,11 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 					++countFetched;
 					++rowNumber; // Should stand only here!!!
 
-					returnDataFromExtendedFetch( nRow, bindOffset );
+					rowFetched( statusPtr, nRow, returnDataFromExtendedFetch( nRow, bindOffset ), failedRows );
 
 					bindOffsetPtrInd += sizeof(SQLLEN);
 					++nRow;
 				}
-				if ( statusPtr )
-					memset(statusPtr, SQL_ROW_SUCCESS, sizeof(*statusPtr) * nRow);
 			}
 			
 			*rowCountPt = nRow;
@@ -1633,6 +1640,8 @@ SQLRETURN OdbcStatement::sqlFetchScrollCursorStatic(int orientation, int offset)
 		}
 
 		rowNumber = firstRow + 1;	// a fetch puts the cursor on the first row of the rowset
+		if ( nRow && failedRows == nRow )	// not a single row could be returned
+			return SQL_ERROR;
 		return sqlSuccess();
 	}
 	else if ( rowNumber < 0 )
