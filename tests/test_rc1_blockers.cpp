@@ -163,7 +163,7 @@ TEST_F(Rc1BlockersTest, TextToNumberRangeDependsOnTargetType) {
 TEST_F(Rc1BlockersTest, SupplementaryCharacterInCharColumn) {
     // U+1F600 as UTF-8 octets, returned as a UTF-16 surrogate pair.
     ExecDirect("SELECT CAST(_UTF8 X'F09F9880' AS CHAR(1) CHARACTER SET UTF8) FROM RDB$DATABASE");
-    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
     SQLWCHAR text[8] = {};
     SQLLEN length = 0;
     ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_WCHAR, text, sizeof(text), &length), SQL_SUCCESS);

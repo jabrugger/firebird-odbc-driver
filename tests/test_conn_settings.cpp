@@ -144,7 +144,7 @@ TEST_F(ConnSettingsTest, ConnectionStringOfTheDriverContainsThem) {
     ASSERT_TRUE(Connect(setTenant)) << Error();
     ASSERT_NE(outString.find("ConnSettings={EXECUTE BLOCK"), std::string::npos) << outString;
     SQLDisconnect(other);
-    ASSERT_TRUE(ConnectTo(outString)) << Error();
+    ASSERT_TRUE(ConnectTo(WithPassword(outString))) << Error();
     EXPECT_EQ(Query(other, tenant), "seven|");
 }
 

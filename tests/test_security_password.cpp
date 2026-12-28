@@ -162,8 +162,8 @@ TEST_F(SecurityPasswordTest, RejectsUndersizedEncodeBuffer) {
     EXPECT_FALSE(security.encode("masterkey", tiny, (int)sizeof(tiny)));
 }
 
-// The connection string returned by the driver carries the encoded password;
-// connecting again with it must work.
+// Connecting again with the connection string returned by the driver must work,
+// and that string never carries the password.
 TEST(SecurityPasswordConnectionTest, ReturnedConnectionStringReconnects) {
     const std::string conn = GetConnectionString();
     if (conn.empty())
@@ -184,7 +184,8 @@ TEST(SecurityPasswordConnectionTest, ReturnedConnectionStringReconnects) {
         EXPECT_TRUE(SQL_SUCCEEDED(ret)) << "attempt " << attempt << ": "
                                         << GetOdbcError(SQL_HANDLE_DBC, dbc);
         if (SQL_SUCCEEDED(ret)) {
-            current = (const char*)out;
+            EXPECT_EQ(std::string((const char*)out).find("PWD="), std::string::npos) << out;
+            current = WithPassword((const char*)out);
             SQLDisconnect(dbc);
         }
         SQLFreeHandle(SQL_HANDLE_DBC, dbc);

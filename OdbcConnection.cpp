@@ -1165,8 +1165,8 @@ SQLRETURN OdbcConnection::sqlBrowseConnect(SQLCHAR * inConnectionString, SQLSMAL
 	if (bFullConnectionString)
 	{
 		const SQLRETURN rc = connect(jdbcDriver, databaseName, account, password, role, charset);
+		levelBrowseConnect = 0;		// after a failure, browsing starts again
 		if (!SQL_SUCCEEDED(rc)) return rc;
-		levelBrowseConnect = 0;
 	}
 	const SQLRETURN rc = returnStringInfo(outConnectionString, bufferLength, stringLength2Ptr, result.c_str());
 	return bFullConnectionString ? rc : SQL_NEED_DATA;

@@ -47,6 +47,13 @@ inline std::string ConnectionValue(const std::string& key) {
     return all.substr(begin, all.find(';', begin) - begin);
 }
 
+// The driver doesn't return the password, so whoever connects again with the
+// completed connection string has to give it.
+inline std::string WithPassword(const std::string& completed) {
+    const std::string password = ConnectionValue("PWD");
+    return password.empty() ? completed : completed + "PWD=" + password + ";";
+}
+
 // Finds the driver DLL next to the test executable.
 inline std::string FindDriverLibrary() {
     if (const char* dll = std::getenv("FIREBIRD_ODBC_TEST_DLL"))

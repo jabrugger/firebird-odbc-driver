@@ -4929,6 +4929,37 @@ SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int lengt
 {
 	clearErrors();
 
+	// The driver manager of Windows refuses some of these itself; others don't.
+	const uintptr_t number = (uintptr_t) ptr;
+	bool valid = true;
+
+	switch ( attribute )
+	{
+	case SQL_ATTR_PARAMSET_SIZE:
+	case SQL_ATTR_ROW_ARRAY_SIZE:
+	case SQL_ROWSET_SIZE:
+		valid = number != 0;
+		break;
+	case SQL_ATTR_RETRIEVE_DATA:
+		valid = number <= SQL_RD_ON;
+		break;
+	case SQL_ATTR_CONCURRENCY:
+		valid = number >= SQL_CONCUR_READ_ONLY && number <= SQL_CONCUR_VALUES;
+		break;
+	case SQL_ATTR_CURSOR_TYPE:
+		valid = number <= SQL_CURSOR_STATIC;
+		break;
+	case SQL_ATTR_CURSOR_SCROLLABLE:
+		valid = number <= SQL_SCROLLABLE;
+		break;
+	case SQL_ATTR_CURSOR_SENSITIVITY:
+		valid = number <= SQL_SENSITIVE;
+		break;
+	}
+
+	if ( !valid )
+		return sqlReturn( SQL_ERROR, "HY024", "Invalid attribute value" );
+
 	switch ( attribute )
 	{
 	case SQL_ATTR_CONCURRENCY:
