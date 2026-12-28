@@ -4739,6 +4739,8 @@ SQLRETURN OdbcStatement::sqlPutData (SQLPOINTER value, SQLLEN valueSize)
 		return abandonNeedData( binding, sqlReturn( SQL_ERROR, "HY009", "Invalid use of null pointer" ) );
 	if ( hasLength && valueSize < 0 && valueSize != SQL_NTS && valueSize != SQL_NULL_DATA )
 		return abandonNeedData( binding, sqlReturn( SQL_ERROR, "HY090", "Invalid string or buffer length" ) );
+	if ( !hasLength && binding->startedTransfer )
+		return sqlReturn( SQL_ERROR, "HY019", "A value of a fixed length cannot be sent in pieces" );
 
 	try
 	{
@@ -4781,7 +4783,7 @@ SQLRETURN OdbcStatement::putData( DescRecord *binding, SQLPOINTER value, SQLLEN 
 				CBindColumn &bindParam = (*listBindIn)[ parameterNeedData - 1 ];
 
 				std::vector<WideChar> piece;
-				binding->joinPiece( (WideChar*)value, wideLength( (WideChar*)value, valueSize / sizeof(WideChar) ), piece );
+				binding->joinPiece( (WideChar*)value, valueSize / sizeof(WideChar), piece );	// zeros belong to the piece
 
 				std::vector<char> text( piece.size() * WideCodec::MAX_BYTES_PER_UNIT + 1 );
 				bool lossy = false;

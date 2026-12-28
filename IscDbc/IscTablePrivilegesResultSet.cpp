@@ -74,10 +74,10 @@ void IscTablePrivilegesResultSet::getTablePrivileges(const char * catalog, const
 	}
 
 	if (schemaPattern && *schemaPattern)
-		expandPattern (ptFirst, " and ","tbl.rdb$owner_name", schemaPattern);
+		expandPattern (ptFirst, " and ","tbl.rdb$owner_name", schemaPattern, true);
 
 	if (tableNamePattern && *tableNamePattern)
-		expandPattern (ptFirst, " and ","tbl.rdb$relation_name", tableNamePattern);
+		expandPattern (ptFirst, " and ","tbl.rdb$relation_name", tableNamePattern, true);
 
 	addString(ptFirst, " order by tbl.rdb$relation_name, priv.rdb$privilege, priv.rdb$user");
 

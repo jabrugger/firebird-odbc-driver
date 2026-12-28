@@ -129,14 +129,14 @@ void IscTablesResultSet::getTables(const char * catalog, const char * schemaPatt
 		sqlAllParam = 0;
 		if (schemaPattern && *schemaPattern)
 		{
-			expandPattern (ptFirst, " where ","tbl.rdb$owner_name", schemaPattern);
+			expandPattern (ptFirst, " where ","tbl.rdb$owner_name", schemaPattern, true);
 			sep = " and (";
 			firstWhere = false;
 		}
 
 		if (tableNamePattern && *tableNamePattern)
 		{
-			expandPattern (ptFirst, firstWhere ? " where " : " and ", "tbl.rdb$relation_name", tableNamePattern);
+			expandPattern (ptFirst, firstWhere ? " where " : " and ", "tbl.rdb$relation_name", tableNamePattern, true);
 			sep = " and (";
 		}
 

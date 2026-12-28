@@ -27,6 +27,8 @@ inline size_t wideLength( const WideChar *text, size_t maxLength = (size_t)-1 )
 	return length;
 }
 
+enum { CHARSET_UNICODE_FSS = 3, CHARSET_UTF8 = 4 };
+
 class WideCodec
 {
 public:
@@ -52,6 +54,15 @@ public:
 
 	// The number of bytes that the first characters take, or length if there are not more
 	size_t bytesOfCharacters( const char *text, size_t length, size_t characters ) const;
+
+	// cut bytes of the text, moved back to the start of a character
+	size_t wholeCharacters( const char *text, size_t cut ) const
+	{
+		if ( charsetCode == CHARSET_UTF8 || charsetCode == CHARSET_UNICODE_FSS )
+			while ( cut && ( (unsigned char)text[cut] & 0xC0 ) == 0x80 )
+				--cut;
+		return cut;
+	}
 
 private:
 	int charsetCode;

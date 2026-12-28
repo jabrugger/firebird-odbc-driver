@@ -109,10 +109,10 @@ bool IscMetaDataResultSet::next()
 	return true;
 }
 
-bool IscMetaDataResultSet::isWildcarded(const char * pattern)
+bool IscMetaDataResultSet::isWildcarded(const char * pattern, bool search)
 {
 	for (const char *p = pattern; *p; ++p)
-		if (*p == '%' || *p == '\\' || *p == '*')
+		if (*p == '%' || *p == '\\' || *p == '*' || ( search && *p == '_' ))
 			return true;
 
 	return false;
@@ -140,7 +140,7 @@ std::string IscMetaDataResultSet::getLiteral(const char * text, bool upperCase)
 	return result;
 }
 
-void IscMetaDataResultSet::expandPattern(char *& stringOut, const char *prefix, const char * string, const char * pattern)
+void IscMetaDataResultSet::expandPattern(char *& stringOut, const char *prefix, const char * string, const char * pattern, bool search)
 {
 	const int dialect = metaData->connection->getDatabaseDialect();
 	const bool upperCase = dialect == 1 || *metaData->getIdentifierQuoteString() == ' '
@@ -149,7 +149,7 @@ void IscMetaDataResultSet::expandPattern(char *& stringOut, const char *prefix, 
 	int len;
 
 	// At most twice 510 bytes and some more
-	if ( isWildcarded( name.c_str() ) )
+	if ( isWildcarded( name.c_str(), search ) )
 		len = sprintf (stringOut, "%s (%s like '%s %%' ESCAPE '\\' or %s like '%s' ESCAPE '\\')\n",
 							prefix, string, name.c_str(), string, name.c_str());
 	else

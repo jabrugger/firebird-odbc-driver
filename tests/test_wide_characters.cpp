@@ -683,8 +683,8 @@ TEST_F(WideCharactersTest, CharColumnReadAsBytes) {
             std::string all;
             SQLRETURN ret;
             while (SQL_SUCCEEDED(ret = SQLGetData(hStmt, 1, type, text, 4, &ind))) {
-                // The driver terminates text for SQL_C_BINARY too
-                all.append(text, ind < 3 ? ind : 3);
+                const SQLLEN room = type == SQL_C_CHAR ? 3 : 4;     // only text has a terminator
+                all.append(text, ind < room ? ind : room);
                 ASSERT_LE(all.size(), c.value.size());
             }
             EXPECT_EQ(ret, SQL_NO_DATA);

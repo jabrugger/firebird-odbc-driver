@@ -116,13 +116,13 @@ void IscProcedureColumnsResultSet::getProcedureColumns(const char * catalog,
 		addString(ptFirst, " and pp.rdb$parameter_type = 0\n" );
 
 	if (schemaPattern && *schemaPattern)
-		expandPattern (ptFirst, " and ","p.rdb$owner_name", schemaPattern);
+		expandPattern (ptFirst, " and ","p.rdb$owner_name", schemaPattern, true);
 
 	if (procedureNamePattern && *procedureNamePattern)
-		expandPattern (ptFirst, " and ","pp.rdb$procedure_name", procedureNamePattern);
+		expandPattern (ptFirst, " and ","pp.rdb$procedure_name", procedureNamePattern, true);
 
 	if (columnNamePattern && *columnNamePattern)
-		expandPattern (ptFirst, " and ","pp.rdb$parameter_name", columnNamePattern);
+		expandPattern (ptFirst, " and ","pp.rdb$parameter_name", columnNamePattern, true);
 
 	addString(ptFirst, " order by pp.rdb$procedure_name, pp.rdb$parameter_type, pp.rdb$parameter_number");
 	prepareStatement (sql);

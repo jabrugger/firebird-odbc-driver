@@ -1251,7 +1251,7 @@ ADRESS_FUNCTION OdbcConvert::getAdressFunction(DescRecord * from, DescRecord * t
 			case SQL_C_BINARY:
 				if ( to->isIndicatorSqlDa )
 					return &OdbcConvert::convStringWToBlob;
-				return &OdbcConvert::convStringToString;
+				return &OdbcConvert::convStringToBinary;	// no terminator
 			case SQL_C_DATE:
 			case SQL_C_TYPE_DATE:
 			case SQL_C_TIME:
@@ -3993,6 +3993,9 @@ int OdbcConvert::convStringToString(DescRecord * from, DescRecord * to)
 			length = dataRemaining;
 		else
 		{
+			if ( statusReturnData && len < dataRemaining )
+				len = (int)from->codec.wholeCharacters( pointerFrom + from->dataOffset, len );
+
 			if( len > 0 )
 				memcpy ( pointerTo, pointerFrom + from->dataOffset, len );
 
@@ -4001,7 +4004,7 @@ int OdbcConvert::convStringToString(DescRecord * from, DescRecord * to)
 			if ( !statusReturnData )
 				from->dataOffset += len;
 
-			if ( len && len < dataRemaining )
+			if ( ( len || statusReturnData ) && len < dataRemaining )
 			{
 				OdbcError *error = parentStmt->postError (new OdbcError (0, "01004", "Data truncated"));
 				ret = SQL_SUCCESS_WITH_INFO;
@@ -4776,6 +4779,19 @@ int OdbcConvert::convOctetsToStringW(DescRecord * from, DescRecord * to)
 	return returnHexText( from, to, pointer );
 }
 
+// The length of a VARCHAR value. The names of the system catalog are padded with blanks,
+// which don't belong to them.
+int OdbcConvert::varyingLength( const char * value ) const
+{
+	int length = *(const unsigned short*)value;
+
+	if ( parentStmt->isResultSetFromSystemCatalog )
+		while ( length && value[sizeof(short) + length - 1] == ' ' )
+			--length;
+
+	return length;
+}
+
 int OdbcConvert::convVarStringToString(DescRecord * from, DescRecord * to)
 {
 	char * pointerFrom = (char*)getAdressBindDataFrom((char*)from->dataPtr);
@@ -4795,7 +4811,7 @@ int OdbcConvert::convVarStringToString(DescRecord * from, DescRecord * to)
 	}
 
 	SQLRETURN ret = SQL_SUCCESS;
-	int length = *(unsigned short*)pointerFrom;
+	int length = varyingLength( pointerFrom );
 	int dataRemaining = length - from->dataOffset;
 
 	if ( !to->length )
@@ -4815,6 +4831,9 @@ int OdbcConvert::convVarStringToString(DescRecord * from, DescRecord * to)
 		else
 		{
 			pointerFrom += sizeof( short );
+			if ( statusReturnData && len < dataRemaining )
+				len = (int)from->codec.wholeCharacters( pointerFrom + from->dataOffset, len );
+
 			if( len > 0 )
 				memcpy ( pointerTo, pointerFrom + from->dataOffset, len );
 
@@ -4823,7 +4842,7 @@ int OdbcConvert::convVarStringToString(DescRecord * from, DescRecord * to)
 			if ( !statusReturnData )
 				from->dataOffset += len;
 
-			if ( len && len < dataRemaining )
+			if ( ( len || statusReturnData ) && len < dataRemaining )
 			{
 				OdbcError *error = parentStmt->postError (new OdbcError (0, "01004", "Data truncated"));
 				ret = SQL_SUCCESS_WITH_INFO;
@@ -4860,8 +4879,9 @@ int OdbcConvert::convVarStringToStringW(DescRecord * from, DescRecord * to)
 		from->startedReturnSQLData = false;
 		from->currentFetched = parentStmt->getCurrentFetched();
 
-		WideBuffer * buffer = WideBuffer::allocate( to, MAX( from->getBufferLength(), (int)*pointerFromLen ) );
-		buffer->length = (int)from->codec.toWide( pointerFrom, *pointerFromLen, buffer->text() );
+		const int bytes = varyingLength( (const char*)pointerFromLen );
+		WideBuffer * buffer = WideBuffer::allocate( to, MAX( from->getBufferLength(), bytes ) );
+		buffer->length = (int)from->codec.toWide( pointerFrom, bytes, buffer->text() );
 	}
 
 	return returnWideText( from, to, WideBuffer::of( to ), pointerTo, indicatorTo, fetched, false );
@@ -4869,79 +4889,12 @@ int OdbcConvert::convVarStringToStringW(DescRecord * from, DescRecord * to)
 
 int OdbcConvert::convVarStringSystemToString(DescRecord * from, DescRecord * to)
 {
-	char * pointerFrom = (char*)getAdressBindDataFrom((char*)from->dataPtr);
-	char * pointerTo = (char*)getAdressBindDataTo((char*)to->dataPtr);
-	SQLLEN * indicatorTo = getAdressBindIndTo((char*)to->indicatorPtr);
-	SQLLEN * indicatorFrom = getAdressBindIndFrom((char*)from->indicatorPtr);
-
-	ODBCCONVERT_CHECKNULL( pointerTo );
-	
-	SQLRETURN ret = SQL_SUCCESS;
-	unsigned short lenVar = *(unsigned short*)pointerFrom;
-	int len;
-
-	char * src = pointerFrom + 2,
-		 * end = src + lenVar;
-
-	while ( lenVar-- && *(--end) == ' ');
-	len = end - src + 1;
-	len = MIN(len, MAX(0,(int)to->length-1));
-
-	if( len > 0 )
-		memcpy (pointerTo, src, len);
-
-	pointerTo[len] = 0;
-
-	if (len && (int)len > (int)to->length)
-	{
-		OdbcError *error = parentStmt->postError (new OdbcError (0, "01004", "Data truncated"));
-//		if (error)
-//			error->setColumnNumber (column, rowNumber);
-		ret = SQL_SUCCESS_WITH_INFO;
-	}
-
-	if ( to->isIndicatorSqlDa ) {
-		to->headSqlVarPtr->setSqlLen(len);
-	} else
-	if ( indicatorTo )
-		setIndicatorPtr(indicatorTo, len, to);
-
-
-	return ret;
+	return convVarStringToString( from, to );
 }
 
 int OdbcConvert::convVarStringSystemToStringW(DescRecord * from, DescRecord * to)
 {
-	const unsigned short * lengthFrom = (unsigned short*)getAdressBindDataFrom((char*)from->dataPtr);
-	const char * pointerFrom = (const char*)( lengthFrom + 1 );
-	WideChar * pointerTo = (WideChar*)getAdressBindDataTo((char*)to->dataPtr);
-	SQLLEN * indicatorTo = getAdressBindIndTo((char*)to->indicatorPtr);
-	SQLLEN * indicatorFrom = getAdressBindIndFrom((char*)from->indicatorPtr);
-
-	ODBCCONVERT_CHECKNULLW( pointerTo );
-
-	int bytes = *lengthFrom;
-	while ( bytes && pointerFrom[bytes - 1] == ' ' )
-		--bytes;
-
-	std::vector<WideChar> text( bytes + 1 );
-	const int len = (int)from->codec.toWide( pointerFrom, bytes, text.data() );
-	const int copy = MIN( len, MAX( 0, to->length / (int)sizeof( WideChar ) - 1 ) );
-
-	if ( to->length >= (int)sizeof( WideChar ) )
-	{
-		memcpy( pointerTo, text.data(), copy * sizeof( WideChar ) );
-		pointerTo[copy] = 0;
-	}
-
-	if ( indicatorTo )
-		setIndicatorPtr( indicatorTo, len * sizeof( WideChar ), to );
-
-	if ( copy == len )
-		return SQL_SUCCESS;
-
-	parentStmt->postError( new OdbcError( 0, "01004", "Data truncated" ) );
-	return SQL_SUCCESS_WITH_INFO;
+	return convVarStringToStringW( from, to );
 }
 
 signed int OdbcConvert::encode_sql_date(SQLUSMALLINT day, SQLUSMALLINT month, SQLSMALLINT year)

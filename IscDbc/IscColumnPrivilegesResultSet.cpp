@@ -76,7 +76,7 @@ void IscColumnPrivilegesResultSet::getColumnPrivileges(const char * catalog, con
 		expandPattern (ptFirst, " and ","rfr.rdb$relation_name", tableNamePattern);
 
 	if (columnNamePattern && *columnNamePattern)
-		expandPattern (ptFirst, " and ","rfr.rdb$field_name", columnNamePattern);
+		expandPattern (ptFirst, " and ","rfr.rdb$field_name", columnNamePattern, true);
 
 	addString(ptFirst, " order by rfr.rdb$relation_name, rfr.rdb$field_name, priv.rdb$privilege");
 

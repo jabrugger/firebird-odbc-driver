@@ -21,7 +21,6 @@ extern UINT codePage; // from Main.cpp
 
 namespace IscDbcLibrary {
 
-enum { CHARSET_UNICODE_FSS = 3, CHARSET_UTF8 = 4 };
 
 int getCharsetSize( int charsetCode );		// as in IscDbc.h
 

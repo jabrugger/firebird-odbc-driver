@@ -116,8 +116,8 @@ TEST_F(GuidTest, ColumnsReadAsGuid) {
                 ASSERT_TRUE(SQL_SUCCEEDED(ret));
                 EXPECT_EQ(length, SQL_NULL_DATA);
             } else {
-                // For a bound column the driver returns SQL_SUCCESS_WITH_INFO
-                EXPECT_EQ(ret, bound ? SQL_SUCCESS_WITH_INFO : SQL_ERROR);
+                // Also for a bound column: the only row of the rowset could not be returned
+                EXPECT_EQ(ret, SQL_ERROR);
                 EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), state);
             }
         }

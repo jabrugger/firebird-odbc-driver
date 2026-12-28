@@ -71,13 +71,13 @@ void IscProceduresResultSet::getProcedures(const char * catalog, const char * sc
 
 	if (schemaPattern && *schemaPattern)
 	{
-		expandPattern (ptFirst, " where ","proc.rdb$owner_name", schemaPattern);
+		expandPattern (ptFirst, " where ","proc.rdb$owner_name", schemaPattern, true);
 		sep = " and ";
 	}
 
 	if (procedureNamePattern && *procedureNamePattern)
 	{
-		expandPattern (ptFirst, sep,"proc.rdb$procedure_name", procedureNamePattern);
+		expandPattern (ptFirst, sep,"proc.rdb$procedure_name", procedureNamePattern, true);
 		sep = " and ";
 	}
 

@@ -116,13 +116,13 @@ void IscColumnsResultSet::getColumns(const char * catalog, const char * schemaPa
 	char * ptFirst = sql + strlen(sql);
 
 	if (schemaPattern && *schemaPattern)
-		expandPattern (ptFirst, " and ","tbl.rdb$owner_name", schemaPattern);
+		expandPattern (ptFirst, " and ","tbl.rdb$owner_name", schemaPattern, true);
 
 	if (tableNamePattern && *tableNamePattern)
-		expandPattern (ptFirst, " and ","rfr.rdb$relation_name", tableNamePattern);
+		expandPattern (ptFirst, " and ","rfr.rdb$relation_name", tableNamePattern, true);
 
 	if (fieldNamePattern && *fieldNamePattern)
-		expandPattern (ptFirst, " and ","rfr.rdb$field_name", fieldNamePattern);
+		expandPattern (ptFirst, " and ","rfr.rdb$field_name", fieldNamePattern, true);
 
 	addString(ptFirst, " order by rfr.rdb$relation_name, rfr.rdb$field_position\n");
 	

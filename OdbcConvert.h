@@ -330,6 +330,7 @@ public:
 	int convVarStringWToBigint(DescRecord * from, DescRecord * to);
 	int convVarStringToString(DescRecord * from, DescRecord * to);
 	int convVarStringToStringW(DescRecord * from, DescRecord * to);
+	int varyingLength( const char * value ) const;
 	int convVarStringSystemToString(DescRecord * from, DescRecord * to);
 	int convVarStringSystemToStringW(DescRecord * from, DescRecord * to);
 	int convVarStringToBinary(DescRecord * from, DescRecord * to);
