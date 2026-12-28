@@ -122,6 +122,18 @@ add_executable(firebird_odbc_tests
     test_odbc38_compliance.cpp
     test_guid_and_binary.cpp
     test_old_reports.cpp
+
+    # Tests of the fork
+    test_rc1_blockers.cpp
+    test_rc1_blockers_2.cpp
+    test_connection_reset.cpp
+    test_lifecycle.cpp
+    test_multithread.cpp
+    test_text_to_binary_blob.cpp
+    test_positioned_update.cpp
+    test_memory_safety.cpp
+    test_dtc.cpp
+    test_odbc_conformance.cpp
 )
 
 # ---------------------------------------------------------------------------
@@ -156,6 +168,7 @@ if(TARGET IscDbc)
     target_sources(firebird_odbc_tests PRIVATE
         test_iscdbc_unit.cpp
         test_wide_codec.cpp
+        test_service_manager.cpp
         $<TARGET_OBJECTS:IscDbc>
     )
     target_link_libraries(firebird_odbc_tests PRIVATE ${CMAKE_DL_LIBS})
