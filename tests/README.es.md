@@ -55,7 +55,7 @@ una contraseña aleatoria de 48 caracteres y un puerto en loopback. El runner de
 Usar el `isql.exe` y el `fbclient.dll` de cada paquete, y la misma DLL compilada contra todos los motores.
 
 ```powershell
-foreach ($version in '3.0.14', '4.0.7', '5.0.4') {
+foreach ($version in '3.0.15', '4.0.8', '5.0.5') {
     $archive = (Get-Item "build-audit/Firebird-$version.*x64.zip").FullName
     python tests/run_isolated_audit.py --build-dir build-audit --firebird-home "build-audit/v$version" --auth-zip $archive --single-process
     if ($LASTEXITCODE) { throw "Firebird $version validation failed" }
@@ -151,7 +151,7 @@ en el fork. **Build and Test** se puede lanzar por separado.
 
 Cada job de Ubuntu x64 compila el driver y el ejecutable de pruebas con
 AddressSanitizer y UndefinedBehaviorSanitizer. Verifica el SHA-256 del archivo
-descargado, extrae Firebird 3.0.14, 4.0.7 o 5.0.4 en el directorio temporal del
+descargado, extrae Firebird 3.0.15, 4.0.8 o 5.0.5 en el directorio temporal del
 runner y crea una base UTF8 embebida nueva. unixODBC carga la compilación local.
 La prueba de versión compara la del motor con la de la matriz. Las corridas
 embebidas excluyen las verificaciones de login remoto.

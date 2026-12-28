@@ -18,15 +18,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Not 3.0.15: every test takes 8 s with it here, against 0.4 s, and the job runs out of time.
           - version: '3.0.14'
             package: Firebird-3.0.14.33856-0.amd64
             sha256: d6fedba1108a46cea2b5f753674046fff0e43c6af27ba01657511635cbc9670f
-          - version: '4.0.7'
-            package: Firebird-4.0.7.3271-0.amd64
-            sha256: d2964dfb190d7b0ec57271b53e6539f715ecc119f1cb8cd10339662eed9a7dea
-          - version: '5.0.4'
-            package: Firebird-5.0.4.1812-0-linux-x64
-            sha256: ab6a15a0258f38b022be496bb5e038c14e8628ce9acd0f9a06288a3baedd917b
+          - version: '4.0.8'
+            package: Firebird-4.0.8.3400-0.amd64
+            sha256: 21f67ca712c2e47a79182abe86789ab78a134e95e8d372108f1d4391f3f1f5f8
+          - version: '5.0.5'
+            package: Firebird-5.0.5.2084-0-linux-x64
+            sha256: ffc753d64d25544eb73bfde215b1cb94aaa3b54a017440508415a6ace07cf356
     env:
       FIREBIRD_ODBC_EXPECTED_ENGINE: ${{ matrix.version }}
     steps:
