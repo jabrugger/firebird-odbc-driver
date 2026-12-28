@@ -162,6 +162,8 @@ TEST_F(Rc1BlockersTest, TextToNumberRangeDependsOnTargetType) {
 
 TEST_F(Rc1BlockersTest, SupplementaryCharacterInCharColumn) {
     // U+1F600 as UTF-8 octets, returned as a UTF-16 surrogate pair.
+    if (ConnectionValue("CHARSET") != "UTF8")
+        GTEST_SKIP() << "the character set of the connection has no such character";
     ExecDirect("SELECT CAST(_UTF8 X'F09F9880' AS CHAR(1) CHARACTER SET UTF8) FROM RDB$DATABASE");
     ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
     SQLWCHAR text[8] = {};

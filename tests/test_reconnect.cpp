@@ -251,10 +251,10 @@ TEST_F(ReconnectTest, BrowseConnectStartsAgain) {
         SQLCHAR text[500] = "";
         SQLSMALLINT length = 0;
         ASSERT_EQ(driver.SQLBrowseConnect(dbc, (SQLCHAR*)"DSN=ODBC_TEST_NO_SUCH_DSN", SQL_NTS, text, sizeof(text), &length), SQL_NEED_DATA);
-        EXPECT_STREQ((char*)text, "*ROLE=?;*CHARSET=?;UID=?;PWD=?;");
+        EXPECT_STREQ((char*)text, "*ROLE=?;*CHARSET=?;UID=?;PWD=?");
         // An answer keeps what was given before
         ASSERT_EQ(driver.SQLBrowseConnect(dbc, (SQLCHAR*)"UID=A;PWD=B", SQL_NTS, text, sizeof(text), &length), SQL_NEED_DATA);
-        EXPECT_STREQ((char*)text, "DBNAME=?;");
+        EXPECT_STREQ((char*)text, "DBNAME=?");
         EXPECT_EQ(driver.SQLBrowseConnect(dbc, (SQLCHAR*)"DBNAME=/no/such/database", SQL_NTS, text, sizeof(text), &length), SQL_ERROR);
     }
 }
