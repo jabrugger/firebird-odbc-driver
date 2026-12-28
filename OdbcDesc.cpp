@@ -471,6 +471,8 @@ SQLRETURN OdbcDesc::sqlGetDescField(int recNumber, int fieldId, SQLPOINTER ptr, 
 		case SQL_DESC_ROWS_PROCESSED_PTR:
 			break;
 		default:
+			if ( recNumber < 0 )
+				return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
 			if ( !recNumber && headType == odtImplementationParameter )
 					return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
 			record = getDescRecord (recNumber);
@@ -989,7 +991,12 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 		&& fieldId != SQL_DESC_ARRAY_STATUS_PTR && fieldId != SQL_DESC_ROWS_PROCESSED_PTR )
 		return sqlReturn( SQL_ERROR, "HY016", "Cannot modify an implementation row descriptor" );
 
-	if (recNumber)
+	if ( recNumber < 0 && fieldId != SQL_DESC_COUNT && fieldId != SQL_DESC_ARRAY_SIZE
+		&& fieldId != SQL_DESC_ARRAY_STATUS_PTR && fieldId != SQL_DESC_BIND_OFFSET_PTR
+		&& fieldId != SQL_DESC_BIND_TYPE && fieldId != SQL_DESC_ROWS_PROCESSED_PTR )
+		return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
+
+	if (recNumber > 0)
 		record = getDescRecord (recNumber);
 
 	switch (fieldId)
@@ -1112,7 +1119,13 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 			case odtApplicationParameter:
 			case odtImplementationParameter:
 				if (record)
+				{
 					record->datetimeIntervalCode = (SQLSMALLINT)(intptr_t)value;
+					// A date of the program: SQL_DESC_TYPE and the code give the concise type
+					if ( headType != odtImplementationParameter && record->type == SQL_DATETIME
+						&& record->datetimeIntervalCode >= SQL_CODE_DATE && record->datetimeIntervalCode <= SQL_CODE_TIMESTAMP )
+						record->conciseType = SQL_DATETIME * 10 + record->datetimeIntervalCode;
+				}
 				break;
 			default:
 				return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
@@ -1131,6 +1144,13 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 #pragma FB_COMPILER_MESSAGE("This temporary decision. FIXME!")
 					record->conciseType = (SQLSMALLINT)(intptr_t)value;
 					record->type = (SQLSMALLINT)(intptr_t)value;
+					// and the other way round: the concise type gives both
+					const SQLSMALLINT code = datetimeIntervalCodeOf( record->conciseType );
+					if ( headType != odtImplementationParameter && code )
+					{
+						record->type = SQL_DATETIME;
+						record->datetimeIntervalCode = code;
+					}
 				}
 				break;
 			default:
@@ -1348,6 +1368,9 @@ SQLRETURN OdbcDesc::sqlGetDescRec(	SQLSMALLINT recNumber,
 
 	if ( !recNumber && headType == odtImplementationParameter )
 			return sqlReturn (SQL_ERROR, "HY091", "Invalid descriptor field identifier");
+
+	if ( recNumber < 0 )
+		return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
 
 	record = getDescRecord (recNumber);
 	defineImplRecord( recNumber, record );

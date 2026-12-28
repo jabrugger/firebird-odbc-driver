@@ -1319,6 +1319,9 @@ SQLRETURN SQL_API SQLCopyDesc( SQLHDESC sourceDescHandle, SQLHDESC targetDescHan
 	TRACE ("SQLCopyDesc");
 	CHECK_HANDLE( sourceDescHandle );
 	CHECK_HANDLE( targetDescHandle );
+	if ( ((OdbcObject*)sourceDescHandle)->getType() != odbcTypeDescriptor
+		|| ((OdbcObject*)targetDescHandle)->getType() != odbcTypeDescriptor )
+		return SQL_INVALID_HANDLE;
 
 	// Both connections are locked, always in the same order
 	OdbcConnection *first = ((OdbcDesc*)sourceDescHandle)->connection;
