@@ -354,7 +354,6 @@ SQLRETURN OdbcObject::sqlGetDiagField(int recNumber, int diagId, SQLPOINTER ptr,
 		*(SQLINTEGER*)ptr = sqlDiagNumber;
 		if( ptr )
 		{
-			SQLSMALLINT &nCount = *stringLength;
 			n = 0;
 			for (OdbcError *error = errors; error; error = error->next, ++n);
 			*(SDWORD*)ptr = n;
@@ -374,7 +373,6 @@ SQLRETURN OdbcObject::sqlGetDiagField(int recNumber, int diagId, SQLPOINTER ptr,
 	{
 		if( ptr )
 		{
-			SQLSMALLINT &nCount = *stringLength;
 			n = 0;
 			for (OdbcError *error = errors; error; error = error->next, ++n);
 			*(SDWORD*)ptr = n;

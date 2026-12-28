@@ -58,6 +58,20 @@
 #define HI_LONG(l)          ((int)(((UQUAD)(l) >> 32) & 0xFFFFFFFF))
 #endif
 
+// 64-bit values need not be aligned in a message buffer, which is aligned for an
+// ISC_QUAD, or in the application's rows.
+static inline QUAD loadQuad( const void * source )
+{
+	QUAD value;
+	memcpy(&value, source, sizeof(value));
+	return value;
+}
+
+static inline void storeQuad( void * target, QUAD value )
+{
+	memcpy( target, &value, sizeof(value) );
+}
+
 // The driver manager's idea of a wide character has to be the driver's
 static_assert( sizeof( SQLWCHAR ) == sizeof( IscDbcLibrary::WideChar ), "SQLWCHAR must be UTF-16" );
 
@@ -1585,14 +1599,6 @@ static int formatNumber( T number, int scale, int maxScale, char * string )
 	return (int)( q - string );
 }
 
-// Date and time values are 8 bytes that need not be aligned in a message buffer
-// or in the application's rows.
-static inline QUAD loadQuad( const void * source )
-{
-	QUAD value;
-	memcpy(&value, source, sizeof(value));
-	return value;
-}
 
 // Signedness of an integer buffer. Server buffers are signed; application ones
 // follow their C type.
@@ -2526,38 +2532,38 @@ int OdbcConvert::convDoubleToTagNumeric(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULL( pointer );
 
-	QUAD *number = (QUAD*)( pointer + 3 );
-	*number = (QUAD)(*(double*)getAdressBindDataFrom( (char*)from->dataPtr ) * (QUAD)listScale[from->scale] );
+	QUAD number = (QUAD)(*(double*)getAdressBindDataFrom( (char*)from->dataPtr ) * (QUAD)listScale[from->scale] );
 
 	if ( to->scale != from->scale )
 	{
 		if ( to->scale > from->scale )
-			*number *= listScale[to->scale-from->scale];
+			number *= listScale[to->scale-from->scale];
 		else /* if ( to->scale < from->scale )	*/
 		{
 			if ( to->scale )
 			{
 				QUAD round = 5 * listScale[from->scale - to->scale - 1];
 
-				if ( *number > 0 )
-					*number += round;
-				else if ( *number < 0 )
-					*number -= round;
+				if ( number > 0 )
+					number += round;
+				else if ( number < 0 )
+					number -= round;
 			}
-			*number /= listScale[from->scale - to->scale];
+			number /= listScale[from->scale - to->scale];
 		}
 	}
 
 	*pointer++ = (char)to->precision;
 	*pointer++ = (char)to->scale;
 
-	if ( *number < 0 )
-		*number = -*number,
+	if ( number < 0 )
+		number = -number,
 		*pointer++ = 0;
 	else
 		*pointer++ = 1;
 
-	*++number = 0;
+	storeQuad( pointer, number );		// val[16] starts after three bytes
+	storeQuad( pointer + sizeof(QUAD), 0 );
 
 	if ( indicatorTo && !to->isIndicatorSqlDa )
 		setIndicatorPtr(indicatorTo, sizeof(tagSQL_NUMERIC_STRUCT), to);
@@ -2811,7 +2817,7 @@ int OdbcConvert::transferTagDateToDateTime(DescRecord * from, DescRecord * to)
 
 	int nday = encode_sql_date ( tagDt->day, tagDt->month, tagDt->year );
 
-	*(QUAD*)pointer = MAKEQUAD( nday, 0 );
+	storeQuad( pointer, MAKEQUAD( nday, 0 ) );
 
 	return SQL_SUCCESS;
 }
@@ -3003,7 +3009,7 @@ int OdbcConvert::transferTagTimeToDateTime(DescRecord * from, DescRecord * to)
 	int ntime = encode_sql_time ( tagTm->hour, tagTm->minute, tagTm->second );
 	int nday = encode_sql_date ( 1, 1, 100 ); // min validate date for server
 
-	*(QUAD*)pointer = MAKEQUAD( nday, ntime );
+	storeQuad( pointer, MAKEQUAD( nday, ntime ) );
 
 	return SQL_SUCCESS;
 }
@@ -3077,7 +3083,7 @@ int OdbcConvert::convDateTimeToString(DescRecord * from, DescRecord * to)
 	}
 	else
 	{
-		QUAD pointerFrom = *(QUAD*)source;
+		QUAD pointerFrom = loadQuad(source);
 		int ntime = HI_LONG(pointerFrom);
 		nnano = ntime % ISC_TIME_SECONDS_PRECISION;
 		decode_sql_date(LO_LONG(pointerFrom), mday, month, year);
@@ -3106,7 +3112,7 @@ int OdbcConvert::convDateTimeToStringW(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULLW( pointer );
 
-	const QUAD pointerFrom = *(QUAD*)getAdressBindDataFrom((char*)from->dataPtr);
+	const QUAD pointerFrom = loadQuad(getAdressBindDataFrom((char*)from->dataPtr));
 	const int ntime = HI_LONG(pointerFrom);
 	const int nnano = ntime % ISC_TIME_SECONDS_PRECISION;
 	SQLUSMALLINT mday, month;
@@ -3131,14 +3137,14 @@ int OdbcConvert::convDateTimeToTagDate(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULL( tagDt );
 
-	int nday = LO_LONG ( *(QUAD*)getAdressBindDataFrom((char*)from->dataPtr) );
+	int nday = LO_LONG ( loadQuad(getAdressBindDataFrom((char*)from->dataPtr)) );
 
 	decode_sql_date(nday, tagDt->day, tagDt->month, tagDt->year);
 
 	if ( indicatorTo && !to->isIndicatorSqlDa )
 		setIndicatorPtr(indicatorTo, sizeof(tagDATE_STRUCT), to);
 
-	if ( !to->isIndicatorSqlDa && HI_LONG(*(QUAD*)getAdressBindDataFrom((char*)from->dataPtr)) )
+	if ( !to->isIndicatorSqlDa && HI_LONG(loadQuad(getAdressBindDataFrom((char*)from->dataPtr))) )
 		return fractionLost(to);
 
 	return SQL_SUCCESS;
@@ -3152,7 +3158,7 @@ int OdbcConvert::convDateTimeToTagTime(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULL( tagTm );
 
-	int ntime = HI_LONG ( *(QUAD*)getAdressBindDataFrom((char*)from->dataPtr) );
+	int ntime = HI_LONG ( loadQuad(getAdressBindDataFrom((char*)from->dataPtr)) );
 
 	decode_sql_time(ntime, tagTm->hour, tagTm->minute, tagTm->second);
 
@@ -3170,7 +3176,7 @@ int OdbcConvert::convDateTimeToTagDateTime(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULL( tagTs );
 
-	QUAD &number = *(QUAD*)getAdressBindDataFrom((char*)from->dataPtr);
+	const QUAD number = loadQuad(getAdressBindDataFrom((char*)from->dataPtr));
 
 	int nday = LO_LONG(number);
 	int ntime = HI_LONG(number);
@@ -3196,7 +3202,7 @@ int OdbcConvert::convDateTimeToBinary(DescRecord * from, DescRecord * to)
 
 	ODBCCONVERT_CHECKNULL( pointer );
 
-	QUAD &number = *(QUAD*)getAdressBindDataFrom((char*)from->dataPtr);
+	const QUAD number = loadQuad(getAdressBindDataFrom((char*)from->dataPtr));
 
 	int nday = LO_LONG(number);
 	int ntime = HI_LONG(number);
@@ -3296,7 +3302,7 @@ int OdbcConvert::transferTagDateTimeToDateTime(DescRecord * from, DescRecord * t
 
 	ntime += tagTs->fraction / STD_TIME_SECONDS_PRECISION;
 
-	*(QUAD*)pointer = MAKEQUAD( nday, ntime );
+	storeQuad( pointer, MAKEQUAD( nday, ntime ) );
 
 	return SQL_SUCCESS;
 }
