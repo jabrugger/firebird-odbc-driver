@@ -474,7 +474,12 @@ task test build, build-test-databases, install, {
 		} elseif ($cfg.Filter) {
 			# In one process, which is much faster than CTest with a process for each test
 			$command = $testExe
-			$without = if ($aloneConfigs -contains $cfg) { "-$killingTests.*" } else { '' }
+			# The tests of distributed transactions don't depend on the character set, and
+			# hang when they share a process: the UTF8 configuration runs them with CTest.
+			$excluded = @()
+			if ($cfg.Filter -eq '*') { $excluded += 'DtcTest.*' }
+			if ($aloneConfigs -contains $cfg) { $excluded += "$killingTests.*" }
+			$without = if ($excluded) { '-' + ($excluded -join ':') } else { '' }
 			$arguments = @("--gtest_filter=$($cfg.Filter)$without")
 		} else {
 			# The primary (UTF8) configuration
