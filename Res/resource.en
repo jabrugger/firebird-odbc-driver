@@ -10,7 +10,7 @@ IDS_BUTTON_CANCEL, // "Cancel"
 	"Cancel"
 ,
 IDS_STATIC_ACCOUNT, // "Account"
-	"Account"
+	"User"
 ,
 IDS_STATIC_PASSWORD, // "Password"
 	"Password"

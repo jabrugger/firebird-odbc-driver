@@ -38,6 +38,8 @@
 
 namespace OdbcJdbcLibrary {
 
+class TransactionResourceAsync;
+
 class OdbcEnv;
 class OdbcStatement;
 
@@ -119,6 +121,7 @@ public:
 	// realised into TransactionResourceAsync.cpp
 	bool IsInstalledMsTdsInterface();
 	bool enlistTransaction( SQLPOINTER globalTransaction );
+	void releaseEnlistment();
 
 #endif // _MSC_VER > 1000
 #endif // _WINDOWS
@@ -187,7 +190,8 @@ public:
 #ifdef _WINDOWS
 #if _MSC_VER > 1000
 
-	bool		enlistConnect;
+	std::atomic<bool>	enlistConnect;		// the DTC clears it from its own threads
+	TransactionResourceAsync	*enlistment;
 
 #endif // _MSC_VER > 1000
 #endif

@@ -136,7 +136,7 @@ bool CUsersTabMemberShips::buildDlgChild( HWND hWndParent )
 	DWORD lStyle;
 
 	parent = hWndParent;
-	resource = (LPDLGTEMPLATE)LocalAlloc( LPTR, 2048 );
+	resource = (LPDLGTEMPLATE)LocalAlloc( LPTR, 4096 );
 	p = (PWORD)resource;
 
 	lStyle = DS_SETFONT | WS_CHILD | WS_VISIBLE;
@@ -159,8 +159,8 @@ bool CUsersTabMemberShips::buildDlgChild( HWND hWndParent )
 	nchar = nCopyAnsiToWideChar( p, TEXT( _TR( IDS_DLG_TITLE_SETUP, "Firebird ODBC Service" ) ) );
 	p += nchar;
 
-	*p++ = 8;          // FontSize
-	nchar = nCopyAnsiToWideChar( p, TEXT( "MS Sans Serif" ) );
+	*p++ = 9;          // FontSize
+	nchar = nCopyAnsiToWideChar( p, TEXT( "Segoe UI" ) );
 	p += nchar;
 
     TMP_NAMECONTROL   ( "ListControl", IDC_USERS_LISTVIEW_LEFT, "SysListView32",LVS_SHOWSELALWAYS | LVS_REPORT | LVS_ALIGNLEFT | WS_BORDER | WS_TABSTOP,3,3,180,94 )
