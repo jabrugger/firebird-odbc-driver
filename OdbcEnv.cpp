@@ -53,6 +53,7 @@ OdbcEnv::OdbcEnv()
 	envShare = NULL;
 	connections = NULL;
 	useAppOdbcVersion = SQL_OV_ODBC3;
+	odbcVersion = SQL_OV_ODBC3;
 
 #ifdef _WINDOWS
 	activeDrv = NULL;
@@ -117,26 +118,21 @@ SQLRETURN OdbcEnv::allocHandle(int handleType, SQLHANDLE * outputHandle)
 SQLRETURN OdbcEnv::sqlEndTran(int operation)
 {
 	clearErrors();
+	if ( operation != SQL_COMMIT && operation != SQL_ROLLBACK )
+		return sqlReturn( SQL_ERROR, "HY012", "Invalid transaction operation code" );
+
 	SQLRETURN ret = SQL_SUCCESS;
 
-	if (operation != SQL_COMMIT && operation != SQL_ROLLBACK)
-		return sqlReturn (SQL_ERROR, "HY012", "Invalid transaction operation code");
+	for (OdbcConnection *connection = connections; connection; connection = (OdbcConnection*) connection->next)
+		if ( connection->isBusy() )
+			return sqlReturn( SQL_ERROR, "HY010", "Function sequence error: an asynchronous call is still executing" );
+		else if ( connection->asyncCall.enabled )
+			return sqlReturn( SQL_ERROR, "HY115", "SQLEndTran is not allowed for an environment that contains a connection with asynchronous function execution enabled" );
 
 	if ( !envShare || !envShare->getCountConnection() )
 		for (OdbcConnection *connection = connections; connection;
 			 connection = (OdbcConnection*) connection->next)
 			{
-			// Skip handles that are not connected (e.g. still connecting with a
-			// dialog, or already disconnected): waiting on their connection lock
-			// would stall SQLEndTran(ENV) on connections that have no
-			// transaction to end.
-			if ( !connection->connected )
-				continue;
-
-			// Lock order: environment -> connection (the environment lock is
-			// already held by the caller). Excludes concurrent operations on
-			// each connection while its transaction is committed/rolled back.
-			SafeConnectThread connectGuard (connection);
 			SQLRETURN retcode = connection->sqlEndTran (operation);
 			if (retcode != SQL_SUCCESS)
 				ret = retcode;
@@ -190,7 +186,7 @@ SQLRETURN OdbcEnv::sqlGetEnvAttr(int attribute, SQLPOINTER ptr, int bufferLength
 				break;
 
 			case SQL_ATTR_ODBC_VERSION:
-				value = useAppOdbcVersion;
+				value = odbcVersion;
 				break;
 
 			case SQL_ATTR_OUTPUT_NTS:
@@ -233,21 +229,15 @@ SQLRETURN OdbcEnv::sqlSetEnvAttr(int attribute, SQLPOINTER value, int length)
 		switch (attribute)
 		{
 		case SQL_ATTR_CONNECTION_POOLING:
-			break;
-
 		case SQL_ATTR_OUTPUT_NTS:
-			if ((uintptr_t)value != SQL_TRUE)
-				return sqlReturn (SQL_ERROR, "HYC00", "Strings are always null-terminated");
 			break;
 
 		case SQL_ATTR_ODBC_VERSION:
-			if ((uintptr_t)value != SQL_OV_ODBC2 && (uintptr_t)value != SQL_OV_ODBC3
-#ifdef SQL_OV_ODBC3_80
-				&& (uintptr_t)value != SQL_OV_ODBC3_80
-#endif
-			)
-				return sqlReturn(SQL_ERROR, "HY024", "Invalid ODBC version");
-			useAppOdbcVersion = (int)(uintptr_t)value;
+			if ( (intptr_t)value != SQL_OV_ODBC2 && (intptr_t)value != SQL_OV_ODBC3 && (intptr_t)value != 380 )
+				return sqlReturn (SQL_ERROR, "HY024", "Invalid attribute value");
+			odbcVersion = (int)(intptr_t)value;
+			// The driver does the same for programs of ODBC 3.8 as for those of ODBC 3
+			useAppOdbcVersion = (intptr_t)value == SQL_OV_ODBC2 ? SQL_OV_ODBC2 : SQL_OV_ODBC3;
 			break;
 
 		default:
@@ -266,24 +256,6 @@ SQLRETURN OdbcEnv::sqlSetEnvAttr(int attribute, SQLPOINTER value, int length)
 	}
 			
 	return sqlSuccess();
-}
-
-void OdbcEnv::returnName(SQLCHAR *buffer, int bufferLength, SQLSMALLINT *lengthPtr, const char *name)
-{
-	const int length = (int)strlen(name);
-
-	if ( lengthPtr )
-		*lengthPtr = (SQLSMALLINT)length;
-
-	if ( buffer && bufferLength > 0 )
-	{
-		const int copied = MIN(length, bufferLength - 1);
-		memcpy (buffer, name, copied);
-		buffer[copied] = 0;
-
-		if ( copied < length )
-			postError ("01004", "String data, right truncated");
-	}
 }
 
 SQLRETURN OdbcEnv::sqlDrivers(SQLUSMALLINT direction,
@@ -330,14 +302,45 @@ SQLRETURN OdbcEnv::sqlDrivers(SQLUSMALLINT direction,
 		return SQL_NO_DATA;
 	}
 
-	returnName (serverName, bufferLength1, nameLength1Ptr, activeDrv);
-	returnName (description, bufferLength2, nameLength2Ptr, DRIVER_FULL_NAME);
+	if ( serverName && bufferLength1)
+	{
+		int lenDrv = (int)strlen(activeDrv);
+		int len = MIN(lenDrv, (int)MAX(0, (int)bufferLength1-1));
+		 
+		if ( len > 0 ) 
+			memcpy (serverName, activeDrv, len);
 
-#else
-	return sqlReturn (SQL_ERROR, "IM001", "Driver does not support this function");
-#endif
+		((char*) (serverName)) [len] = 0;
+		
+		if ( nameLength1Ptr )
+			*nameLength1Ptr = len;
+
+		if (len && len < lenDrv)
+			postError ("01004", "String data, right truncated");
+	}
+
+	if ( description && bufferLength2)
+	{
+		int lenDes = (int)strlen(DRIVER_FULL_NAME);
+		int len = MIN(lenDes, (int)MAX(0, (int)bufferLength2-1));
+		 
+		if ( len > 0 ) 
+			memcpy (description, DRIVER_FULL_NAME, len);
+
+		((char*) (description)) [len] = 0;
+
+		if ( nameLength2Ptr )
+			*nameLength2Ptr = len;
+
+		if (len && len < lenDes)
+			postError ("01004", "String data, right truncated");
+	}
 
 	return sqlSuccess();
+#else
+	// Only a driver manager has the list
+	return SQL_NO_DATA;
+#endif
 }
 
 SQLRETURN OdbcEnv::sqlDataSources(SQLUSMALLINT direction,
@@ -392,14 +395,45 @@ SQLRETURN OdbcEnv::sqlDataSources(SQLUSMALLINT direction,
 		return SQL_NO_DATA;
 	}
 
-	returnName (serverName, bufferLength1, nameLength1Ptr, activeDSN);
-	returnName (description, bufferLength2, nameLength2Ptr, DRIVER_FULL_NAME);
+	if ( serverName && bufferLength1)
+	{
+		int lenDSN = (int)strlen(activeDSN);
+		int len = MIN(lenDSN, (int)MAX(0, (int)bufferLength1-1));
+		 
+		if ( len > 0 ) 
+			memcpy (serverName, activeDSN, len);
 
-#else
-	return sqlReturn (SQL_ERROR, "IM001", "Driver does not support this function");
-#endif
+		((char*) (serverName)) [len] = 0;
+		
+		if ( nameLength1Ptr )
+			*nameLength1Ptr = len;
+
+		if (len && len < lenDSN)
+			postError ("01004", "String data, right truncated");
+	}
+
+	if ( description && bufferLength2)
+	{
+		int lenDes = (int)strlen(DRIVER_FULL_NAME);
+		int len = MIN(lenDes, (int)MAX(0, (int)bufferLength2-1));
+		 
+		if ( len > 0 ) 
+			memcpy (description, DRIVER_FULL_NAME, len);
+
+		((char*) (description)) [len] = 0;
+
+		if ( nameLength2Ptr )
+			*nameLength2Ptr = len;
+
+		if (len && len < lenDes)
+			postError ("01004", "String data, right truncated");
+	}
 
 	return sqlSuccess();
+#else
+	// Only a driver manager has the list
+	return SQL_NO_DATA;
+#endif
 }
 
 #ifdef _WINDOWS
@@ -428,7 +462,7 @@ BOOL OdbcEnv::getDrivers()
 
 		if ( strstr(bufferDrv, "*.fdb") || strstr(bufferDrv, "*.gdb") )
 		{
-			memmove(ptStrSave,ptStr,nLen);
+			memcpy(ptStrSave,ptStr,nLen);
 			ptStrSave += nLen;
 		}
 
@@ -451,8 +485,6 @@ bool OdbcEnv::getDataSources( SQLUSMALLINT wConfigMode )
 
 	clearErrors();
 
-	UWORD savedMode = ODBC_BOTH_DSN;
-	SQLGetConfigMode( &savedMode );
 	SQLSetConfigMode( wConfigMode );
 
     nRead = SQLGetPrivateProfileString(odbcDataSources, NULL, "", listDSN, sizeof(listDSN),odbcIniFileName);
@@ -468,17 +500,15 @@ bool OdbcEnv::getDataSources( SQLUSMALLINT wConfigMode )
 
 		n = SQLGetPrivateProfileString(odbcDataSources, ptStr, "", bufferDSN, sizeof(bufferDSN),odbcIniFileName);
 
-		if ( !strncmp(bufferDSN, DRIVER_FULL_NAME, lenName) )
+		if ( !memcmp(bufferDSN, DRIVER_FULL_NAME, lenName) )
 		{
-			memmove(ptStrSave,ptStr,nLen);
+			memcpy(ptStrSave,ptStr,nLen);
 			ptStrSave += nLen;
 		}
 
 		ptStr = ptStrEnd;
 	}
 	
-	SQLSetConfigMode( savedMode );
-
 	*ptStrSave = '\0';
 	activeDSN = endDSN = listDSN;
 

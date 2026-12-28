@@ -56,44 +56,56 @@ OdbcObject::~OdbcObject()
 	clearErrors();
 }
 
-SQLRETURN OdbcObject::returnStringInfo(SQLPOINTER ptr, SQLSMALLINT capacity, SQLSMALLINT *length, const char *value)
+// The returned length is that of the whole text, also if only a part of it fits
+SQLRETURN OdbcObject::returnStringInfo(SQLPOINTER ptr, int maxLength, SQLSMALLINT* returnLength, const char * value)
 {
-	SQLINTEGER required = 0;
-	SQLRETURN result = returnStringInfo(ptr, capacity, &required, value);
-	if (length) *length = (SQLSMALLINT)required;
-	return result;
+	SQLINTEGER length = 0;
+	const SQLRETURN ret = returnStringInfo( ptr, maxLength, &length, value );
+
+	if ( returnLength )
+		*returnLength = (SQLSMALLINT)length;
+
+	return ret;
 }
 
-SQLRETURN OdbcObject::returnStringInfo(SQLPOINTER ptr, SQLINTEGER capacity, SQLINTEGER *length, const char *value)
+SQLRETURN OdbcObject::returnStringInfo(SQLPOINTER ptr, int maxLength, SQLINTEGER *returnLength, const char *value)
 {
-	if (capacity < 0)
-		return sqlReturn(SQL_ERROR, "HY090", "Invalid buffer length");
-	const SQLINTEGER required = (SQLINTEGER)strlen(value);
-	if (length) *length = required;
-	if (!ptr) return sqlSuccess();
-	if (capacity)
+	const int count = (int)strlen (value);
+
+	if ( returnLength )
+		*returnLength = count;
+
+	if ( !ptr )
+		return sqlSuccess();
+
+	if ( count < maxLength )
 	{
-		const SQLINTEGER copied = required < capacity ? required : capacity - 1;
-		memcpy(ptr, value, copied);
-		((char*)ptr)[copied] = 0;
+		memcpy (ptr, value, count + 1);
+		return sqlSuccess();
 	}
-	if (required >= capacity)
-		return sqlReturn(SQL_SUCCESS_WITH_INFO, "01004", "String data, right truncated");
-	return sqlSuccess();
+
+	if ( maxLength > 0 )
+	{
+		memcpy (ptr, value, maxLength - 1);
+		((char*) ptr) [maxLength - 1] = 0;
+	}
+
+	return sqlReturn (SQL_SUCCESS_WITH_INFO, "01004", "String data, right truncated");
 }
 
 int OdbcObject::sqlReturn(int code, const char * state, const char *text, int nativeCode)
 {
 	postError (new OdbcError (nativeCode, state, text));
-	sqlDiagReturnCode = (SQLRETURN)code;
 
 	return code;
 }
 
 int OdbcObject::sqlSuccess()
 {
-	sqlDiagReturnCode = infoPosted ? SQL_SUCCESS_WITH_INFO : SQL_SUCCESS;
-	return sqlDiagReturnCode;
+	if (infoPosted)
+		return SQL_SUCCESS_WITH_INFO;
+
+	return SQL_SUCCESS;
 }
 
 SQLRETURN OdbcObject::allocHandle(int handleType, SQLHANDLE * outputHandle)
@@ -169,7 +181,6 @@ bool OdbcObject::setString(const char * string, SQLCHAR *target, int targetSize,
 
 SQLRETURN OdbcObject::sqlError(UCHAR * stateBuffer, SQLINTEGER * nativeCode, UCHAR * msgBuffer, int msgBufferLength, SWORD * msgLength)
 {
-	if (msgBufferLength < 0) return SQL_ERROR;
 	OdbcError *error = errors;
 
 	if (error)
@@ -179,6 +190,13 @@ SQLRETURN OdbcObject::sqlError(UCHAR * stateBuffer, SQLINTEGER * nativeCode, UCH
 		delete error;
 		return ret;
 		}
+
+	if ( stateBuffer )
+		strcpy ((char*) stateBuffer, "00000");
+	if ( msgBuffer && msgBufferLength > 0 )
+		msgBuffer [0] = 0;
+	if ( msgLength )
+		*msgLength = 0;
 
 	return SQL_NO_DATA_FOUND;
 }
@@ -200,16 +218,10 @@ OdbcError* OdbcObject::postError(OdbcError * error)
 
 void OdbcObject::operator <<(OdbcObject * obj)
 {
-	if (!obj || obj == this) return;
-	// postError relinks the record, so detach it before transferring it.
-	while (obj->errors)
-	{
-		OdbcError* record = obj->errors;
-		obj->errors = record->next;
-		postError(record);
-	}
+	for (OdbcError *error = obj->errors; error; error = error->next)
+		postError(error);
 
-	infoPosted = infoPosted || obj->infoPosted;
+	infoPosted = obj->infoPosted;
 	sqlDiagCursorRowCount = obj->sqlDiagCursorRowCount;
 	sqlDiagDynamicFunction = obj->sqlDiagDynamicFunction;
 	sqlDiagDynamicFunctionCode = obj->sqlDiagDynamicFunctionCode;
@@ -217,6 +229,7 @@ void OdbcObject::operator <<(OdbcObject * obj)
 	sqlDiagReturnCode = obj->sqlDiagReturnCode;
 	sqlDiagRowCount = obj->sqlDiagRowCount;
 
+	obj->errors = NULL;
 	obj->clearErrors();
 }
 
@@ -239,8 +252,7 @@ void OdbcObject::clearErrors()
 
 OdbcError* OdbcObject::postError(const char * sqlState, const SQLException &exception)
 {
-	sqlDiagReturnCode = SQL_ERROR;
-	return postError( new OdbcError( exception.getSqlcode(), exception.getFbcode(), sqlState, exception.getText() ) );
+	return postError( new OdbcError( exception.getSqlcode(), exception.getFbcode(), sqlState, exception.getText(), exception.getSqlState() ) );
 }
 
 // Companion overload for std::exception. C++ catch ordering means a call
@@ -249,8 +261,21 @@ OdbcError* OdbcObject::postError(const char * sqlState, const SQLException &exce
 // we can use what() directly without any runtime type check.
 OdbcError* OdbcObject::postError(const char * sqlState, const std::exception &ex)
 {
-	sqlDiagReturnCode = SQL_ERROR;
 	return postError( new OdbcError( 0, 0, sqlState, ex.what() ) );
+}
+
+// The copy of a text without terminator stays in temp
+const char * OdbcObject::getString(std::deque<std::string>& temp, const UCHAR * string, int length, const char *defaultValue)
+{
+	if (!string)
+		return defaultValue;
+
+	if (length == SQL_NTS)
+		return (char*) string;
+
+	temp.emplace_back( (const char*)string, length > 0 ? length : 0 );
+
+	return temp.back().c_str();
 }
 
 OdbcError* OdbcObject::postError(const char * state, JString msg)
@@ -258,79 +283,102 @@ OdbcError* OdbcObject::postError(const char * state, JString msg)
 	return postError (new OdbcError (0, state, msg));
 }
 
-bool OdbcObject::matchesHandleType(SQLSMALLINT type)
+SQLRETURN OdbcObject::sqlGetDiagRec(int handleType, int recNumber, SQLCHAR * stateBuffer, SQLINTEGER * nativeCode, SQLCHAR * msgBuffer, int msgBufferLength, SQLSMALLINT * msgLength)
 {
-	switch (type)
-	{
-	case SQL_HANDLE_ENV: return getType() == odbcTypeEnv;
-	case SQL_HANDLE_DBC: return getType() == odbcTypeConnection;
-	case SQL_HANDLE_STMT: return getType() == odbcTypeStatement;
-	case SQL_HANDLE_DESC: return getType() == odbcTypeDescriptor;
-	default: return false;
-	}
+	int n = 1;
+
+	for (OdbcError *error = errors; error; error = error->next, ++n)
+		if (n == recNumber)
+			return error->sqlGetDiagRec (stateBuffer, nativeCode, msgBuffer, msgBufferLength, msgLength);
+
+	strcpy ((char*) stateBuffer, "00000");
+
+	if (msgBuffer)
+		msgBuffer [0] = 0;
+
+    if ( msgLength )
+        *msgLength = 0;
+
+	return SQL_NO_DATA_FOUND;
 }
 
-OdbcError* OdbcObject::diagnosticRecord(int number)
+SQLRETURN OdbcObject::sqlGetDiagField(int recNumber, int diagId, SQLPOINTER ptr, int bufferLength, SQLSMALLINT *stringLength)
 {
-	OdbcError* record = errors;
-	while (record && --number > 0) record = record->next;
-	return record;
-}
+	int n = 1;
 
-SQLRETURN OdbcObject::sqlGetDiagRec(int, int recNumber, SQLCHAR* stateBuffer, SQLINTEGER* nativeCode,
-								 SQLCHAR* msgBuffer, int msgBufferLength, SQLSMALLINT* msgLength)
-{
-	if (recNumber <= 0 || msgBufferLength < 0) return SQL_ERROR;
-	OdbcError* error = diagnosticRecord(recNumber);
-	return error ? error->sqlGetDiagRec(stateBuffer, nativeCode, msgBuffer, msgBufferLength, msgLength)
-				 : SQL_NO_DATA;
-}
-
-SQLRETURN OdbcObject::sqlGetDiagField(int recNumber, int diagId, SQLPOINTER ptr, int bufferLength,
-								   SQLSMALLINT* stringLength, bool wide) try
-{
-	switch (diagId)
+	switch( diagId )
 	{
 	case SQL_DIAG_CURSOR_ROW_COUNT:
-	case SQL_DIAG_ROW_COUNT:
-		if (getType() != odbcTypeStatement) return SQL_ERROR;
-		if (ptr) *(SQLLEN*)ptr = diagId == SQL_DIAG_ROW_COUNT ? sqlDiagRowCount : sqlDiagCursorRowCount;
+		*(SQLLEN*)ptr = sqlDiagCursorRowCount;	// an SQLLEN field, too
 		return SQL_SUCCESS;
+
 	case SQL_DIAG_DYNAMIC_FUNCTION:
-		if (getType() != odbcTypeStatement || bufferLength < 0) return SQL_ERROR;
-		if (stringLength) *stringLength = 0;
-		if (!ptr) return SQL_SUCCESS;
-		if (bufferLength < (wide ? (int)sizeof(SQLWCHAR) : 1)) return SQL_SUCCESS_WITH_INFO;
-		if (wide) *(SQLWCHAR*)ptr = 0;
-		else *(SQLCHAR*)ptr = 0;
-		return SQL_SUCCESS;
-	case SQL_DIAG_DYNAMIC_FUNCTION_CODE:
-		if (getType() != odbcTypeStatement) return SQL_ERROR;
-		if (ptr) *(SQLINTEGER*)ptr = sqlDiagDynamicFunctionCode;
-		return SQL_SUCCESS;
-	case SQL_DIAG_NUMBER:
-		if (ptr)
 		{
-			SQLINTEGER count = 0;
-			for (OdbcError* e = errors; e; e = e->next) ++count;
-			*(SQLINTEGER*)ptr = count;
+			const char *name = sqlDiagDynamicFunction ? sqlDiagDynamicFunction : "";
+			const int length = (int)strlen( name );
+
+			if ( stringLength )
+				*stringLength = (SQLSMALLINT)length;
+
+			if ( !ptr || bufferLength <= 0 )
+				return SQL_SUCCESS;
+
+			const int copied = length < bufferLength ? length : bufferLength - 1;
+			memcpy( ptr, name, copied );
+			((char*)ptr)[copied] = 0;
+			return copied == length ? SQL_SUCCESS : SQL_SUCCESS_WITH_INFO;
+		}
+
+	case SQL_DIAG_DYNAMIC_FUNCTION_CODE:
+		*(SQLINTEGER*)ptr = sqlDiagDynamicFunctionCode;
+		return SQL_SUCCESS;
+
+	case SQL_DIAG_NUMBER:
+		*(SQLINTEGER*)ptr = sqlDiagNumber;
+		if( ptr )
+		{
+			SQLSMALLINT &nCount = *stringLength;
+			n = 0;
+			for (OdbcError *error = errors; error; error = error->next, ++n);
+			*(SDWORD*)ptr = n;
 		}
 		return SQL_SUCCESS;
+
 	case SQL_DIAG_RETURNCODE:
-		if (ptr) *(SQLRETURN*)ptr = sqlDiagReturnCode;
+		*(SQLRETURN*)ptr = sqlDiagReturnCode;
 		return SQL_SUCCESS;
-	case SQL_DIAG_ROW_NUMBER:
-	case SQL_DIAG_COLUMN_NUMBER:
-		if (getType() != odbcTypeStatement) return SQL_ERROR;
-		break;
+
+	case SQL_DIAG_ROW_COUNT:
+		*(SQLLEN*)ptr = sqlDiagRowCount;	// an SQLLEN field: 8 bytes on 64-bit
+		return SQL_SUCCESS;
 	}
-	if (recNumber <= 0) return SQL_ERROR;
-	OdbcError* error = diagnosticRecord(recNumber);
-	return error ? error->sqlGetDiagField(diagId, ptr, bufferLength, stringLength, wide) : SQL_NO_DATA;
-}
-catch (...)
-{
-	return SQL_ERROR; // Reading diagnostics must never post another record.
+
+	if ( diagId == SQL_DIAG_NUMBER )
+	{
+		if( ptr )
+		{
+			SQLSMALLINT &nCount = *stringLength;
+			n = 0;
+			for (OdbcError *error = errors; error; error = error->next, ++n);
+			*(SDWORD*)ptr = n;
+		}
+		return SQL_SUCCESS;
+	}
+
+	// The buffer length is only for texts
+	const bool isNumber = diagId == SQL_DIAG_NATIVE || diagId == SQL_DIAG_ROW_NUMBER || diagId == SQL_DIAG_COLUMN_NUMBER;
+
+	if ( ptr && ( bufferLength || isNumber ) )
+	{
+		if ( !isNumber )
+			*(char*)ptr = '\0';
+
+		for (OdbcError *error = errors; error; error = error->next, ++n)
+			if (n == recNumber)
+				return error->sqlGetDiagField (diagId, ptr, bufferLength, stringLength);
+	}
+
+	return SQL_NO_DATA_FOUND;
 }
 
 void OdbcObject::setCursorRowCount(int count)

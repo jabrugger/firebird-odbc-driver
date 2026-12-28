@@ -31,9 +31,13 @@
 #if !defined(_ODBCSTATEMENT_H_)
 #define _ODBCSTATEMENT_H_
 
-#include <atomic>
-#include <mutex>
+#include "AsyncCall.h"
 #include "OdbcObject.h"
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 
 namespace OdbcJdbcLibrary {
 
@@ -63,21 +67,25 @@ public:
 	SQLRETURN sqlMoreResults();
 	inline SQLRETURN fetchData();
 	inline SQLRETURN returnData();
-	inline SQLRETURN returnDataFromExtendedFetch();
-#if !defined(_WIN32) || defined(_WIN64)  // unixODBC declares SQLLEN* on every ABI
+	inline SQLRETURN returnDataFromExtendedFetch( int row, SQLLEN bindOffset );
+#if defined(_WIN64) || !defined(_WIN32)
 	SQLRETURN sqlColAttribute( int column, int fieldId, SQLPOINTER attributePtr, int bufferLength, SQLSMALLINT *strLengthPtr, SQLLEN *numericAttributePtr );
 #else
 	SQLRETURN sqlColAttribute( int column, int fieldId, SQLPOINTER attributePtr, int bufferLength, SQLSMALLINT *strLengthPtr, SQLPOINTER numericAttributePtr );
 #endif
 	SQLRETURN sqlFetchScroll (int orientation, int offset);
+	SQLRETURN refreshRows( int row, int lockType );
 	SQLRETURN sqlFetchScrollCursorStatic(int orientation, int offset);
 	SQLRETURN sqlSetPos (SQLUSMALLINT rowNumber, SQLUSMALLINT operation, SQLUSMALLINT lockType);
 	SQLRETURN sqlBulkOperations( int operation );
 	SQLRETURN sqlSetScrollOptions (SQLUSMALLINT fConcurrency, SQLLEN crowKeyset, SQLUSMALLINT crowRowset);
 	SQLRETURN sqlExtendedFetch (int orientation, int offset, SQLULEN *rowCountPointer, SQLUSMALLINT *rowStatusArray);
 	SQLRETURN sqlRowCount (SQLLEN *rowCount);
+	SQLRETURN checkCursorCanChange();
 	SQLRETURN sqlSetStmtAttr (int attribute, SQLPOINTER ptr, int length);
 	SQLRETURN sqlParamData(SQLPOINTER *ptr);	// Carlos Guzmán Álvarez
+	SQLRETURN abandonNeedData( DescRecord * binding, SQLRETURN ret );
+	SQLRETURN putData( DescRecord *binding, SQLPOINTER value, SQLLEN valueSize );
 	SQLRETURN	sqlPutData (SQLPOINTER value, SQLLEN valueSize);
 	SQLRETURN sqlGetTypeInfo (int dataType);
 	bool 	registerOutParameter();
@@ -103,6 +111,16 @@ public:
 	SQLRETURN sqlProcedureColumns(SQLCHAR * catalog, int catLength, SQLCHAR * schema, int schemaLength, SQLCHAR * proc, int procLength, SQLCHAR*col,int colLength);
 	SQLRETURN sqlProcedures(SQLCHAR * catalog, int catLength, SQLCHAR * schema, int schemaLength, SQLCHAR * proc, int procLength);
 	SQLRETURN sqlCancel();
+
+	bool isBusy() const { return asyncCall.isPending(); }
+	SQLRETURN refuseBusy() { return asyncCall.busy.refuse(); }
+	bool isConnectionBusy();	// with a call of its own, such as SQLEndTran
+	SQLRETURN startAsyncCall( SQLUSMALLINT functionId, std::function<SQLRETURN()> work );
+	SQLRETURN pollAsyncCall( SQLUSMALLINT functionId );
+	SQLRETURN cancelledBeforeStart( SQLUSMALLINT functionId );
+	bool canExecuteAsync( SQLUSMALLINT functionId );
+	bool needsSqlParamData();
+	AsyncCall	asyncCall;
 	SQLRETURN sqlBindParameter (int parameter, int type, int cType, int sqlType, int precision, int scale, PTR ptr, int bufferLength, SQLLEN *length);
 	SQLRETURN sqlDescribeParam (int parameter, SWORD* sqlType, SQLULEN*precision, SWORD*scale,SWORD*nullable);
 	SQLRETURN formatParameter( int parameter );
@@ -112,6 +130,7 @@ public:
 	SQLRETURN sqlDescribeCol (int col, SQLCHAR *colName, int nameSize, SWORD *nameLength,SWORD*sqlType,SQLULEN*precision,SWORD*scale,SWORD *nullable);
 	SQLRETURN sqlNumResultCols (SWORD *columns);
 	SQLRETURN sqlNumParams (SWORD *params);
+	void setDynamicFunction();
 	SQLRETURN sqlForeignKeys (SQLCHAR *pkCatalog, int pkCatLength, SQLCHAR*pkSchema, int pkSchemaLength,SQLCHAR*pkTable,int pkTableLength, SQLCHAR* fkCatalog,int fkCatalogLength, SQLCHAR*fkSchema, int fkSchemaLength,SQLCHAR*fkTable,int fkTableLength);
 	SQLRETURN sqlPrimaryKeys (SQLCHAR * catalog, int catLength, SQLCHAR * schema, int schemaLength, SQLCHAR * table, int tableLength);
 	SQLRETURN sqlStatistics (SQLCHAR * catalog, int catLength, SQLCHAR * schema, int schemaLength, SQLCHAR * table, int tableLength, int unique, int reservedSic);
@@ -122,6 +141,19 @@ public:
 	SQLRETURN sqlBindCol (int columnNumber, int targetType, SQLPOINTER targetValuePtr, SQLLEN bufferLength, SQLLEN *indPtr);
 	void rebindColumn();
 	void rebindParam(bool initAttrDataAtExec = false);
+	bool isReturnValueBound();
+	bool hasStreamedParam();
+	bool isStreamedParam( int param );
+	void beginOutputStream();
+	void endOutputStream();
+	bool hasOutputStream() { return outputStreamed; }
+	SQLRETURN updateReturnValue();
+	void resetBindings();
+	void descriptorChanged(OdbcDesc * descriptor);
+	void descriptorFreed(OdbcDesc * descriptor);
+	bool isWaitingForDataOf(OdbcDesc * descriptor);
+	SQLRETURN useDescriptor(OdbcDesc *& current, OdbcDesc * automatic, OdbcDesc * descriptor);
+	DescRecord * getInputRecord( int input );
 	void setResultSet (ResultSet *results, bool fromSystemCatalog = true);
 	void releaseResultSet();
 	void releaseStatement();
@@ -132,7 +164,6 @@ public:
 	SQLRETURN sqlTablePrivileges (SQLCHAR* catalog, int catLength, SQLCHAR* schema, int schemaLength, SQLCHAR*table, int tableLength);
 	SQLRETURN sqlColumnPrivileges (SQLCHAR* catalog, int catLength, SQLCHAR* schema, int schemaLength, SQLCHAR*table, int tableLength, SQLCHAR * column, int columnLength);
 	SQLRETURN sqlSpecialColumns(unsigned short rowId, SQLCHAR * catalog, int catLength, SQLCHAR * schema, int schemaLength, SQLCHAR * table, int tableLength, unsigned short scope, unsigned short nullable);
-	void closeCursor();
 	SQLRETURN sqlSetParam (int parameter, int cType, int sqlType, int precision, int scale, PTR ptr, SQLLEN * length);
 	void addBindColumn(int column, DescRecord * recordFrom, DescRecord * recordTo);
 	void delBindColumn(int column);
@@ -142,16 +173,11 @@ public:
 	virtual OdbcObjectType getType();
 	OdbcStatement(OdbcConnection *connect, int statementNumber);
 	~OdbcStatement();
-	void close();
-	// Whether the row of the application is the row of the cursor in the server.
-	// The rows of a static cursor and of a rowset are read ahead.
-	bool isServerCursorPositioned(){ return !isStaticCursor() && applicationRowDescriptor->headArraySize <= 1; }
 	bool isStaticCursor(){ return cursorType != SQL_CURSOR_FORWARD_ONLY && cursorScrollable == SQL_SCROLLABLE || isResultSetFromSystemCatalog; }
 	int getCurrentFetched(){ return countFetched; }
-	bool getSchemaFetchData(){ return applicationRowDescriptor->headBindType != 0; }
-	void descriptorDeleted( OdbcDesc *descriptor );
+	bool getSchemaFetchData(){ return applicationRowDescriptor->headBindType != SQL_BIND_BY_COLUMN; }
 	inline StatementMetaData	*getStatementMetaDataIRD();
-	void clearErrors();
+	inline void clearErrors();
 	SQLRETURN prepareGetData(int column, DescRecord *recordARD);
 	inline void setZeroColumn(int column);
 	inline SQLRETURN transferDataToBlobParam ( DescRecord *record );
@@ -180,19 +206,28 @@ public:
 	int					numberColumns;
 	bool				registrationOutParameter;
 	bool				isRegistrationOutParameter;
-	int parameterNeedData;
-	enum class PutState { Idle, Token, Ready, Data, Null };
-	std::atomic<PutState> putState{PutState::Idle};
-	bool validDataParameter() const;
-	bool				prepared = false;	// the last SQLPrepare or SQLExecDirect succeeded
+	// Streamed output parameters that the program has not finished reading
+	struct StreamedParam
+	{
+		int	param;		// its number for the program
+		int	column;		// which output value of the procedure it is
+	};
+	std::vector<StreamedParam>	streamedParams;
+	int					currentStream;		// the one SQLParamData has returned, -1 is none yet
+	std::atomic<bool>	outputStreamed;		// SQLCancel asks from another thread
+	int					outputMarkers;		// of an escape sequence for a call, see sqlPrepare()
+	std::string			returnValueCall;	// the text of {? = call ...}, else empty
+	bool				isCallOfSelectable;	// {? = call ...} of a procedure with SUSPEND
+    int                 parameterNeedData;
+	bool				waitingForData;		// SQL_NEED_DATA was returned
 	bool				eof;
-	std::mutex cancelMutex;
-	bool activeOperation = false;
+	std::atomic<bool>	cancel;				// SQLCancel was called: no more rows
 	int					countFetched;
 	enFetchType			enFetch;
 	JString				cursorName;
 	JString				sqlPrepareString;
 	bool				setPreCursorName;
+	bool				preparedByProgram = false;	// with SQLPrepare, not by SQLExecDirect
 	bool				isResultSetFromSystemCatalog;
 	bool				isFetchStaticCursor;
 	bool				schemaFetchData;
@@ -206,21 +241,62 @@ public:
 	SQLUINTEGER			noscanSQL;
 	SQLLEN				bindOffsetColumnWiseBinding;
 	SQLLEN				bindOffsetIndColumnWiseBinding;
-	SQLLEN				rowBindOffsetBase = 0;	// added to column-wise row positions
 	int					currency;
 	int					cursorType;
 	int					cursorScrollable;
-	bool				asyncEnable;
 	int					rowNumber;
 	int					rowNumberParamArray;
 	bool				needDataParamArray;	// an array waits for the data of row rowNumberParamArray
 	SQLLEN				updateCountParamArray;
+	SQLULEN				keysetSize;
 	int					lastRowsetSize;
+	int					rowsInRowset;		// how many rows the last fetch has returned
+	int					rowInRowset;		// where SQLSetPos has put the cursor, from 1; 0 is nowhere
 	SQLLEN				indicatorRowNumber;
 	int					maxRows;
 	int					forwardRowsFetched;	// rows read from a forward-only cursor, for maxRows
 	int limitRowCount( int count ) { return maxRows > 0 && count > maxRows ? maxRows : count; }
 	int					maxLength;
+
+	// A call that can wait for the server. SQLCancel and SQL_ATTR_QUERY_TIMEOUT
+	// interrupt the connection only while such a call of this statement runs, so
+	// they never stop what another statement does on the same connection.
+	class ServerCall
+	{
+	public:
+		explicit ServerCall( OdbcStatement * stmt ) : statement( stmt ) { statement->beginServerCall(); }
+		~ServerCall() { statement->endServerCall(); }
+		ServerCall( const ServerCall& ) = delete;
+		ServerCall& operator=( const ServerCall& ) = delete;
+	private:
+		OdbcStatement * statement;
+	};
+
+	using OdbcObject::postError;
+	OdbcError* postError( const char *sqlState, const SQLException &exception );
+
+private:
+	typedef std::chrono::steady_clock Clock;
+
+	void beginServerCall();
+	void endServerCall();
+	bool interruptCall( std::unique_lock<std::mutex>& lock );
+	void watchQueryTimeout();
+	void stopWatchdog();
+
+	std::mutex				callMutex;		// guards the members below
+	int						callDepth;		// calls can be nested, as in SQLExecDirect
+	unsigned				callNumber;
+	bool					callTimedOut;
+	bool					callLimitOfConnection;	// SQL_ATTR_CONNECTION_TIMEOUT comes first
+	SQLULEN					queryTimeout;	// seconds, 0 is no limit
+	Clock::time_point		callDeadline;	// of the current call if there is a limit
+	bool					callHasDeadline;
+	std::thread				watchdog;		// started with the first call that has a limit
+	std::condition_variable	watchdogWakeUp;
+	bool					watchdogIdle;	// waits for a call, not for a deadline
+	Clock::time_point		watchdogWakesAt;
+	bool					watchdogStop;
 };
 
 }; // end namespace OdbcJdbcLibrary

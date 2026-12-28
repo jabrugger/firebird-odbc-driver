@@ -1,0 +1,2 @@
+# Checks of odbc-crusher that fail with this driver, and why that is accepted.
+# Remove a line when its check passes: Invoke-Build test -Crusher fails until then.

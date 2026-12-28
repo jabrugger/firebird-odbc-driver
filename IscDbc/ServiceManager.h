@@ -51,7 +51,6 @@
 namespace IscDbcLibrary {
 
 #define RESPONSE_BUFFER 1024
-#define USERS_RESPONSE_BUFFER 32000
 
 class CServiceManager : public ServiceManager
 {
@@ -85,10 +84,7 @@ public:
 	int			useCount;
 
 private:
-	void attachServiceManager();
-	int readLength( char *&p, const char *end );
-	bool readTextResponse( char *respBuffer, char item, char *outBuffer, int lengthOut,
-						   int &lengthRealOut, int &countError );
+	bool attachServiceManager();
 };
 
 }; // end namespace IscDbcLibrary

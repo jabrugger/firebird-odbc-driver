@@ -1,20 +1,20 @@
  0x0419 ,
 {
 IDS_DLG_TITLE_CONNECT, // "Firebird ODBC Connect"
-	"Firebird ODBC РЎРѕРµРґРёРЅРµРЅРёРµ"
+	"Firebird ODBC Соединение"
 ,
 IDS_BUTTON_OK, // "OK"
 	"OK"
 ,
 IDS_BUTTON_CANCEL, // "Cancel"
-	"РЎР±СЂРѕСЃРёС‚СЊ"
+	"Сбросить"
 ,
 IDS_STATIC_ACCOUNT, // "Account"
-	"РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ"
+	"Пользователь"
 ,
 IDS_STATIC_PASSWORD, // "Password"
-	"РџР°СЂРѕР»СЊ"
+	"Пароль"
 ,
 IDS_STATIC_ROLE, // "Role"
-	"Р РѕР»СЊ"
+	"Роль"
 }

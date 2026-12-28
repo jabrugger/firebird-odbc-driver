@@ -191,7 +191,7 @@ public:
 	virtual ResultSet* getCrossReference(
 		const char* primaryCatalog, const char* primarySchema, const char* primaryTable,
 		const char* foreignCatalog, const char* foreignSchema, const char* foreignTable);
-	virtual ResultSet* getTypeInfo(int dataType);
+	virtual ResultSet* getTypeInfo(int dataType, bool firebirdTypes);
 //}}} end specification jdbc
 
 public:
@@ -226,6 +226,8 @@ public:
 	virtual bool insertsAreDetected(int type);
 	virtual bool supportsBatchUpdates();
 
+	void LockThread();
+	void UnLockThread();
 	virtual int objectVersion();
 
 public:

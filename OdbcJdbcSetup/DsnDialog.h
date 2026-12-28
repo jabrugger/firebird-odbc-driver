@@ -24,8 +24,6 @@
 // DsnDialog.h : header file
 //
 
-#include "../DialogText.h"
-
 namespace OdbcJdbcSetupLibrary {
 
 using namespace classJString;
@@ -36,11 +34,11 @@ struct TranslateString
 	struct 
 	{
 		int		id;
-		char	*string;
+		const char	*string;
 	} table[64];
 };
 
-#define _TR( id, msg ) ( currentCP == -1 ? msg : dialogText( translate[currentCP].table[id].string, msg ) )
+#define _TR( id, msg ) ( currentCP == -1 ? msg : translate[currentCP].table[id].string )
 
 /////////////////////////////////////////////////////////////////////////////
 // CDsnDialog dialog
@@ -48,6 +46,8 @@ class CServiceTabCtrl;
 
 class CDsnDialog
 {
+	HWND hwndHtmlHelp;
+
 	const char** drivers;
 	const char** charsets;
 	const char** useshemas;
@@ -55,8 +55,10 @@ class CDsnDialog
 public:
 	CDsnDialog( HWND hDlgParent, const char **jdbcDrivers, const char **jdbcCharsets,
 				const char **useShemasIdentifier );
+	~CDsnDialog();
 
 // Dialog Data
+	enum { IDD = IDD_DSN_PROPERTIES };
 	HWND    m_hWndParent;
 	HWND    m_hWndDlg;
 	JString	m_database;
@@ -93,7 +95,7 @@ public:
 	BOOL OnInitDialog( HWND hDlg );
 #ifdef _WINDOWS
 	void OnTestConnection( HWND hDlg );
-	void ShowHelp( HWND hDlg );
+	void WinHtmlHelp( HWND hDlg );
 #endif
 	void removeNameFileDBfromMessage(char * message);
 };

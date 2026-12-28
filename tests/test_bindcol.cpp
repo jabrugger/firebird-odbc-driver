@@ -250,20 +250,6 @@ TEST_F(BindColTest, BindBeyondResultSetWidth) {
     EXPECT_STREQ((char*)extra, "untouched");
 }
 
-// A negative buffer length is invalid for SQLBindCol and SQLGetData (HY090).
-TEST_F(BindColTest, NegativeBufferLengthIsRejected) {
-    ExecDirect("SELECT 1 FROM RDB$DATABASE");
-
-    SQLCHAR buffer[8] = {};
-    SQLLEN indicator = 0;
-    EXPECT_EQ(SQLBindCol(hStmt, 1, SQL_C_CHAR, buffer, -1, &indicator), SQL_ERROR);
-    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "HY090");
-
-    ASSERT_TRUE(SQL_SUCCEEDED(SQLFetch(hStmt)));
-    EXPECT_EQ(SQLGetData(hStmt, 1, SQL_C_CHAR, buffer, -1, &indicator), SQL_ERROR);
-    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "HY090");
-}
-
 #include "../IscDbc/ListParamTransaction.h"
 #include <type_traits>
 
@@ -333,4 +319,28 @@ TEST_F(BindColTest, ReversedBindingsAcrossGrowthBoundaries) {
     SQLLEN len = 0;
     ASSERT_EQ(SQLGetData(hStmt, 105, SQL_C_SLONG, &last, sizeof(last), &len), SQL_SUCCESS);
     EXPECT_EQ(last, 105);
+}
+
+// Named transactions keep their own parameter buffers in the shared list, which
+// starts with room for five entries. Declare enough of them to make it grow.
+TEST_F(BindColTest, NamedTransactionsKeepTheirParameters) {
+    ASSERT_EQ(SQLSetConnectAttr(hDbc, SQL_ATTR_AUTOCOMMIT, (SQLPOINTER)SQL_AUTOCOMMIT_OFF, 0), SQL_SUCCESS);
+    TempTable table(this, "ODBC_TEST_NAMED_TX", "ID INTEGER");
+    for (int i = 0; i < 12; ++i) {
+        ReallocStmt();
+        ExecDirect(("DECLARE TRANSACTION NAME ODBC_TX" + std::to_string(i) +
+                    (i % 2 ? " READ ONLY" : " READ WRITE") + " WAIT SNAPSHOT").c_str());
+    }
+    for (int i = 0; i < 12; ++i) {
+        SCOPED_TRACE(i);
+        Rollback();
+        ReallocStmt();
+        ExecDirect(("SET TRANSACTION NAME ODBC_TX" + std::to_string(i)).c_str());
+        ReallocStmt();
+        SQLRETURN rc = SQLExecDirect(hStmt, (SQLCHAR*)"INSERT INTO ODBC_TEST_NAMED_TX VALUES (1)", SQL_NTS);
+        EXPECT_EQ(SQL_SUCCEEDED(rc), i % 2 == 0) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    }
+    Rollback();
+    ReallocStmt();
+    ExecDirect("SET TRANSACTION READ WRITE WAIT SNAPSHOT");
 }

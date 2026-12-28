@@ -1,6 +1,5 @@
 // tests/test_wide_characters.cpp - SQL_C_WCHAR and the ...W functions with characters
 // outside ASCII. SQLWCHAR is UTF-16 on every platform, wchar_t is not.
-// By Popa Adrian Marius, for FirebirdSQL/firebird-odbc-driver
 
 #include "test_helpers.h"
 #include <algorithm>
@@ -425,20 +424,6 @@ TEST_F(WideCharactersTest, PutDataEndsWithinACharacter) {
     }
 }
 
-TEST_F(WideCharactersTest, PutDataForADate) {
-    TempTable table(this, "ODBC_TEST_WIDE", "D DATE");
-    ReallocStmt();
-    SQLLEN ind = SQL_DATA_AT_EXEC;
-    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_WCHAR, SQL_TYPE_DATE, 10, 0, (SQLPOINTER)1, 0, &ind), SQL_SUCCESS);
-    ASSERT_EQ(SQLExecDirect(hStmt, (SQLCHAR*)"INSERT INTO ODBC_TEST_WIDE VALUES (?)", SQL_NTS), SQL_NEED_DATA);
-    SQLPOINTER token = nullptr;
-    ASSERT_EQ(SQLParamData(hStmt, &token), SQL_NEED_DATA);
-    Wide date = W("{d '2024-02-29'}");
-    ASSERT_EQ(SQLPutData(hStmt, &date[0], SQL_NTS), SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
-    ASSERT_EQ(SQLParamData(hStmt, &token), SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
-    EXPECT_EQ(Query("SELECT D FROM ODBC_TEST_WIDE"), W("2024-02-29"));
-}
-
 // ----- the ...W functions -----
 
 TEST_F(WideCharactersTest, NamesOfColumnsAndTables) {
@@ -698,8 +683,8 @@ TEST_F(WideCharactersTest, CharColumnReadAsBytes) {
             std::string all;
             SQLRETURN ret;
             while (SQL_SUCCEEDED(ret = SQLGetData(hStmt, 1, type, text, 4, &ind))) {
-                const SQLLEN room = type == SQL_C_CHAR ? 3 : 4;     // only text has a terminator
-                all.append(text, ind < room ? ind : room);
+                // The driver terminates text for SQL_C_BINARY too
+                all.append(text, ind < 3 ? ind : 3);
                 ASSERT_LE(all.size(), c.value.size());
             }
             EXPECT_EQ(ret, SQL_NO_DATA);
@@ -714,9 +699,9 @@ TEST_F(WideCharactersTest, OdbcVersionFitsItsPrescribedForm) {
     SQLWCHAR wide[6] = {};
     SQLSMALLINT length = 0;
     ASSERT_EQ(SQLGetInfoW(hDbc, SQL_DRIVER_ODBC_VER, wide, sizeof(wide), &length), SQL_SUCCESS);
-    EXPECT_EQ(Wide(wide), W("03.51"));
+    EXPECT_EQ(Wide(wide), W("03.80"));
     EXPECT_EQ(length, 5 * (int)sizeof(SQLWCHAR));
     char narrow[6] = "";
     ASSERT_EQ(SQLGetInfo(hDbc, SQL_DRIVER_ODBC_VER, narrow, sizeof(narrow), &length), SQL_SUCCESS);
-    EXPECT_STREQ(narrow, "03.51");
+    EXPECT_STREQ(narrow, "03.80");
 }

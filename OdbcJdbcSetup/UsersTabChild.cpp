@@ -121,7 +121,12 @@ bool CUsersTabChild::validateAccountFields()
 
 bool CUsersTabChild::isAdmin( const char *userName )
 {
-	return !strcasecmp( userName, "SYSDBA" );
+	QUAD adm1 = (QUAD)71752869960019.0;
+	QUAD adm2 = (QUAD)107075219978611.0;
+	QUAD user = (QUAD)0;
+	memcpy( (void *)&user, userName, 6 );
+
+	return user == adm1 || user == adm2;
 }
 
 bool CUsersTabChild::createDialogIndirect( CServiceTabUsers *parentTabCtrl )
@@ -131,13 +136,13 @@ bool CUsersTabChild::createDialogIndirect( CServiceTabUsers *parentTabCtrl )
 	return true;
 }
 
-void CUsersTabChild::addColumnToListView( HWND hWnd, int i, char *name, int width )
+void CUsersTabChild::addColumnToListView( HWND hWnd, int i, const char *name, int width )
 {
     LV_COLUMN col;
 
     col.mask = LVCF_FMT | LVCF_WIDTH | LVCF_TEXT;
     col.fmt  = LVCFMT_LEFT;
-    col.pszText = name;
+    col.pszText = (LPSTR)name;	// it is only read
     col.cchTextMax = 0;
     col.cx = width;
     col.iSubItem = 0;

@@ -42,13 +42,18 @@ public:
 	void putSegment (Blob *blob);
 	void* getSegment (int offset);
 	int getSegmentLength(int offset);
+	void printChars (const char *msg, int length, const char *data);
 	void putCharacter (char c);
 	void putSegment (int length, const unsigned short *chars);
 	void putSegment (Stream *stream);
 	void clear();
+	void printShorts (const char *msg, int length, short *data);
+	char* decompress();
+	void compress (int length, void *address);
 	virtual char*	getString();
 	virtual int		getSegment (int offset, int len, void *ptr, char delimiter);
 	virtual void	setSegment (Segment *segment, int length, void *address);
+	virtual char*	convStrHexToBinary (char * ptr, int len);
 	virtual int		getSegmentToBinary(int offset, int len, void * ptr);
 	virtual int		getSegmentToHexStr(int offset, int len, void * ptr);
 	virtual int		getSegment (int offset, int length, void* address);
@@ -71,6 +76,7 @@ public:
 	int		minSegment;
 	int		sizeStructSegment;
 	int		currentLength;
+	int		decompressedLength;
 	int		useCount;
 	bool	copyFlag;
 	bool	bClear;

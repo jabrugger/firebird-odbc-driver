@@ -1,173 +1,173 @@
  0x0419 , 
 {
 IDS_DLG_TITLE_SETUP, // "Firebird ODBC Setup"
-	"Firebird ODBC РљРѕРЅС„РёРіСѓСЂР°С‚РѕСЂ"
+	"Firebird ODBC Конфигуратор"
 ,
 IDS_BUTTON_FIND_FILE, // "Browse"
-	"РћР±Р·РѕСЂ"
+	"Открыть"
 ,
 IDS_CHECK_READ, // "read (default write)"
-	"РўРѕР»СЊРєРѕ С‡С‚РµРЅРёРµ"
+	"read (умолчание write)"
 ,
 IDS_CHECK_NOWAIT, // "nowait (default wait)"
-	"РќРµ Р¶РґР°С‚СЊ Р±Р»РѕРєРёСЂРѕРІРѕРє"
+	"nowait (умолчание wait)"
 ,
 IDS_BUTTON_OK, // "OK"
-	"РЎРѕС…СЂР°РЅРёС‚СЊ"
+	"Сохранить"
 ,
 IDS_BUTTON_CANCEL, // "Cancel"
-	"РћС‚РјРµРЅР°"
+	"Сбросить"
 ,
 IDS_STATIC_DSN, // "Data Source Name (DSN)"
-	"РРјСЏ РёСЃС‚РѕС‡РЅРёРєР° РґР°РЅРЅС‹С… (DSN)"
+	"Имя источника данных (DSN)"
 ,
 IDS_STATIC_DESCRIPTION, // "Description"
-	"РџСЂРёРјРµС‡Р°РЅРёРµ"
+	"Примечание"
 ,
 IDS_STATIC_DATABASE, // "Database"
-	"Р‘Р°Р·Р° РґР°РЅРЅС‹С…"
+	"База данных"
 ,
 IDS_STATIC_ACCOUNT, // "Database Account"
-	"РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ"
+	"Пользователь"
 ,
 IDS_STATIC_PASSWORD, // "Password"
-	"РџР°СЂРѕР»СЊ"
+	"Пароль"
 ,
 IDS_STATIC_DRIVER, // "Driver"
-	"Р”СЂР°Р№РІРµСЂ"
+	"Драйвер"
 ,
 IDS_STATIC_ROLE, // "Role"
-	"Р РѕР»СЊ"
+	"Роль"
 ,
 IDS_STATIC_CHARSET, // "Character Set"
-	"РЎРёРјРІРѕР»СЊРЅР°СЏ С‚Р°Р±Р»РёС†Р°"
+	"Символьная таблица"
 ,
 IDS_GROUPBOX_OPTIONS, // "Options"
-	"РћРїС†РёРё"
+	"Опции"
 ,
 IDS_GROUPBOX_INIT_TRANSACTION, // "Initializing transaction"
-	"РўСЂР°РЅР·Р°РєС†РёРё"
+	"Инициализация транзакции"
 ,
 IDS_STATIC_CLIENT, // "Client"
-	"РљР»РёРµРЅС‚"
+	"Клиент"
 ,
 IDS_GROUPBOX_DIALECT, // "Dialect"
-	"Р”РёР°Р»РµРєС‚"
+	"Диалект"
 ,
 IDS_GROUPBOX_EXT_PROPERTY, // "Extended identifier properties"
-	"РРґРµРЅС‚РёС„РёРєР°С‚РѕСЂС‹"
+	"Свойства идентификатора"
 ,
 IDS_CHECK_QUOTED, // "quoted identifiers"
-	"Р Р°Р·СЂРµС€РёС‚СЊ РєР°РІС‹С‡РєРё"
+	"в кавычках"
 ,
 IDS_CHECK_SENSITIVE, // "sensitive identifier"
-	"РЈС‡РёС‚С‹РІР°С‚СЊ СЂРµРіРёСЃС‚СЂ"
+	"регистро-зависимый"
 ,
 IDS_CHECK_AUTOQUOTED, // "autoquoted identifier"
-	"Р”РѕР±Р°РІР»СЏС‚СЊ РєР°РІС‹С‡РєРё Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё"
+	"автоцитирование"
 ,
 IDS_BUTTON_TEST_CONNECTION, // "Test connection"
-	"РџСЂРѕРІРµСЂРєР° СЃРѕРµРґРёРЅРµРЅРёСЏ"
+	"Проверка соединения"
 ,
 IDS_BUTTON_HELP_ODBC, // "Help"
-	"РџРѕРјРѕС‰СЊ"
+	"Помощь"
 ,
 IDS_DLG_TITLE_FINDFILE_DATABASE, // "Select Firebird database"
-	"Р’С‹Р±РѕСЂ Firebird Р±Р°Р·С‹ РґР°РЅРЅС‹С…"
+	"Выбор Firebird базы данных"
 ,
 IDS_DLG_TITLE_FINDFILE_CLIENT, // "Select Firebird client"
-	"Р’С‹Р±РѕСЂ Firebird РєР»РёРµРЅС‚Р°"
+	"Выбор Firebird клиента"
 ,
 IDS_MESSAGE_01, // "Connection successful!"
-	"РЎРѕРµРґРёРЅРµРЅРёРµ СѓСЃРїРµС€РЅРѕ!"
+	"Соединение успешно!"
 ,
 IDS_MESSAGE_02, // "Connection failed!"
-	"РћС€РёР±РєР° СЃРѕРµРґРёРЅРµРЅРёСЏ!"
+	"Ошибка соединения!"
 ,
 IDS_ERROR_MESSAGE_01, // "Unable to connect to data source: library '%s' failed to load"
-	"РќРµРІРѕР·РјРѕР¶РЅРѕ РІС‹РїРѕР»РЅРёС‚СЊ СЃРѕРµРґРёРЅРµРЅРёРµ: Р±РёР±Р»РёРѕС‚РµРєР° '%s' РЅРµ Р·Р°РіСЂСѓР¶РµРЅР°"
+	"Невозможно выполнить соединение: библиотека '%s' не загружена"
 ,
 IDS_ERROR_MESSAGE_02, // "Unable to connect to data source %s: can't find entrypoint 'createConnection'"
-	"РќРµРІРѕР·РјРѕР¶РЅРѕ РІС‹РїРѕР»РЅРёС‚СЊ СЃРѕРµРґРёРЅРµРЅРёРµ %s: РЅРµС‚ С‚РѕС‡РєРё РІС…РѕРґР° 'createConnection'"
+	"Невозможно выполнить соединение %s: нет точки входа 'createConnection'"
 ,
 IDS_ERROR_MESSAGE_03, // " Unable to load %s Library : can't find ver. %s "
-	" РќРµРІРѕР·РјРѕР¶РЅРѕ Р·Р°РіСЂСѓР·РёС‚СЊ %s Р±РёР±Р»РёРѕС‚РµРєСѓ : РЅРµ РЅР°Р№РґРµРЅРѕ РІРµСЂСЃРёСЋ %s "
+	" Невозможно загрузить %s библиотеку : не найдено версию %s "
 ,
 IDS_ERROR_MESSAGE_04, // "Invalid driver name"
-	"РћС€РёР±РѕС‡РЅРѕРµ РёРјСЏ РґСЂР°Р№РІРµСЂР°"
+	"Ошибочное имя драйвера"
 ,
 IDS_ERROR_MESSAGE_05, // "Install Driver Failed"
-	"РРЅСЃС‚Р°Р»СЏС†РёСЏ РґСЂР°Р№РІРµСЂР° РїСЂРµСЂРІР°РЅР°"
+	"Инсталяция драйвера прервана"
 ,
 IDS_ERROR_MESSAGE_06, // " ERROR!\nPlease, use regsvr32.exe .\\OdbcFb.dll"
-	" РћРЁРР‘РљРђ!\nРџРѕР¶Р°Р»СѓР№СЃС‚Р°, РёСЃРїРѕР»СЊР·СѓР№С‚Рµ РєРѕРјР°РЅРґСѓ regsvr32.exe .\\OdbcFb.dll"
+	" ОШИБКА!\nПожалуйста, используйте команду regsvr32.exe .\\OdbcFb.dll"
 ,
 IDS_ERROR_MESSAGE_07, // "Config Install"
-	"РљРѕРЅС„РёРіСѓСЂР°С‚РѕСЂ СѓСЃС‚Р°РЅРѕРІР»РµРЅ"
+	"Конфигуратор установлен"
 ,
 IDS_ERROR_MESSAGE_08, // "Config Uninstall"
-	"РљРѕРЅС„РёРіСѓСЂР°С‚РѕСЂ СѓРґР°Р»РµРЅ"
+	"Конфигуратор удален"
 ,
 IDS_ERROR_MESSAGE_09, // "Uninstall Driver"
-	"Р”СЂР°Р№РІРµСЂ СѓРґР°Р»РµРЅ"
+	"Драйвер удален"
 ,
 IDS_ERROR_MESSAGE_10, // "GetSystemDirectory"
-	"РћС€РёР±РєР° РІРѕР·РЅРёРєР»Р° РїСЂРё РІС‹РїРѕР»РЅРµРЅРёРё С„СѓРЅРєС†РёРё 'GetSystemDirectory'"
+	"Ошибка возникла при выполнении функции 'GetSystemDirectory'"
 ,
 IDS_ERROR_MESSAGE_11, // "DeleteFile"
-	"РћС€РёР±РєР° РІРѕР·РЅРёРєР»Р° РїСЂРё РІС‹РїРѕР»РЅРµРЅРёРё С„СѓРЅРєС†РёРё 'DeleteFile'"
+	"Ошибка возникла при выполнении функции 'DeleteFile'"
 ,
 IDS_ERROR_MESSAGE_12, // "Format message failed %d\n"
-	"Р¤РѕСЂРјР°С‚ СЃРѕРѕР±С‰РµРЅРёСЏ РѕС€РёР±РѕС‡РµРЅ %d\n"
+	"Формат сообщения ошибочен %d\n"
 ,
 IDS_ERROR_MESSAGE_13, // "%s (%s, %s) failed with %d\n%s\n"
-	"%s (%s, %s) РѕС€РёР±РєР° СЃ %d\n%s\n"
+	"%s (%s, %s) ошибка с %d\n%s\n"
 ,
 IDS_ERROR_MESSAGE_14, // "%s (%s) failed with %d\n%s\n"
-	"%s (%s) РѕС€РёР±РєР° СЃ %d\n%s\n"
+	"%s (%s) ошибка с %d\n%s\n"
 ,
 IDS_ERROR_MESSAGE_15, // "CopyFile"
-	"РћС€РёР±РєР° РІРѕР·РЅРёРєР»Р° РїСЂРё РІС‹РїРѕР»РЅРµРЅРёРё С„СѓРЅРєС†РёРё 'CopyFile'"
+	"Ошибка возникла при выполнении функции 'CopyFile'"
+,
+IDS_ERROR_MESSAGE_16, // "Disk full"
+	"На диске нет свободного места"
 ,
 IDS_ERROR_MESSAGE_17, // "Config DSN"
-	"РљРѕРЅС„РёРіСѓСЂР°С‚РѕСЂ РёСЃС‚РѕС‡РЅРёРєР° РґР°РЅРЅС‹С…"
+	"Конфигуратор источника данных"
 ,
 IDS_ERROR_MESSAGE_18, // "Invalid characters are included in the data source name: []{}(),;?*=!@\\"
-	"РРјСЏ РёСЃС‚РѕС‡РЅРёРєР° РґР°РЅРЅС‹С… СЃРѕРґРµСЂР¶РёС‚ РЅРµРґРѕРїСѓСЃС‚РёРјС‹Рµ СЃРёРјРІРѕР»С‹: []{}(),;?*=!@\\"
+	"Имя источника данных содержит недопустимые символы: []{}(),;?*=!@\\"
 ,
 IDS_ERROR_MESSAGE_19, // "Create database '%s' failed"
-	"РЎРѕР·РґР°С‚СЊ Р±Р°Р·Сѓ РґР°РЅРЅС‹С… '%s' РЅРµ СѓРґР°Р»РѕСЃСЊ"
+	"Создать базу данных '%s' не удалось"
 ,
 IDS_ERROR_MESSAGE_20, // "Open database '%s' failed"
-	"РћС‚РєСЂС‹С‚СЊ Р±Р°Р·Сѓ РґР°РЅРЅС‹С… '%s' РЅРµ СѓРґР°Р»РѕСЃСЊ"
+	"Открыть базу данных '%s' не удалось"
 ,
 IDS_BUTTON_SERVICES, // "Services"
-	"РЎРµСЂРІРёСЃ"
+	"Сервис"
 ,
 IDS_USESCHEMA_NULL, // "Set null field SCHEMA"
-	"РџРѕР»Рµ SCHEMA РЅРµ РёСЃРїРѕР»СЊР·СѓРµС‚СЃСЏ"
+	"Поле SCHEMA не используется"
 ,
 IDS_USESCHEMA_DEL, // "Remove SCHEMA from SQL query"
-	"РЈРґР°Р»РёС‚СЊ РїРѕР»Рµ SCHEMA РёР· SQL Р·Р°РїСЂРѕСЃР°"
+	"Удалить поле SCHEMA из SQL запроса"
 ,
 IDS_USESCHEMA_FULL, // "Use full SCHEMA"
-	"РџРѕР»Рµ SCHEMA РєРѕРЅС‚СЂРѕР»РёСЂСѓРµС‚ СЃРµСЂРІРµСЂ"
+	"Поле SCHEMA контролирует сервер"
 ,
 IDS_STATIC_LOCKTIMEOUT, // "lock timeout"
-	"РћР¶РёРґР°РЅРёРµ Р±Р»РѕРєРёСЂРѕРІРєРё, СЃРµРєСѓРЅРґ"
+	"время блокировки"
 ,
 IDS_CHECK_SFTHREAD, // "safe thread"
-	"РџРѕС‚РѕРєРѕР±РµР·РѕРїР°СЃРЅРѕСЃС‚СЊ (СЂРµРєРѕРјРµРЅРґСѓРµС‚СЃСЏ)"
+	"потоко-безопасный источник"
 ,
 IDS_BUTTON_CLOSE,
 	""
 ,
 IDS_CHECK_COMPAT_MODE,
-	"РЎРѕРІРјРµСЃС‚РёРјРѕСЃС‚СЊ СЃ С‚РёРїР°РјРё Firebird 4+"
+	"Включить режим совместимости FB4+"
 ,
-IDS_CHECK_WIRE_COMPRESSION,
-	"РЎР¶РёРјР°С‚СЊ СЃРµС‚РµРІРѕР№ С‚СЂР°С„РёРє"
-,
-IDS_CHECK_COMPAT_ON, // "Enabled"
-	"Р’РєР»СЋС‡РµРЅР°"
+IDS_CHECK_COMPAT_MODE,
+	"Включить сжатие"
 }

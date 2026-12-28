@@ -25,21 +25,25 @@
 #if !defined(_ODBCCONNECTION_H_)
 #define _ODBCCONNECTION_H_
 
-#if defined(__GNUC__)
 #include <atomic>
+#if defined(__GNUC__)
 #include <inttypes.h>
 #endif
 
+#include "AsyncCall.h"
 #include "OdbcDesc.h"
 #include "IscDbc/JString.h"
-#include "IscDbc/Mutex.h"
 #include "OdbcUserEvents.h"
 
 namespace OdbcJdbcLibrary {
 
 class OdbcEnv;
 class OdbcStatement;
-class TransactionResourceAsync;
+
+// Size of a buffer for the output of getNativeSql(), which does not check it.
+// An escape sequence grows by less than 64 bytes. Outside of these, the largest
+// growth is that of TINYINT, to less than four times its length.
+int nativeSqlBufferSize( const char *sql, int length );
 
 class OdbcConnection : public OdbcObject  
 {
@@ -59,6 +63,8 @@ class OdbcConnection : public OdbcObject
 public:
 	SQLRETURN sqlGetConnectAttr (int attribute, SQLPOINTER ptr, int bufferLength, SQLINTEGER * lengthPtr);
 	void descriptorDeleted (OdbcDesc* descriptor);
+	void descriptorChanged(OdbcDesc * descriptor);
+	bool isDescriptorBusy(OdbcDesc * descriptor);
 	OdbcDesc* allocDescriptor(OdbcDescType type);
 	void expandConnectParameters();
 	void saveConnectParameters();
@@ -71,6 +77,12 @@ public:
 	virtual SQLRETURN allocHandle (int handleType, SQLHANDLE *outputHandle);
 	SQLRETURN sqlGetInfo( SQLUSMALLINT type, SQLPOINTER ptr, SQLSMALLINT maxLength, SQLSMALLINT * actualLength );
 	SQLRETURN sqlDisconnect();
+
+	// While a statement or the connection itself executes asynchronously, most functions of
+	// the connection are refused
+	bool isBusy() const { return asyncCalls > 0 || asyncCall.isPending(); }
+	SQLRETURN refuseBusy() { return asyncCall.busy.refuse(); }
+	SQLRETURN cancelledCall( SQLUSMALLINT functionId, bool connecting );
 	SQLRETURN sqlGetFunctions (SQLUSMALLINT functionId, SQLUSMALLINT *supportedPtr);
 	JString readAttribute (const char *attribute);
 	JString readAttributeFileDSN (const char * attribute);
@@ -81,7 +93,6 @@ public:
 						   int driverCompletion);
 	SQLRETURN sqlBrowseConnect(SQLCHAR * inConnectionString, SQLSMALLINT stringLength1, SQLCHAR * outConnectionString, SQLSMALLINT bufferLength, SQLSMALLINT * stringLength2Ptr);
 	SQLRETURN sqlNativeSql(SQLCHAR * inStatementText, SQLINTEGER textLength1,	SQLCHAR * outStatementText, SQLINTEGER bufferLength, SQLINTEGER * textLength2Ptr);
-	SQLRETURN	resetConnection();
 	SQLRETURN sqlSetConnectAttr( SQLINTEGER attribute, SQLPOINTER value, SQLINTEGER stringLength );
 	virtual OdbcConnection* getConnection();
 	virtual OdbcObjectType getType();
@@ -90,13 +101,14 @@ public:
 	void updateResultEvents( char *updated );
 	void requeueEvents();
 	void releaseObjects();
-	void freeClosedObjects();
 
 	OdbcConnection(OdbcEnv *parent);
 	~OdbcConnection();
 
 	void Lock();
 	void UnLock();
+	void resetConnectParameters();
+	SQLRETURN resetConnection();
 
 #ifdef _WINDOWS
 #if _MSC_VER > 1000
@@ -105,7 +117,6 @@ public:
 	// realised into TransactionResourceAsync.cpp
 	bool IsInstalledMsTdsInterface();
 	bool enlistTransaction( SQLPOINTER globalTransaction );
-	void releaseEnlistment();
 
 #endif // _MSC_VER > 1000
 #endif // _WINDOWS
@@ -116,18 +127,16 @@ public:
 	Connection	*connection;
 	OdbcStatement*	statements;
 	OdbcDesc*	descriptors;
-	// Handles freed by the last SQLDisconnect
-	OdbcStatement*	closedStatements = NULL;
-	OdbcDesc*	closedDescriptors = NULL;
 	UserEvents	*userEvents;
-	// Serializes every operation performed through this connection handle
-	// (statements, connect/disconnect, end-tran). It lives in OdbcConnection
-	// (not in the IscConnection attachment) so that SQLDisconnect / free can
-	// exclude concurrent calls without destroying a mutex that is still held.
-	classMutex::Mutex	mutex;
 	bool		connected;
 	bool		safeThread;
-	int			connectionTimeout;
+	int			connectionTimeout;	// for this connection, from TIMEOUT or loginTimeout
+	int			loginTimeout;		// SQL_ATTR_LOGIN_TIMEOUT
+	std::atomic<int>	requestTimeout;	// SQL_ATTR_CONNECTION_TIMEOUT, for each call of a statement
+	std::atomic<int>	asyncCalls;		// of its statements, not finished
+	bool		asyncEnabled;			// SQL_ATTR_ASYNC_ENABLE for new statements
+	const bool	fullAsync;				// see managerSupportsAsync()
+	AsyncCall	asyncCall;				// connecting, disconnecting and ending transactions
 	JString		dsn;
 	JString		description;
 	JString		filedsn;
@@ -143,6 +152,7 @@ public:
 	JString		jdbcDriver;
 	JString		pageSize;
 	JString		setCompatBindStr;
+	JString		connSettings;		// SQL to execute after connecting
 	bool		enableCompatBind;
 	bool		enableWireCompression;
 	int			optTpb;
@@ -153,7 +163,6 @@ public:
 	bool		sensitiveIdentifier;
 	bool		autoQuotedIdentifier;
 	bool		dialect3;
-	SQLUINTEGER	asyncEnabled;
 	bool		autoCommit;
 	int			accessMode;
 	int			transactionIsolation;
@@ -161,16 +170,14 @@ public:
 	int			statementNumber;
 	int			levelBrowseConnect;
 	int			charsetCode;
-	WCSTOMBS	WcsToMbs;
-	MBSTOWCS	MbsToWcs;
+	WideCodec	codec;		// for the character set of the connection
 
 	PODBC_USER_EVENTS_INTERFASE userEventsInterfase;
 
 #ifdef _WINDOWS
 #if _MSC_VER > 1000
 
-	std::atomic<bool>	enlistConnect;		// the DTC clears it from its own threads
-	TransactionResourceAsync	*enlistment;
+	bool		enlistConnect;
 
 #endif // _MSC_VER > 1000
 #endif
@@ -180,43 +187,21 @@ public:
 class SafeConnectThread
 {
 	OdbcConnection * connection;
-	EnvironmentShare * share;
 public:
 	SafeConnectThread(OdbcConnection * connect)
 	{
-		share = NULL;
-		if(connect && connect->safeThread)
+		if(connect && connect->safeThread && connect->connected)
 		{
 			connection=connect;
 			connection->Lock();
-
-			// A connection that joined the shared transaction (DTC) also takes
-			// the common EnvShare lock, so no other member executes while this
-			// one does and no SQLEndTran can end the shared ITransaction
-			// mid-operation. Lock order: connection -> EnvShare. The global
-			// EnvironmentShare outlives every connection, so unlocking it in
-			// the destructor is safe even if this operation tore the connection
-			// down (e.g. SQLDisconnect).
-			if ( connection->connection && connection->connection->isSharedTransaction() )
-			{
-				share = connection->connection->getEnvironmentShare();
-				if ( share )
-					share->lockShare();
-				else
-					share = NULL;
-			}
 		}
 		else
 			connection = NULL;
 	}
 	~SafeConnectThread()
 	{
-		if(connection)
-		{
-			if(share)
-				share->unlockShare();
+		if(connection && connection->connected)
 			connection->UnLock();
-		}
 	}
 };
 

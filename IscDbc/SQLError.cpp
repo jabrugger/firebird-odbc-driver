@@ -25,6 +25,10 @@
 #include "SQLError.h"
 #include "Stream.h"
 
+#ifdef _WINDOWS
+#define vsnprintf	_vsnprintf
+#endif
+
 #ifdef _DEBUG
 #undef THIS_FILE
 static char THIS_FILE[]=__FILE__;
@@ -47,7 +51,7 @@ SQLError::SQLError (FormatTag, SqlCode code, const char *format, ...)
 	char temp[1024] = {};
 	va_list args;
 	va_start(args, format);
-	vsnprintf(temp, sizeof(temp), format, args);
+	vsnprintf(temp, sizeof(temp) - 1, format, args);
 	va_end(args);
 	text = temp;
 }
@@ -141,9 +145,14 @@ SQLError::operator const char* () const
 return getText();
 }
 
-SQLError::SQLError(int code, __int64 codefb, const char *txt)
-    : fbcode((int)codefb), sqlcode(code), text(txt), useCount(0)
+SQLError::SQLError(int code, __int64 codefb, const char *txt, const SqlState& state)
+    : fbcode((int)codefb), sqlcode(code), sqlState(state), text(txt), useCount(0)
 {
+}
+
+const char* SQLError::getSqlState() const
+{
+	return sqlState.text;
 }
 
 const char* SQLError::getTrace() const

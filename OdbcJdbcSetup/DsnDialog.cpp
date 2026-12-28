@@ -97,6 +97,8 @@ void initCodePageTranslate( int userLCID )
 
 using namespace IscDbcLibrary;
 
+HINSTANCE instanceHtmlHelp = NULL;
+
 BOOL CALLBACK wndprocDsnDialog( HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam);
 void ProcessCDError(DWORD dwErrorCode, HWND hWnd);
 
@@ -107,6 +109,7 @@ CDsnDialog::CDsnDialog( HWND hDlgParent,
 {
 	m_hWndDlg = NULL;
 	m_hWndParent = hDlgParent;
+	hwndHtmlHelp = NULL;
 
 	m_database = "";
 	m_client = "";
@@ -133,6 +136,12 @@ CDsnDialog::CDsnDialog( HWND hDlgParent,
 	drivers = jdbcDrivers;
 	charsets = jdbcCharsets;
 	useshemas = useShemasIdentifier;
+}
+
+CDsnDialog::~CDsnDialog()
+{
+	if ( instanceHtmlHelp && hwndHtmlHelp )
+		PostMessage( hwndHtmlHelp, WM_DESTROY, (WPARAM)0, (LPARAM)0 );
 }
 
 void CDsnDialog::SetDisabledDlgItem(HWND hDlg, int ID, BOOL bDisabled)
@@ -226,16 +235,21 @@ void CDsnDialog::UpdateData(HWND hDlg, BOOL bSaveAndValidate)
 		hWnd = GetDlgItem(hDlg, IDC_CHARSET);
 
 		if ( m_charset.IsEmpty() )
-			SetWindowText( hWnd, (const char *)*charsets);
+			SetWindowText( hWnd, "UTF8" );		// the default of the driver
 		else if ( SendMessage( hWnd, CB_SELECTSTRING, (WPARAM)-1, (LPARAM)(const char *)m_charset) == CB_ERR )
 			SetWindowText( hWnd, (const char *)m_charset);
 
 		hWnd = GetDlgItem(hDlg, IDC_COMBOBOX_USE_SCHEMA);
 
-		const int selectUse = m_useschema.IsEmpty() ? 0 : *m_useschema.getString() - '0';
+		int selectUse = *m_useschema.getString() - '0';
 
-		if ( SendMessage( hWnd, CB_SETCURSEL, (WPARAM)selectUse, (LPARAM)0 ) == CB_ERR )
-			SendMessage( hWnd, CB_SETCURSEL, (WPARAM)0, (LPARAM)0 );
+		selectUse = SendMessage( hWnd, CB_SETCURSEL, (WPARAM)selectUse, (LPARAM)0 );
+		
+		if ( selectUse == CB_ERR )
+			selectUse = 0;
+
+		if ( selectUse == CB_ERR || m_useschema.IsEmpty() )
+			SetWindowText( hWnd, _TR( IDS_USESCHEMA_NULL, (const char *)*useshemas ) );
 
         CheckDlgButton( hDlg, IDC_CHECK_READ, m_readonly );
         CheckDlgButton( hDlg, IDC_CHECK_NOWAIT, m_nowait );
@@ -344,8 +358,7 @@ void CDsnDialog::CheckRemotehost(char * fullPathFileName)
 		while( *ptCh && *ptCh != '\\' )
 			*ptStr++ = *ptCh++;
 
-		if ( *ptCh )	// "\\server" alone has nothing after the name
-			++ptCh;
+		*ptCh++; //		*ptCh == '\\' alwaus
 		*ptStr++ = ':';
 
 		// name disk
@@ -397,14 +410,14 @@ BOOL CDsnDialog::OnFindFile()
 {
 	int nSme;
 	BOOL bLocalhost;
-    OPENFILENAME ofn = { 0 };
-    char strFullPathFileName[1024];
+    OPENFILENAME ofn;
+    char strFullPathFileName[256];
     char achPathFileName[256];
-	char * szOpenFilter =	"Firebird Database Files (*.fdb;*.gdb)\0*.fdb;*.gdb\0"
+	const char * szOpenFilter =	"Firebird Database Files (*.fdb;*.gdb)\0*.fdb;*.gdb\0"
 							"All files (*.*)\0*.*\0"
 							"\0";
 
-	copyPath( strFullPathFileName, m_database );
+	strcpy(strFullPathFileName,(const char*)m_database);
 
 	if ( (bLocalhost = IsLocalhost(strFullPathFileName,nSme)),bLocalhost )
 	{
@@ -421,7 +434,7 @@ BOOL CDsnDialog::OnFindFile()
     ofn.nMaxCustFilter = 0L;
     ofn.nFilterIndex = 1L;              // first filter pair in list
     ofn.lpstrFile = strFullPathFileName; // we need to get the full path to open
-    ofn.nMaxFile = sizeof(strFullPathFileName) - PATH_MARGIN;
+    ofn.nMaxFile = sizeof(achPathFileName);
     ofn.lpstrFileTitle = achPathFileName;    // return final elem of name here
     ofn.nMaxFileTitle = sizeof(achPathFileName);
     ofn.lpstrInitialDir = NULL;
@@ -467,14 +480,14 @@ BOOL CDsnDialog::OnFindFile()
 
 BOOL CDsnDialog::OnFindFileClient()
 {
-    OPENFILENAME ofn = { 0 };
-    char strFullPathFileName[1024];
+    OPENFILENAME ofn;
+    char strFullPathFileName[256];
     char achPathFileName[256];
-	char * szOpenFilter =	"Firebird Client Files (*.dll)\0*.dll\0"
+	const char * szOpenFilter =	"Firebird Client Files (*.dll)\0*.dll\0"
 							"All files (*.*)\0*.*\0"
 							"\0";
 
-	copyPath( strFullPathFileName, m_client );
+	strcpy(strFullPathFileName,(const char*)m_client);
 
     ofn.lStructSize = sizeof(OPENFILENAME);
     ofn.hwndOwner = NULL;
@@ -484,7 +497,7 @@ BOOL CDsnDialog::OnFindFileClient()
     ofn.nMaxCustFilter = 0L;
     ofn.nFilterIndex = 1L;              // first filter pair in list
     ofn.lpstrFile = strFullPathFileName; // we need to get the full path to open
-    ofn.nMaxFile = sizeof(strFullPathFileName) - PATH_MARGIN;
+    ofn.nMaxFile = sizeof(achPathFileName);
     ofn.lpstrFileTitle = achPathFileName;    // return final elem of name here
     ofn.nMaxFileTitle = sizeof(achPathFileName);
     ofn.lpstrInitialDir = NULL;
@@ -533,16 +546,46 @@ BOOL CDsnDialog::OnInitDialog( HWND hDlg )
 
 #ifdef _WINDOWS
 
-void CDsnDialog::ShowHelp( HWND hDlg )
-{
-	const bool spanish = currentCP >= 0 && translate[currentCP].userLCID == 0x040a;
-	const char *page = spanish
-		? "https://github.com/jabrugger/firebird-odbc-driver/blob/master/docs/usage.es.md"
-		: "https://github.com/jabrugger/firebird-odbc-driver/blob/master/docs/usage.md";
+#ifndef _WIN64
+#define DWORD_PTR DWORD
+#endif
 
-	// Without a browser, show where the guide is.
-	if ( (INT_PTR)ShellExecuteA( hDlg, "open", page, NULL, NULL, SW_SHOWNORMAL ) <= 32 )
-		MessageBoxA( hDlg, page, _TR( IDS_BUTTON_HELP_ODBC, "Help" ), MB_ICONINFORMATION | MB_OK );
+void CDsnDialog::WinHtmlHelp( HWND hDlg )
+{
+#ifdef UNICODE
+	#define HTMLHELP_PROC "HtmlHelpW"
+#else
+	#define HTMLHELP_PROC "HtmlHelpA"
+#endif
+
+	if ( !instanceHtmlHelp )
+	{
+		// Only System32 is searched, for the library and for those it needs.
+		instanceHtmlHelp = LoadLibraryExA("hhctrl.ocx", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+	
+		if ( !instanceHtmlHelp )
+			return;
+	}
+
+	typedef HWND (WINAPI *HtmlHelpProc)( HWND hwndCaller, LPCSTR pszFile, UINT uCommand, DWORD_PTR dwData);
+
+	HtmlHelpProc fn = (HtmlHelpProc)GetProcAddress( instanceHtmlHelp, HTMLHELP_PROC );
+
+	if ( !fn )
+	{
+		FreeLibrary( instanceHtmlHelp );
+		instanceHtmlHelp = NULL;
+		return;
+	}
+
+	char fileName [512];
+
+	GetModuleFileName( m_hInstance, fileName, sizeof ( fileName ) );
+
+	char *tail = strrchr( fileName, '\\' ) + 1;
+	sprintf( tail, "%s.chm", DRIVER_NAME );
+
+	hwndHtmlHelp = fn( hDlg, (LPCSTR)fileName, 0, 0 );
 }
 
 #endif
@@ -657,7 +700,7 @@ BOOL CALLBACK wndprocDsnDialog( HWND hDlg, UINT message, WPARAM wParam, LPARAM l
 			break;
 
         case IDC_HELP_ODBC:
-			dsnDialog->ShowHelp( hDlg );
+			dsnDialog->WinHtmlHelp( hDlg );
 			break;
 
         case IDOK:
@@ -816,7 +859,7 @@ intptr_t CDsnDialog::DoModal()
 	int   nchar;
 	DWORD lStyle;
 
-	pdlgtemplate = p = (PWORD)LocalAlloc( LPTR, 16384 );
+	pdlgtemplate = p = (PWORD)LocalAlloc( LPTR, 4096 );
 	lStyle = DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE;
 
 	*p++ = LOWORD (lStyle);
@@ -824,12 +867,12 @@ intptr_t CDsnDialog::DoModal()
 	*p++ = 0;          // LOWORD (lExtendedStyle)
 	*p++ = 0;          // HIWORD (lExtendedStyle)
 
-	WORD *numberOfItems = p++;
+	*p++ = 40 + 4 + 2;         // NumberOfItems
 
 	*p++ = 0;          // x
 	*p++ = 0;          // y
-	*p++ = 330;        // cx
-	*p++ = 283;        // cy
+	*p++ = 310;        // cx
+	*p++ = 252 + 14 + 10 + 14;        // cy
 	*p++ = 0;          // Menu
 	*p++ = 0;          // Class
 
@@ -837,65 +880,62 @@ intptr_t CDsnDialog::DoModal()
 	nchar = nCopyAnsiToWideChar (p, TEXT( _TR( IDS_DLG_TITLE_SETUP, "Firebird ODBC Setup" ) ) );
 	p += nchar;
 
-	*p++ = 9;          // FontSize
-	nchar = nCopyAnsiToWideChar (p, TEXT("Segoe UI"));
+	*p++ = 8;          // FontSize
+	nchar = nCopyAnsiToWideChar (p, TEXT("MS Sans Serif"));
 	p += nchar;
 
-	// The order is the one of the Tab key; each label goes before its field.
-	int count = 0;
-#define ITEM(CONTROL) CONTROL ++count;
+    TMP_EDITTEXT      ( IDC_NAME,7,12,296,12,ES_AUTOHSCROLL )
+    TMP_LTEXT         ( _TR( IDS_STATIC_DESCRIPTION, "Description" ), IDC_STATIC,7,26,218,8 )
+    TMP_EDITTEXT      ( IDC_DESCRIPTION,7,36,296,12,ES_AUTOHSCROLL )
+    TMP_EDITTEXT      ( IDC_DATABASE,7,61,231,12,ES_AUTOHSCROLL )
+    TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_FIND_FILE, "Browse" ), IDC_FIND_FILE,243,60,60,14 )
+    TMP_EDITTEXT      ( IDC_CLIENT,7,86,231,12,ES_AUTOHSCROLL )
+    TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_FIND_FILE, "Browse" ), IDC_FIND_FILE_CLIENT,243,85,60,14 )
+    TMP_EDITTEXT      ( IDC_USER,7,111,105,12,ES_UPPERCASE | ES_AUTOHSCROLL )
+    TMP_EDITTEXT      ( IDC_PASSWORD,118,111,90,12,ES_PASSWORD | ES_AUTOHSCROLL )
+    TMP_EDITTEXT      ( IDC_ROLE,213,111,90,12,ES_AUTOHSCROLL )
+    TMP_COMBOBOX      ( IDC_CHARSET,7,135,106,120,CBS_DROPDOWN | WS_VSCROLL | WS_TABSTOP )
+    TMP_BUTTONCONTROL ( _TR( IDS_CHECK_READ, "read (default write)" ), IDC_CHECK_READ,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,168,136,10 )
+    TMP_BUTTONCONTROL ( _TR( IDS_CHECK_NOWAIT, "nowait (default wait)" ), IDC_CHECK_NOWAIT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,178,136,10 )
+    TMP_EDITTEXT      ( IDC_LOCKTIMEOUT,24,188,23,10,ES_AUTOHSCROLL )
+    TMP_LTEXT         ( _TR( IDS_STATIC_LOCKTIMEOUT, "Lock Timeout" ), IDC_STATIC_LOCKTIMEOUT,50,189,86,8 )
+    TMP_LTEXT         ( _TR( IDS_STATIC_DSN, "Data Source Name (DSN)" ), IDC_STATIC,7,2,167,8 )
+    TMP_LTEXT         ( _TR( IDS_STATIC_DATABASE, "Database" ), IDC_STATIC,7,51,218,8 )
+    TMP_LTEXT         ( _TR( IDS_STATIC_ACCOUNT, "Database Account" ), IDC_STATIC,7,101,107,8 )
+    TMP_LTEXT         ( _TR( IDS_STATIC_PASSWORD, "Password" ), IDC_STATIC,118,101,72,8 )
+    TMP_LTEXT         ( _TR( IDS_STATIC_ROLE, "Role" ), IDC_STATIC,213,101,105,8 )
+    TMP_LTEXT         ( _TR( IDS_STATIC_CHARSET, "Character Set" ), IDC_STATIC,7,125,98,8 )
 
-	ITEM( TMP_LTEXT      ( _TR( IDS_STATIC_DSN, "Data source name (DSN)" ), IDC_STATIC,8,6,150,9 ) )
-	ITEM( TMP_EDITTEXT   ( IDC_NAME,8,16,150,13,ES_AUTOHSCROLL ) )
-	ITEM( TMP_LTEXT      ( _TR( IDS_STATIC_DESCRIPTION, "Description" ), IDC_STATIC,166,6,156,9 ) )
-	ITEM( TMP_EDITTEXT   ( IDC_DESCRIPTION,166,16,156,13,ES_AUTOHSCROLL ) )
-	ITEM( TMP_LTEXT      ( _TR( IDS_STATIC_DATABASE, "Database" ), IDC_STATIC,8,34,250,9 ) )
-	ITEM( TMP_EDITTEXT   ( IDC_DATABASE,8,44,254,13,ES_AUTOHSCROLL ) )
-	ITEM( TMP_PUSHBUTTON ( _TR( IDS_BUTTON_FIND_FILE, "Browse" ), IDC_FIND_FILE,267,43,55,15 ) )
-	ITEM( TMP_LTEXT      ( _TR( IDS_STATIC_CLIENT, "Client library (optional)" ), IDC_STATIC,8,62,250,9 ) )
-	ITEM( TMP_EDITTEXT   ( IDC_CLIENT,8,72,254,13,ES_AUTOHSCROLL ) )
-	ITEM( TMP_PUSHBUTTON ( _TR( IDS_BUTTON_FIND_FILE, "Browse" ), IDC_FIND_FILE_CLIENT,267,71,55,15 ) )
-	ITEM( TMP_LTEXT      ( _TR( IDS_STATIC_ACCOUNT, "User" ), IDC_STATIC,8,90,100,9 ) )
-	ITEM( TMP_EDITTEXT   ( IDC_USER,8,100,100,13,ES_AUTOHSCROLL ) )
-	ITEM( TMP_LTEXT      ( _TR( IDS_STATIC_PASSWORD, "Password" ), IDC_STATIC,115,90,100,9 ) )
-	ITEM( TMP_EDITTEXT   ( IDC_PASSWORD,115,100,100,13,ES_PASSWORD | ES_AUTOHSCROLL ) )
-	ITEM( TMP_LTEXT      ( _TR( IDS_STATIC_ROLE, "Role" ), IDC_STATIC,222,90,100,9 ) )
-	ITEM( TMP_EDITTEXT   ( IDC_ROLE,222,100,100,13,ES_AUTOHSCROLL ) )
-	ITEM( TMP_LTEXT      ( _TR( IDS_STATIC_CHARSET, "Character set" ), IDC_STATIC,8,118,100,9 ) )
-	ITEM( TMP_COMBOBOX   ( IDC_CHARSET,8,128,100,120,CBS_DROPDOWN | WS_VSCROLL | WS_TABSTOP ) )
-	ITEM( TMP_LTEXT      ( _TR( IDS_GROUPBOX_DIALECT, "Dialect" ), IDC_STATIC,115,118,100,9 ) )
-	ITEM( TMP_COMTROL    ( 0x0080,"3",IDC_DIALECT3,115,130,26,10, (BS_AUTORADIOBUTTON | WS_VISIBLE | WS_CHILD | WS_TABSTOP | WS_GROUP) ) )
-	ITEM( TMP_RADIOCONTROL ( "1",IDC_DIALECT1,"Button",BS_AUTORADIOBUTTON,145,130,26,10 ) )
+    TMP_GROUPBOX      ( _TR( IDS_GROUPBOX_OPTIONS, "Options" ), IDC_STATIC,7,151,296,77 + 16 + 10 + 14 )
 
-	ITEM( TMP_GROUPBOX      ( _TR( IDS_GROUPBOX_INIT_TRANSACTION, "Transactions" ), IDC_STATIC,8,148,150,56 ) )
-	ITEM( TMP_BUTTONCONTROL ( _TR( IDS_CHECK_READ, "Read only" ), IDC_CHECK_READ,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,160,138,10 ) )
-	ITEM( TMP_BUTTONCONTROL ( _TR( IDS_CHECK_NOWAIT, "Do not wait for locks" ), IDC_CHECK_NOWAIT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,173,138,10 ) )
-	ITEM( TMP_LTEXT         ( _TR( IDS_STATIC_LOCKTIMEOUT, "Lock timeout, in seconds" ), IDC_STATIC_LOCKTIMEOUT,15,188,108,9 ) )
-	ITEM( TMP_EDITTEXT      ( IDC_LOCKTIMEOUT,125,186,27,13,ES_NUMBER | ES_AUTOHSCROLL ) )
+    TMP_GROUPBOX      ( _TR( IDS_GROUPBOX_INIT_TRANSACTION, "Transaction" ), IDC_STATIC,10,159,142,42 )
+    TMP_LTEXT         ( _TR( IDS_STATIC_CLIENT, "Client" ), IDC_STATIC,7,76,218,8 )
+    TMP_GROUPBOX      ( "", IDC_STATIC,10,196,142,17 )
+    TMP_LTEXT         ( _TR( IDS_GROUPBOX_DIALECT, "Dialect" ), IDC_STATIC,14,202,41,10 )
+    TMP_RADIOCONTROL  ( "3",IDC_DIALECT3,"Button",BS_AUTORADIOBUTTON,61,202,16,10 )
+    TMP_RADIOCONTROL  ( "1",IDC_DIALECT1,"Button",BS_AUTORADIOBUTTON,91,202,16,10 )
+    TMP_GROUPBOX      ( "", IDC_STATIC,10,208,142,17 )
+    TMP_BUTTONCONTROL ( _TR( IDS_CHECK_SFTHREAD, "safe thread" ), IDC_CHECK_SFTHREAD,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,214,136,10 )
+    TMP_GROUPBOX      ( _TR( IDS_GROUPBOX_EXT_PROPERTY, "Extended identifier properties" ), IDC_STATIC,154,159,146,66 )
+    TMP_BUTTONCONTROL ( _TR( IDS_CHECK_QUOTED, "quoted identifiers" ), IDC_CHECK_QUOTED,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,159,169,139,9 )
+    TMP_BUTTONCONTROL ( _TR( IDS_CHECK_SENSITIVE, "sensitive identifier" ), IDC_CHECK_SENSITIVE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,159,181,139,9 )
+    TMP_BUTTONCONTROL ( _TR( IDS_CHECK_AUTOQUOTED, "autoquoted identifier" ), IDC_CHECK_AUTOQUOTED,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,159,193,139,9 )
+    TMP_COMBOBOX      ( IDC_COMBOBOX_USE_SCHEMA,159,207,136,60,CBS_DROPDOWN | WS_VSCROLL | WS_TABSTOP )
 
-	ITEM( TMP_GROUPBOX      ( _TR( IDS_GROUPBOX_OPTIONS, "Options" ), IDC_STATIC,8,207,150,46 ) )
-	ITEM( TMP_BUTTONCONTROL ( _TR( IDS_CHECK_SFTHREAD, "Safe with threads (recommended)" ), IDC_CHECK_SFTHREAD,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,220,138,10 ) )
-	ITEM( TMP_BUTTONCONTROL ( _TR( IDS_CHECK_WIRE_COMPRESSION, "Compress network traffic" ), IDC_CHECK_WIRE_COMPRESSION,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,235,138,10 ) )
+	TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_TEST_CONNECTION, "Test connection" ), IDC_TEST_CONNECTION,213,130,90,18 )
+    TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_SERVICES, "Services" ), IDC_BUTTON_SERVICE,118,130,90,18 )
 
-	ITEM( TMP_GROUPBOX      ( _TR( IDS_GROUPBOX_EXT_PROPERTY, "Identifiers" ), IDC_STATIC,166,118,156,86 ) )
-	ITEM( TMP_BUTTONCONTROL ( _TR( IDS_CHECK_QUOTED, "Allow quoted identifiers" ), IDC_CHECK_QUOTED,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,173,131,145,10 ) )
-	ITEM( TMP_BUTTONCONTROL ( _TR( IDS_CHECK_SENSITIVE, "Case sensitive" ), IDC_CHECK_SENSITIVE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,173,146,145,10 ) )
-	ITEM( TMP_BUTTONCONTROL ( _TR( IDS_CHECK_AUTOQUOTED, "Add quotes automatically" ), IDC_CHECK_AUTOQUOTED,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,173,161,145,10 ) )
-	ITEM( TMP_COMBOBOX      ( IDC_COMBOBOX_USE_SCHEMA,173,182,142,60,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP ) )
+	TMP_GROUPBOX      ( "", IDC_STATIC, 10, 220, 290, 32 )
+	TMP_BUTTONCONTROL ( _TR(IDS_CHECK_COMPAT_MODE, "Enable FB4+ compatibility mode"), IDC_CHECK_COMPAT_MODE, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 14, 227, 280, 10)
+	TMP_LTEXT         ( "Set bind:", IDC_STATIC_COMPAT_BIND_LBL, 14, 239, 41, 10)
+	TMP_EDITTEXT      ( IDC_COMPAT_BINDINGS, 50, 237, 245, 12, ES_AUTOHSCROLL )
 
-	ITEM( TMP_GROUPBOX      ( _TR( IDS_CHECK_COMPAT_MODE, "Firebird 4+ types compatibility" ), IDC_STATIC,166,207,156,46 ) )
-	ITEM( TMP_BUTTONCONTROL ( _TR( IDS_CHECK_COMPAT_ON, "Enabled" ), IDC_CHECK_COMPAT_MODE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,173,220,145,10 ) )
-	ITEM( TMP_LTEXT         ( "SET BIND:", IDC_STATIC_COMPAT_BIND_LBL,173,236,38,9 ) )
-	ITEM( TMP_EDITTEXT      ( IDC_COMPAT_BINDINGS,212,234,103,13,ES_AUTOHSCROLL ) )
+	TMP_GROUPBOX("", IDC_STATIC, 10, 247, 290, 17)
+	TMP_BUTTONCONTROL(_TR(IDS_CHECK_WIRE_COMPRESSION, "Enable compression"), IDC_CHECK_WIRE_COMPRESSION, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 14, 253, 280, 10)
 
-	ITEM( TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_TEST_CONNECTION, "Test connection" ), IDC_TEST_CONNECTION,8,261,80,15 ) )
-	ITEM( TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_SERVICES, "Services" ), IDC_BUTTON_SERVICE,92,261,50,15 ) )
-	ITEM( TMP_DEFPUSHBUTTON ( _TR( IDS_BUTTON_OK, "OK" ), IDOK,166,261,49,15 ) )
-	ITEM( TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_CANCEL, "Cancel" ), IDCANCEL,219,261,50,15 ) )
-	ITEM( TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_HELP_ODBC, "Help" ), IDC_HELP_ODBC,273,261,49,15 ) )
-
-#undef ITEM
-	*numberOfItems = (WORD)count;
+	TMP_DEFPUSHBUTTON(_TR(IDS_BUTTON_OK, "OK"), IDOK, 86, 233+14+10+14, 60, 14)
+	TMP_PUSHBUTTON(_TR(IDS_BUTTON_CANCEL, "Cancel"), IDCANCEL, 154, 233+14+10+14, 60, 14)
+	TMP_PUSHBUTTON(_TR(IDS_BUTTON_HELP_ODBC, "Help"), IDC_HELP_ODBC, 243, 233+14+10+14, 60, 14)
 
 	intptr_t nRet = DialogBoxIndirectParam(m_hInstance, (LPDLGTEMPLATE) pdlgtemplate, m_hWndParent, (DLGPROC)wndprocDsnDialog, (LPARAM)this );
 	LocalFree (LocalHandle (pdlgtemplate));

@@ -65,8 +65,6 @@
 #ifdef _WINDOWS
 #include <windows.h>
 #endif
-#include <functional>
-#include <utility>
 #include <stdio.h>
 #include <locale.h>
 #include "OdbcJdbc.h"
@@ -104,43 +102,6 @@ void trace (const char *msg)
 
 using namespace OdbcJdbcLibrary;
 
-// Only within a catch block.
-SQLRETURN OdbcJdbcLibrary::exceptionToError( OdbcObject *object )
-{
-	if ( !object )
-		return SQL_ERROR;
-
-	try
-	{
-		object->clearErrors();	// they may be from the previous call
-		try
-		{
-			throw;
-		}
-		catch ( const std::bad_alloc& )
-		{
-			object->postError( "HY001", JString( "Memory allocation error" ) );
-		}
-		catch ( const SQLException &ex )
-		{
-			object->postError( "HY000", ex );
-		}
-		catch ( const std::exception &ex )
-		{
-			object->postError( "HY000", ex );
-		}
-		catch ( ... )
-		{
-			object->postError( "HY000", JString( "Unexpected error" ) );
-		}
-	}
-	catch ( ... )	// no memory for the message either
-	{
-	}
-
-	return SQL_ERROR;
-}
-
 #ifdef _WINDOWS
 HINSTANCE m_hInstance = NULL;
 UINT codePage = CP_ACP;
@@ -168,8 +129,7 @@ BOOL APIENTRY DllMain(  HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved 
 	else if ( fdwReason == DLL_PROCESS_DETACH )
 	{
 #if _MSC_VER > 1000
-		if ( !lpvReserved )	// the process goes on, only this library is unloaded
-			clearAtlResource();
+		clearAtlResource();
 #endif // _MSC_VER > 1000
 	}
 
@@ -189,7 +149,16 @@ static SQLRETURN __SQLAllocHandle( SQLSMALLINT handleType, SQLHANDLE inputHandle
 		if ( inputHandle != SQL_NULL_HANDLE || outputHandle == NULL)
 			return SQL_ERROR;
 
-		*outputHandle = (SQLHANDLE)new OdbcEnv;
+		// Without an environment nothing can hold a message
+		*outputHandle = SQL_NULL_HANDLE;
+		try
+		{
+			*outputHandle = (SQLHANDLE)new OdbcEnv;
+		}
+		catch ( const std::exception & )
+		{
+			return SQL_ERROR;
+		}
 
 		return SQL_SUCCESS;
 	}
@@ -199,110 +168,167 @@ static SQLRETURN __SQLAllocHandle( SQLSMALLINT handleType, SQLHANDLE inputHandle
 	if ( outputHandle == NULL )
 		return object->sqlReturn (SQL_ERROR, "HY009", "Invalid use of null pointer");
 
-	return object->allocHandle( handleType, outputHandle );
+	return reportErrors( inputHandle, [&]
+	{
+		return object->allocHandle( handleType, outputHandle );
+	} );
 }
 
 ///// SQLAllocConnect /////	ODBC 1.0	///// Deprecated
 
-SQLRETURN SQL_API SQLAllocConnect( SQLHENV hEnv, SQLHDBC *hDbc ) try
+SQLRETURN SQL_API SQLAllocConnect( SQLHENV hEnv, SQLHDBC *hDbc )
 {
-	if (!hEnv) return SQL_INVALID_HANDLE;
 	TRACE ("SQLAllocConnect");
 	GUARD_ENV( hEnv );
 
 	return __SQLAllocHandle( SQL_HANDLE_DBC, hEnv, hDbc );
 }
-END_API( hEnv )
 
 ///// SQLAllocEnv /////		ODBC 1.0	///// Deprecated
 
-SQLRETURN SQL_API SQLAllocEnv( SQLHENV *hEnv ) try
+SQLRETURN SQL_API SQLAllocEnv( SQLHENV *hEnv )
 {
 	TRACE ("SQLAllocEnv");
 	GUARD;
 
 	return __SQLAllocHandle( SQL_HANDLE_ENV, SQL_NULL_HANDLE, hEnv );
 }
-END_API( NULL )
 
 ///// SQLAllocStmt /////	ODBC 1.0	///// Deprecated
 
-SQLRETURN SQL_API SQLAllocStmt( SQLHDBC hDbc, SQLHSTMT *hStmt ) try
+SQLRETURN SQL_API SQLAllocStmt( SQLHDBC hDbc, SQLHSTMT *hStmt )
 {
-	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLAllocStmt");
-	GUARD_HDBC( hDbc );
+	GUARD_HDBC_ALWAYS( hDbc );
 
 	return __SQLAllocHandle( SQL_HANDLE_STMT, hDbc, hStmt );
 }
-END_API( hDbc )
 
 ///// SQLBindCol /////	ODBC 1.0	///// ISO 92
 
 SQLRETURN SQL_API SQLBindCol( SQLHSTMT hStmt, SQLUSMALLINT columnNumber, 
 						   SQLSMALLINT targetType, SQLPOINTER targetValue, 
-						   SQLLEN bufferLength, SQLLEN *strLen_or_Ind ) try
+						   SQLLEN bufferLength, SQLLEN *strLen_or_Ind )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLBindCol");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlBindCol( columnNumber, targetType, targetValue, 
-												bufferLength, strLen_or_Ind );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlBindCol( columnNumber, targetType, targetValue, 
+													bufferLength, strLen_or_Ind );
+	} );
 }
-END_API( hStmt )
+
+static SQLRETURN cancelStatement( SQLHSTMT hStmt )
+{
+	OdbcStatement *statement = (OdbcStatement*) hStmt;
+	SQLRETURN ret = statement->sqlCancel();
+
+	if ( !statement->isBusy() && statement->hasOutputStream() )
+	{
+		// The rest of the streamed parameters is given up. That ends the transaction, so
+		// this waits for its turn, unlike the cancel itself.
+		LOCK_HSTMT( hStmt );
+		if ( statement->hasOutputStream() )
+			return statement->sqlFreeStmt( SQL_CLOSE );
+	}
+
+	return ret;
+}
 
 ///// SQLCancel /////	ODBC 1.0	///// Deprecated
 
-SQLRETURN SQL_API SQLCancel( SQLHSTMT hStmt ) try
+SQLRETURN SQL_API SQLCancel( SQLHSTMT hStmt )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLCancel");
+	CHECK_HANDLE( hStmt );	// no lock: another thread may be executing
 
-	return ((OdbcStatement*) hStmt)->sqlCancel();
+	return reportErrors( hStmt, [&] { return cancelStatement( hStmt ); } );
 }
-END_API( hStmt )
+
+///// SQLCancelHandle /////	ODBC 3.8	///// ODBC
+
+#ifndef SQL_API_SQLCANCELHANDLE		// older headers of unixODBC
+extern "C" SQLRETURN SQL_API SQLCancelHandle( SQLSMALLINT handleType, SQLHANDLE handle );
+#endif
+
+SQLRETURN SQL_API SQLCancelHandle( SQLSMALLINT handleType, SQLHANDLE handle )
+{
+	TRACE ("SQLCancelHandle");
+	CHECK_HANDLE( handle );	// no lock: another thread may be executing
+
+	switch ( handleType )
+	{
+	case SQL_HANDLE_STMT:
+		return reportErrors( handle, [&] { return cancelStatement( handle ); } );
+
+	case SQL_HANDLE_DBC:
+		// Firebird can't stop an attempt to connect, but the connection is closed again as
+		// soon as there is one. A commit or rollback must not be left half done. That is no
+		// error: success only says that the request was processed. It never stops a
+		// statement of the connection.
+		if ( ((OdbcConnection*) handle)->asyncCall.isPending() )
+			((OdbcConnection*) handle)->asyncCall.cancel();
+		return SQL_SUCCESS;
+	}
+
+	return SQL_INVALID_HANDLE;
+}
 
 ///// SQLColAttributes /////	ODBC 1.0	///// Deprecated
 
 SQLRETURN SQL_API SQLColAttributes( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 								 SQLUSMALLINT fieldIdentifier, SQLPOINTER characterAttribute,
 								 SQLSMALLINT bufferLength, SQLSMALLINT *stringLength,
-								 SQLLEN *numericAttribute ) try
+								 SQLLEN *numericAttribute )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLColAttributes");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlColAttribute( columnNumber, fieldIdentifier,
-													characterAttribute, bufferLength,
-													stringLength, numericAttribute );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlColAttribute( columnNumber, fieldIdentifier,
+														characterAttribute, bufferLength,
+														stringLength, numericAttribute );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLConnect /////	ODBC 1.0	///// ISO 92
 
 SQLRETURN SQL_API SQLConnect( SQLHDBC hDbc,
 						   SQLCHAR *serverName, SQLSMALLINT nameLength1,
 						   SQLCHAR *userName, SQLSMALLINT nameLength2,
-						   SQLCHAR *authentication, SQLSMALLINT nameLength3 ) try
+						   SQLCHAR *authentication, SQLSMALLINT nameLength3 )
 {
-	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLConnect");
 
-	// Connection lock only. Connecting may block for a long time (slow network
-	// or a login dialog), and holding the environment lock meanwhile would
-	// stall every other connection on the environment. env->envShare always
-	// points to the global environmentShare, so connect does not need the
-	// environment lock to write it.
-	OdbcConnection *connection = (OdbcConnection*) hDbc;
-	SafeConnectThread connectGuard (connection);
+	const bool copy = copiesConnectText( hDbc );
+	InputText ServerName( copy, serverName, nameLength1 );
+	InputText UserName( copy, userName, nameLength2 );
+	InputText Authentication( copy, authentication, nameLength3 );
 
-	SQLRETURN ret = connection->sqlConnect( serverName, nameLength1, userName,
-												nameLength2, authentication, nameLength3 );
+	SQLRETURN ret = runConnection( hDbc, SQL_API_SQLCONNECT, true, [=]() mutable
+	{
+		LOCK_HDBC( hDbc );
+		return ((OdbcConnection*) hDbc)->sqlConnect( ServerName, nameLength1, UserName,
+												nameLength2, Authentication, nameLength3 );
+	} );
+	LOG_PRINT(( logFile, 
+				"SQLConnect            : Line %d\n"
+				"   +status            : %d\n"
+				"   +hDbc              : %p\n"
+				"   +serverName        : %s\n"
+				"   +userName          : %s\n"
+				"   +authentication    : %s\n\n",
+					__LINE__,
+					ret,
+					hDbc,
+					serverName ? serverName : (SQLCHAR*)"",
+					userName ? userName : (SQLCHAR*)"",
+					authentication ? authentication : (SQLCHAR*)"" ));
 	return ret;
 }
-END_API( hDbc )
 
 ///// SQLDescribeCol /////	ODBC 1.0	///// ISO 92
 
@@ -310,36 +336,31 @@ SQLRETURN SQL_API SQLDescribeCol( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 							   SQLCHAR *columnName, SQLSMALLINT bufferLength, 
 							   SQLSMALLINT *nameLength, SQLSMALLINT *dataType, 
 							   SQLULEN *columnSize, SQLSMALLINT *decimalDigits,
-							   SQLSMALLINT *nullable ) try
+							   SQLSMALLINT *nullable )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLDescribeCol");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlDescribeCol( columnNumber, columnName, bufferLength, 
-												nameLength, dataType, columnSize, decimalDigits,
-												nullable );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlDescribeCol( columnNumber, columnName, bufferLength, 
+													nameLength, dataType, columnSize, decimalDigits,
+													nullable );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLDisconnect /////	ODBC 1.0	///// ISO 92
 
-SQLRETURN SQL_API SQLDisconnect( SQLHDBC hDbc ) try
+SQLRETURN SQL_API SQLDisconnect( SQLHDBC hDbc )
 {
-	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLDisconnect");
 
-	// Connection lock only. Disconnecting must not hold the environment lock
-	// while it waits for a long-running statement to finish, or it would block
-	// other connections' connects/disconnects. The connection is not unlinked
-	// from the environment here (that happens on free, under the environment
-	// lock); disconnect only closes the IscConnection and its statements.
-	OdbcConnection *connection = (OdbcConnection*) hDbc;
-	SafeConnectThread connectGuard (connection);
-
-	return connection->sqlDisconnect();
+	return runConnection( hDbc, SQL_API_SQLDISCONNECT, true, [=]()
+	{
+		LOCK_ENV( ((OdbcConnection*) hDbc)->env );
+		return ((OdbcConnection*) hDbc)->sqlDisconnect();
+	} );
 }
-END_API( hDbc )
 
 ///// SQLError /////	ODBC 1.0	///// Deprecated
 
@@ -347,111 +368,95 @@ SQLRETURN SQL_API SQLError( SQLHENV hEnv,
 						   SQLHDBC hDbc, SQLHSTMT hStmt,
 						   SQLCHAR *sqlState, SQLINTEGER *nativeErrorCode,
 						   SQLCHAR *msgBuffer, SQLSMALLINT msgBufferLength,
-						   SQLSMALLINT *msgLength ) try
+						   SQLSMALLINT *msgLength )
 {
-	if (!hEnv && !hDbc && !hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLError");
 
 	if ( hStmt )
 	{
-		GUARD_HSTMT( hStmt );
-		return ((OdbcStatement*)hStmt)->sqlError( sqlState, nativeErrorCode, msgBuffer,
-													msgBufferLength, msgLength );
+		return readDiagnostics( SQL_HANDLE_STMT, hStmt, [=]( OdbcObject *object )
+		{
+			return object->sqlError( sqlState, nativeErrorCode, msgBuffer, msgBufferLength, msgLength );
+		} );
 	}
 	if ( hDbc )
 	{
-		GUARD_HDBC( hDbc );
-		return ((OdbcConnection*)hDbc)->sqlError( sqlState, nativeErrorCode, msgBuffer,
-													msgBufferLength, msgLength );
+		return readDiagnostics( SQL_HANDLE_DBC, hDbc, [=]( OdbcObject *object )
+		{
+			return object->sqlError( sqlState, nativeErrorCode, msgBuffer, msgBufferLength, msgLength );
+		} );
 	}
 	if ( hEnv )
 		return ((OdbcEnv*)hEnv)->sqlError( sqlState, nativeErrorCode, msgBuffer, 
 													msgBufferLength, msgLength );
 
-	return SQL_ERROR;
+	return SQL_INVALID_HANDLE;
 }
-END_API( NULL )
 
 ///// SQLExecDirect /////	ODBC 1.0	///// ISO 92
 
-SQLRETURN SQL_API SQLExecDirect( SQLHSTMT hStmt, SQLCHAR *statementText, SQLINTEGER textLength ) try
+SQLRETURN SQL_API SQLExecDirect( SQLHSTMT hStmt, SQLCHAR *statementText, SQLINTEGER textLength )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLExecDirect");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlExecDirect( statementText, textLength );
+	InputText StatementText( copiesText( hStmt ), statementText, textLength );
+
+	return runStatement( hStmt, SQL_API_SQLEXECDIRECT, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlExecDirect( StatementText, StatementText.getLength() );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLExecute /////	ODBC 1.0	///// ISO 92
 
-SQLRETURN SQL_API SQLExecute( SQLHSTMT hStmt ) try
+SQLRETURN SQL_API SQLExecute( SQLHSTMT hStmt )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLExecute");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlExecute();
+	return runStatement( hStmt, SQL_API_SQLEXECUTE, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlExecute();
+	} );
 }
-END_API( hStmt )
 
 ///// SQLFetch /////	ODBC 1.0	///// ISO 92
 
-SQLRETURN SQL_API SQLFetch( SQLHSTMT hStmt ) try
+SQLRETURN SQL_API SQLFetch( SQLHSTMT hStmt )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLFetch");
-	GUARD_HSTMT( hStmt );
-	
-	return ((OdbcStatement*) hStmt)->sqlFetch();
+
+	return runStatement( hStmt, SQL_API_SQLFETCH, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlFetch();
+	} );
 }
-END_API( hStmt )
 
 ///// SQLFreeConnect /////	ODBC 1.0	///// Deprecated
 
-SQLRETURN SQL_API SQLFreeConnect( SQLHDBC hDbc ) try
+SQLRETURN SQL_API SQLFreeConnect( SQLHDBC hDbc )
 {
-	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLFreeconnect");
+	GUARD_HDBC( hDbc );
 
-	OdbcConnection *connection = (OdbcConnection*) hDbc;
-	OdbcEnv *env = connection->env;
-
-	// Environment lock protects the connection list (the destructor unlinks the
-	// connection via env->connectionClosed). The connection lock excludes any
-	// concurrent operation on this connection: we acquire it, then release only
-	// the connection lock before deleting, so no held mutex is destroyed. The
-	// environment lock stays held through the delete so the unlink happens
-	// under it.
-	{
-		SafeEnvThread envGuard (env);
-		connection->Lock();
-		connection->UnLock();
-		delete connection;
-	}
-
+	delete (OdbcConnection*) hDbc;
 	return SQL_SUCCESS;
 }
-END_API( NULL )
 
 ///// SQLFreeEnv /////	ODBC 3.0	///// ISO 92
 
-SQLRETURN SQL_API SQLFreeEnv( SQLHENV hEnv ) try
+SQLRETURN SQL_API SQLFreeEnv( SQLHENV hEnv )
 {
-	if (!hEnv) return SQL_INVALID_HANDLE;
 	TRACE ("SQLFreeEnv");
+	CHECK_HANDLE( hEnv );
 
 	delete (OdbcEnv*) hEnv;
 	return SQL_SUCCESS;
 }
-END_API( NULL )
 
 ///// SQLFreeStmt /////	ODBC 1.0	///// ISO 92
 
-SQLRETURN SQL_API SQLFreeStmt( SQLHSTMT hStmt, SQLUSMALLINT option ) try
+SQLRETURN SQL_API SQLFreeStmt( SQLHSTMT hStmt, SQLUSMALLINT option )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLFreeStmt");
 	GUARD_HSTMT( hStmt );
 
@@ -461,72 +466,81 @@ SQLRETURN SQL_API SQLFreeStmt( SQLHSTMT hStmt, SQLUSMALLINT option ) try
 		return SQL_SUCCESS;
 	}
 
-	return ((OdbcStatement*) hStmt)->sqlFreeStmt( option );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlFreeStmt( option );
+	} );
 }
-END_API( NULL )
 
 ///// SQLGetCursorName /////	ODBC 1.0	///// ISO 92
 
 SQLRETURN SQL_API SQLGetCursorName( SQLHSTMT hStmt, SQLCHAR *cursorName,
-								 SQLSMALLINT bufferLength,  SQLSMALLINT *nameLength ) try
+								 SQLSMALLINT bufferLength,  SQLSMALLINT *nameLength )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetCursorName called\n");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlGetCursorName( cursorName, bufferLength, nameLength );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlGetCursorName( cursorName, bufferLength, nameLength );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLNumResultCols /////	ODBC 1.0	///// ISO 92
 
-SQLRETURN SQL_API SQLNumResultCols( SQLHSTMT hStmt, SQLSMALLINT *columnCount ) try
+SQLRETURN SQL_API SQLNumResultCols( SQLHSTMT hStmt, SQLSMALLINT *columnCount )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLNumResultCols");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlNumResultCols( columnCount );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlNumResultCols( columnCount );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLPrepare /////	ODBC 1.0	///// ISO 92
 
 SQLRETURN SQL_API SQLPrepare( SQLHSTMT hStmt,
-           SQLCHAR *statementText, SQLINTEGER textLength ) try
+           SQLCHAR *statementText, SQLINTEGER textLength )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLPrepare");
-	GUARD_HSTMT( hStmt );
 	
-	return ((OdbcStatement*) hStmt)->sqlPrepare( statementText, textLength );
+
+	InputText StatementText( copiesText( hStmt ), statementText, textLength );
+
+	return runStatement( hStmt, SQL_API_SQLPREPARE, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlPrepare( StatementText, StatementText.getLength() );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLRowCount /////	ODBC 1.0	///// ISO 92
 
-SQLRETURN SQL_API SQLRowCount( SQLHSTMT hStmt, SQLLEN* rowCount ) try
+SQLRETURN SQL_API SQLRowCount( SQLHSTMT hStmt, SQLLEN* rowCount )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLRowCount");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlRowCount( rowCount );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlRowCount( rowCount );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLSetCursorName /////	ODBC 1.0	///// ISO 92
 
 SQLRETURN SQL_API SQLSetCursorName( SQLHSTMT hStmt, SQLCHAR *cursorName,
-								 SQLSMALLINT nameLength ) try
+								 SQLSMALLINT nameLength )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetCursorName");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlSetCursorName( cursorName, nameLength );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlSetCursorName( cursorName, nameLength );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLSetParam ///// Deprecated in 2.0
 
@@ -534,40 +548,50 @@ SQLRETURN SQL_API SQLSetParam( SQLHSTMT hStmt,
 						   SQLUSMALLINT parameterNumber, SQLSMALLINT valueType,
 						   SQLSMALLINT parameterType, SQLULEN lengthPrecision,
 						   SQLSMALLINT parameterScale, SQLPOINTER parameterValue,
-						   SQLLEN *strLen_or_Ind ) try
+						   SQLLEN *strLen_or_Ind )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetParam");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlSetParam( parameterNumber, valueType,
-													parameterType, lengthPrecision,
-													parameterScale, parameterValue,
-													strLen_or_Ind );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlSetParam( parameterNumber, valueType,
+														parameterType, lengthPrecision,
+														parameterScale, parameterValue,
+														strLen_or_Ind );
+	} );
 }
-END_API( hStmt )
+
+// SQLTransact can't call SQLEndTran, because outside Windows the name can mean the function of
+// the driver manager, which doesn't know the handles of the driver
+static SQLRETURN endTransaction( SQLHDBC hDbc, SQLSMALLINT completionType )
+{
+	return runConnection( hDbc, SQL_API_SQLENDTRAN, true, [=]()
+	{
+		LOCK_HDBC( hDbc );
+		return ((OdbcConnection*) hDbc)->sqlEndTran( completionType );
+	} );
+}
 
 ///// SQLTransact /////
 
 SQLRETURN SQL_API SQLTransact( SQLHENV hEnv, SQLHDBC hDbc,
-							SQLUSMALLINT completionType ) try
+							SQLUSMALLINT completionType )
 {
-	if (!hEnv && !hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLTransact");
 
-	// ODBC: when both hEnv and hDbc are supplied, SQLTransact acts only on the
-	// connection hDbc (hEnv is ignored except for validity). Only when hDbc is
-	// SQL_NULL_HDBC does it act on every connection under hEnv.
-	if ( hDbc )
+	// With both handles only the connection is meant
+	if ( hDbc != SQL_NULL_HDBC )
 	{
-		GUARD_HDBC( hDbc );
-		return ((OdbcConnection*) hDbc)->sqlEndTran( completionType );
+		return endTransaction( hDbc, completionType );
 	}
 
 	GUARD_ENV( hEnv );
-	return ((OdbcEnv*) hEnv)->sqlEndTran( completionType );
+	return reportErrors( hEnv, [&]
+	{
+		return ((OdbcEnv*) hEnv)->sqlEndTran( completionType );
+	} );
 }
-END_API( hDbc ? hDbc : hEnv )
 
 ///// SQLColumns /////
 
@@ -575,46 +599,62 @@ SQLRETURN SQL_API SQLColumns( SQLHSTMT hStmt,
 						   SQLCHAR *catalogName, SQLSMALLINT nameLength1,
 						   SQLCHAR *schemaName, SQLSMALLINT nameLength2,
 						   SQLCHAR *tableName, SQLSMALLINT nameLength3,
-						   SQLCHAR *columnName, SQLSMALLINT nameLength4 ) try
+						   SQLCHAR *columnName, SQLSMALLINT nameLength4 )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLColumns");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlColumns( catalogName, nameLength1,
-												   schemaName, nameLength2,
-												   tableName, nameLength3,
-												   columnName, nameLength4 );
+	InputText CatalogName( copiesText( hStmt ), catalogName, nameLength1 );
+	InputText SchemaName( copiesText( hStmt ), schemaName, nameLength2 );
+	InputText TableName( copiesText( hStmt ), tableName, nameLength3 );
+	InputText ColumnName( copiesText( hStmt ), columnName, nameLength4 );
+
+	return runStatement( hStmt, SQL_API_SQLCOLUMNS, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlColumns( CatalogName, CatalogName.getLength(),
+													   SchemaName, SchemaName.getLength(),
+													   TableName, TableName.getLength(),
+													   ColumnName, ColumnName.getLength() );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLDriverConnect /////
 
 SQLRETURN SQL_API SQLDriverConnect( SQLHDBC hDbc, SQLHWND hWnd, SQLCHAR *szConnStrIn,
 									SQLSMALLINT cbConnStrIn, SQLCHAR *szConnStrOut,
 									SQLSMALLINT cbConnStrOutMax, SQLSMALLINT *pcbConnStrOut,
-									SQLUSMALLINT fDriverCompletion ) try
+									SQLUSMALLINT fDriverCompletion )
 {
-	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLDriverConnect");
 
-	// Connection lock only (see SQLConnect above).
-	OdbcConnection *connection = (OdbcConnection*) hDbc;
-	SafeConnectThread connectGuard (connection);
+	InputText ConnStrIn( copiesConnectText( hDbc ), szConnStrIn, cbConnStrIn );
 
-	SQLRETURN ret = connection->sqlDriverConnect( hWnd, szConnStrIn, cbConnStrIn,
+	// A dialog belongs into the thread of the program
+	SQLRETURN ret = runConnection( hDbc, SQL_API_SQLDRIVERCONNECT, fDriverCompletion == SQL_DRIVER_NOPROMPT, [=]() mutable
+	{
+		LOCK_HDBC( hDbc );
+		return ((OdbcConnection*) hDbc)->sqlDriverConnect( hWnd, ConnStrIn, cbConnStrIn,
 													szConnStrOut, cbConnStrOutMax, pcbConnStrOut,
 													fDriverCompletion );
+	} );
+	LOG_PRINT(( logFile, 
+				"SQLDriverConnect   : Line %d\n"
+				"   +status         : %d\n"
+				"   +hDbc           : %p\n"
+				"   +szConnStrIn    : %s\n"
+				"   +szConnStrOut   : %s\n\n",
+					__LINE__,
+					ret,
+					hDbc,
+					szConnStrIn ? szConnStrIn : (SQLCHAR*)"",
+					szConnStrOut ? szConnStrOut : (SQLCHAR*)"" ));
 
 	return ret;
 }
-END_API( hDbc )
 
 ///// SQLGetConnectOption /////  Level 1	///// Deprecated
 
-SQLRETURN SQL_API SQLGetConnectOption( SQLHDBC hDbc, SQLUSMALLINT option, SQLPOINTER value ) try
+SQLRETURN SQL_API SQLGetConnectOption( SQLHDBC hDbc, SQLUSMALLINT option, SQLPOINTER value )
 {
-	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetConnectOption");
 	GUARD_HDBC( hDbc );
 
@@ -631,125 +671,133 @@ SQLRETURN SQL_API SQLGetConnectOption( SQLHDBC hDbc, SQLUSMALLINT option, SQLPOI
 		bufferLength = 0;
 	}
 
-	return ((OdbcConnection*) hDbc)->sqlGetConnectAttr( option, value, bufferLength, NULL);
+	return reportErrors( hDbc, [&]
+	{
+		return ((OdbcConnection*) hDbc)->sqlGetConnectAttr( option, value, bufferLength, NULL);
+	} );
 }
-END_API( hDbc )
 
 ///// SQLGetData /////
 
 SQLRETURN SQL_API SQLGetData( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 							 SQLSMALLINT targetType, SQLPOINTER targetValue,
-							 SQLLEN bufferLength, SQLLEN *strLen_or_Ind ) try
+							 SQLLEN bufferLength, SQLLEN *strLen_or_Ind )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetData");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlGetData( columnNumber, targetType, targetValue,
-													bufferLength, strLen_or_Ind );
+	return runStatement( hStmt, SQL_API_SQLGETDATA, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlGetData( columnNumber, targetType, targetValue,
+														bufferLength, strLen_or_Ind );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLGetFunctions /////
 
 SQLRETURN SQL_API SQLGetFunctions( SQLHDBC hDbc, SQLUSMALLINT functionId,
-								  SQLUSMALLINT *supported ) try
+								  SQLUSMALLINT *supported )
 {
-	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetFunctions");
-	GUARD_HDBC( hDbc );
+	GUARD_HDBC_ALWAYS( hDbc );
 
-	return ((OdbcConnection*) hDbc)->sqlGetFunctions( functionId, supported );
+	return reportErrors( hDbc, [&]
+	{
+		return ((OdbcConnection*) hDbc)->sqlGetFunctions( functionId, supported );
+	} );
 }
-END_API( hDbc )
 
 ///// SQLGetInfo /////
 
 SQLRETURN SQL_API SQLGetInfo( SQLHDBC hDbc, SQLUSMALLINT infoType, SQLPOINTER infoValue,
-								SQLSMALLINT bufferLength, SQLSMALLINT *stringLength ) try
+								SQLSMALLINT bufferLength, SQLSMALLINT *stringLength )
 {
-	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetInfo");
 	GUARD_HDBC( hDbc );
 
-	return ((OdbcConnection*) hDbc)->sqlGetInfo( infoType, infoValue,
-													bufferLength, stringLength );
+	return reportErrors( hDbc, [&]
+	{
+		return ((OdbcConnection*) hDbc)->sqlGetInfo( infoType, infoValue,
+														bufferLength, stringLength );
+	} );
 }
-END_API( hDbc )
 
 ///// SQLGetStmtOption /////  Level 1
 
-SQLRETURN SQL_API SQLGetStmtOption( SQLHSTMT hStmt, SQLUSMALLINT option, SQLPOINTER value ) try
+SQLRETURN SQL_API SQLGetStmtOption( SQLHSTMT hStmt, SQLUSMALLINT option, SQLPOINTER value )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetStmtOption");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlGetStmtAttr( option, value, 0, NULL );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlGetStmtAttr( option, value, 0, NULL );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLGetTypeInfo /////
 
-SQLRETURN SQL_API SQLGetTypeInfo( SQLHSTMT hStmt, SQLSMALLINT dataType ) try
+SQLRETURN SQL_API SQLGetTypeInfo( SQLHSTMT hStmt, SQLSMALLINT dataType )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetTypeInfo");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlGetTypeInfo( dataType );
+	return runStatement( hStmt, SQL_API_SQLGETTYPEINFO, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlGetTypeInfo( dataType );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLParamData /////
 
-SQLRETURN SQL_API SQLParamData( SQLHSTMT hStmt, SQLPOINTER *value ) try
+SQLRETURN SQL_API SQLParamData( SQLHSTMT hStmt, SQLPOINTER *value )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLParamData");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlParamData( value );
+	return runStatement( hStmt, SQL_API_SQLPARAMDATA, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlParamData( value );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLPutData /////
 
-SQLRETURN SQL_API SQLPutData( SQLHSTMT hStmt, SQLPOINTER data, SQLLEN strLen_or_Ind ) try
+SQLRETURN SQL_API SQLPutData( SQLHSTMT hStmt, SQLPOINTER data, SQLLEN strLen_or_Ind ) 
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLPutData");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlPutData( data, strLen_or_Ind );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlPutData( data, strLen_or_Ind );
+	} );
 }
-END_API( hStmt )
 
 
 ///// SQLSetConnectOption /////  Level 1	///// Deprecated
 
-SQLRETURN SQL_API SQLSetConnectOption( SQLHDBC hDbc, SQLUSMALLINT option, SQLULEN value ) try
+SQLRETURN SQL_API SQLSetConnectOption( SQLHDBC hDbc, SQLUSMALLINT option, SQLULEN value )
 {
-	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetConnectOption");
 	GUARD_HDBC( hDbc );
 
-	return ((OdbcConnection*) hDbc)->sqlSetConnectAttr( option, (SQLPOINTER)value, 0 );
+	return reportErrors( hDbc, [&]
+	{
+		return ((OdbcConnection*) hDbc)->sqlSetConnectAttr( option, (SQLPOINTER)value, 0 );
+	} );
 }
-END_API( hDbc )
 
 
 ///// SQLSetStmtOption ///// Deprecated
 
-SQLRETURN SQL_API SQLSetStmtOption( SQLHSTMT hStmt, SQLUSMALLINT option, SQLULEN value ) try
+SQLRETURN SQL_API SQLSetStmtOption( SQLHSTMT hStmt, SQLUSMALLINT option, SQLULEN value )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetStmtOption");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlSetStmtAttr( option, (SQLPOINTER)value, 0);
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlSetStmtAttr( option, (SQLPOINTER)value, 0);
+	} );
 }
-END_API( hStmt )
 
 ///// SQLSpecialColumns /////
 
@@ -757,19 +805,23 @@ SQLRETURN SQL_API SQLSpecialColumns( SQLHSTMT hStmt, SQLUSMALLINT identifierType
 									SQLCHAR *catalogName, SQLSMALLINT nameLength1,
 									SQLCHAR *schemaName, SQLSMALLINT nameLength2,
 									SQLCHAR *tableName, SQLSMALLINT nameLength3,
-									SQLUSMALLINT scope, SQLUSMALLINT nullable ) try
+									SQLUSMALLINT scope, SQLUSMALLINT nullable )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSpecialColumns");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlSpecialColumns( identifierType,
-														catalogName, nameLength1,
-														schemaName, nameLength2,
-														tableName, nameLength3,
-														scope, nullable);
+	InputText CatalogName( copiesText( hStmt ), catalogName, nameLength1 );
+	InputText SchemaName( copiesText( hStmt ), schemaName, nameLength2 );
+	InputText TableName( copiesText( hStmt ), tableName, nameLength3 );
+
+	return runStatement( hStmt, SQL_API_SQLSPECIALCOLUMNS, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlSpecialColumns( identifierType,
+															CatalogName, CatalogName.getLength(),
+															SchemaName, SchemaName.getLength(),
+															TableName, TableName.getLength(),
+															scope, nullable);
+	} );
 }
-END_API( hStmt )
 
 ///// SQLStatistics /////
 
@@ -777,18 +829,22 @@ SQLRETURN SQL_API SQLStatistics( SQLHSTMT hStmt,
 								SQLCHAR *catalogName, SQLSMALLINT nameLength1,
 								SQLCHAR *schemaName, SQLSMALLINT nameLength2,
 								SQLCHAR *tableName, SQLSMALLINT nameLength3,
-								SQLUSMALLINT unique, SQLUSMALLINT reserved ) try
+								SQLUSMALLINT unique, SQLUSMALLINT reserved )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLStatistics");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlStatistics( catalogName, nameLength1,
-													schemaName, nameLength2,
-													tableName, nameLength3,
-													unique, reserved );
+	InputText CatalogName( copiesText( hStmt ), catalogName, nameLength1 );
+	InputText SchemaName( copiesText( hStmt ), schemaName, nameLength2 );
+	InputText TableName( copiesText( hStmt ), tableName, nameLength3 );
+
+	return runStatement( hStmt, SQL_API_SQLSTATISTICS, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlStatistics( CatalogName, CatalogName.getLength(),
+														SchemaName, SchemaName.getLength(),
+														TableName, TableName.getLength(),
+														unique, reserved );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLTables /////
 
@@ -796,35 +852,43 @@ SQLRETURN SQL_API SQLTables( SQLHSTMT hStmt,
 							SQLCHAR *catalogName, SQLSMALLINT nameLength1,
 							SQLCHAR *schemaName, SQLSMALLINT nameLength2,
 							SQLCHAR *tableName, SQLSMALLINT nameLength3,
-							SQLCHAR *tableType, SQLSMALLINT nameLength4 ) try
+							SQLCHAR *tableType, SQLSMALLINT nameLength4 )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLTables");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlTables( catalogName, nameLength1,
-												schemaName, nameLength2,
-												tableName, nameLength3,
-												tableType, nameLength4 );
+	InputText CatalogName( copiesText( hStmt ), catalogName, nameLength1 );
+	InputText SchemaName( copiesText( hStmt ), schemaName, nameLength2 );
+	InputText TableName( copiesText( hStmt ), tableName, nameLength3 );
+	InputText TableType( copiesText( hStmt ), tableType, nameLength4 );
+
+	return runStatement( hStmt, SQL_API_SQLTABLES, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlTables( CatalogName, CatalogName.getLength(),
+													SchemaName, SchemaName.getLength(),
+													TableName, TableName.getLength(),
+													TableType, TableType.getLength() );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLBrowseConnect /////
 
 SQLRETURN SQL_API SQLBrowseConnect( SQLHDBC hDbc,
 									SQLCHAR *szConnStrIn, SQLSMALLINT cbConnStrIn,
 									SQLCHAR *szConnStrOut, SQLSMALLINT cbConnStrOutMax,
-									SQLSMALLINT *pcbConnStrOut ) try
+									SQLSMALLINT *pcbConnStrOut )
 {
-	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLBrowseConnect");
-	GUARD_HDBC( hDbc );
 
-	return ((OdbcConnection*) hDbc)->sqlBrowseConnect( szConnStrIn, cbConnStrIn,
+	InputText ConnStrIn( copiesConnectText( hDbc ), szConnStrIn, cbConnStrIn );
+
+	return runConnection( hDbc, SQL_API_SQLBROWSECONNECT, true, [=]() mutable
+	{
+		LOCK_HDBC( hDbc );
+		return ((OdbcConnection*) hDbc)->sqlBrowseConnect( ConnStrIn, cbConnStrIn,
 														szConnStrOut, cbConnStrOutMax,
 														pcbConnStrOut );
+	} );
 }
-END_API( hDbc )
 
 ///// SQLDataSources /////
 
@@ -832,45 +896,48 @@ SQLRETURN SQL_API SQLDataSources( SQLHENV hEnv,
 								SQLUSMALLINT direction, SQLCHAR *serverName,
 								SQLSMALLINT bufferLength1, SQLSMALLINT *nameLength1,
 								SQLCHAR *description, SQLSMALLINT bufferLength2,
-								SQLSMALLINT *nameLength2 ) try
+								SQLSMALLINT *nameLength2 )
 {
-	if (!hEnv) return SQL_INVALID_HANDLE;
 	TRACE ("SQLDataSources");
 	GUARD_ENV( hEnv );
 
-	return ((OdbcEnv*)hEnv)->sqlDataSources( direction, serverName,
-											bufferLength1, nameLength1, description,
-											bufferLength2, nameLength2 );
+	return reportErrors( hEnv, [&]
+	{
+		return ((OdbcEnv*)hEnv)->sqlDataSources( direction, serverName,
+												bufferLength1, nameLength1, description,
+												bufferLength2, nameLength2 );
+	} );
 }
-END_API( hEnv )
 
 ///// SQLDescribeParam /////
 
 SQLRETURN SQL_API SQLDescribeParam( SQLHSTMT hStmt, SQLUSMALLINT iPar,
 									SQLSMALLINT *pfSqlType, SQLULEN *pcbParamDef,
-									SQLSMALLINT *pibScale, SQLSMALLINT *pfNullable ) try
+									SQLSMALLINT *pibScale, SQLSMALLINT *pfNullable )
+
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLDescribeParam");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlDescribeParam( iPar, pfSqlType, pcbParamDef,
-														pibScale, pfNullable );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlDescribeParam( iPar, pfSqlType, pcbParamDef,
+															pibScale, pfNullable );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLExtendedFetch /////
 
 SQLRETURN SQL_API SQLExtendedFetch( SQLHSTMT hStmt, SQLUSMALLINT fFetchType,
-									SQLLEN iRow, SQLULEN *pcRow, SQLUSMALLINT *rgfRowStatus ) try
+									SQLLEN iRow, SQLULEN *pcRow, SQLUSMALLINT *rgfRowStatus )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLExtendedFetch");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlExtendedFetch( fFetchType, iRow, pcRow, rgfRowStatus );
+	return runStatement( hStmt, SQL_API_SQLEXTENDEDFETCH, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlExtendedFetch( fFetchType, iRow, pcRow, rgfRowStatus );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLForeignKeys /////
 
@@ -880,93 +947,103 @@ SQLRETURN SQL_API SQLForeignKeys( SQLHSTMT hStmt,
 									SQLCHAR *szPkTableName, SQLSMALLINT cbPkTableName,
 									SQLCHAR *szFkCatalogName, SQLSMALLINT cbFkCatalogName,
 									SQLCHAR *szFkSchemaName, SQLSMALLINT cbFkSchemaName,
-									SQLCHAR *szFkTableName, SQLSMALLINT cbFkTableName ) try
+									SQLCHAR *szFkTableName, SQLSMALLINT cbFkTableName )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLForeignKeys");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlForeignKeys( szPkCatalogName, cbPkCatalogName,
-														szPkSchemaName, cbPkSchemaName,
-														szPkTableName, cbPkTableName,
-														szFkCatalogName, cbFkCatalogName,
-														szFkSchemaName, cbFkSchemaName,
-														szFkTableName, cbFkTableName );
+	InputText PkCatalogName( copiesText( hStmt ), szPkCatalogName, cbPkCatalogName );
+	InputText PkSchemaName( copiesText( hStmt ), szPkSchemaName, cbPkSchemaName );
+	InputText PkTableName( copiesText( hStmt ), szPkTableName, cbPkTableName );
+	InputText FkCatalogName( copiesText( hStmt ), szFkCatalogName, cbFkCatalogName );
+	InputText FkSchemaName( copiesText( hStmt ), szFkSchemaName, cbFkSchemaName );
+	InputText FkTableName( copiesText( hStmt ), szFkTableName, cbFkTableName );
+
+	return runStatement( hStmt, SQL_API_SQLFOREIGNKEYS, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlForeignKeys( PkCatalogName, PkCatalogName.getLength(),
+															PkSchemaName, PkSchemaName.getLength(),
+															PkTableName, PkTableName.getLength(),
+															FkCatalogName, FkCatalogName.getLength(),
+															FkSchemaName, FkSchemaName.getLength(),
+															FkTableName, FkTableName.getLength() );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLMoreResults /////
 
-SQLRETURN SQL_API SQLMoreResults( SQLHSTMT hStmt ) try
+SQLRETURN SQL_API SQLMoreResults( SQLHSTMT hStmt )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLMoreResults");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlMoreResults();
+	return runStatement( hStmt, SQL_API_SQLMORERESULTS, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlMoreResults();
+	} );
 }
-END_API( hStmt )
 
 ///// SQLNativeSql /////
 
 SQLRETURN SQL_API SQLNativeSql( SQLHDBC hDbc,
 								SQLCHAR *szSqlStrIn, SQLINTEGER cbSqlStrIn,
 								SQLCHAR *szSqlStr, SQLINTEGER cbSqlStrMax,
-								SQLINTEGER *pcbSqlStr ) try
+								SQLINTEGER *pcbSqlStr )
 {
 	TRACE ("SQLNativeSql");
-	if (!hDbc) return SQL_INVALID_HANDLE;
 	GUARD_HDBC( hDbc );
 
-	return ((OdbcConnection*) hDbc)->sqlNativeSql( szSqlStrIn, cbSqlStrIn,
-													szSqlStr, cbSqlStrMax, pcbSqlStr );
+	return reportErrors( hDbc, [&]
+	{
+		return ((OdbcConnection*) hDbc)->sqlNativeSql( szSqlStrIn, cbSqlStrIn,
+														szSqlStr, cbSqlStrMax, pcbSqlStr );
+	} );
 }
-END_API( hDbc )
 
 ///// SQLNumParams /////
 
-SQLRETURN SQL_API SQLNumParams( SQLHSTMT hStmt, SQLSMALLINT *pcPar ) try
+SQLRETURN SQL_API SQLNumParams( SQLHSTMT hStmt, SQLSMALLINT *pcPar )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLMoreResults");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlNumParams( pcPar );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlNumParams( pcPar );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLParamOptions /////
 
-SQLRETURN SQL_API SQLParamOptions( SQLHSTMT hStmt, SQLULEN cRow, SQLULEN *piRow ) try
+SQLRETURN SQL_API SQLParamOptions( SQLHSTMT hStmt, SQLULEN cRow, SQLULEN *piRow )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE("SQLParamOptions");
 	GUARD_HSTMT( hStmt );
 
-	SQLRETURN ret = ((OdbcStatement*) hStmt)->sqlSetStmtAttr( SQL_ATTR_PARAMSET_SIZE, (SQLPOINTER)cRow, 0 );
-	if ( !SQL_SUCCEEDED( ret ) )
-		return ret;
+	((OdbcStatement*) hStmt)->sqlSetStmtAttr( SQL_ATTR_PARAMSET_SIZE, (SQLPOINTER)cRow, 0 );
+	((OdbcStatement*) hStmt)->sqlSetStmtAttr( SQL_ATTR_PARAMS_PROCESSED_PTR, (SQLPOINTER)piRow, 0 );
 
-	return ((OdbcStatement*) hStmt)->sqlSetStmtAttr( SQL_ATTR_PARAMS_PROCESSED_PTR, (SQLPOINTER)piRow, 0 );
+	return SQL_SUCCESS;
 }
-END_API( hStmt )
 
 ///// SQLPrimaryKeys /////
 
 SQLRETURN SQL_API SQLPrimaryKeys( SQLHSTMT hStmt, 
 								SQLCHAR *szCatalogName, SQLSMALLINT cbCatalogName,
 								SQLCHAR *szSchemaName, SQLSMALLINT cbSchemaName,
-								SQLCHAR *szTableName, SQLSMALLINT cbTableName ) try
+								SQLCHAR *szTableName, SQLSMALLINT cbTableName )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLPrimaryKeys");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlPrimaryKeys( szCatalogName, cbCatalogName,
-													szSchemaName, cbSchemaName,
-													szTableName, cbTableName );
+	InputText CatalogName( copiesText( hStmt ), szCatalogName, cbCatalogName );
+	InputText SchemaName( copiesText( hStmt ), szSchemaName, cbSchemaName );
+	InputText TableName( copiesText( hStmt ), szTableName, cbTableName );
+
+	return runStatement( hStmt, SQL_API_SQLPRIMARYKEYS, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlPrimaryKeys( CatalogName, CatalogName.getLength(),
+														SchemaName, SchemaName.getLength(),
+														TableName, TableName.getLength() );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLProcedureColumns /////
 
@@ -978,78 +1055,93 @@ SQLRETURN SQL_API SQLProcedureColumns( SQLHSTMT hStmt,
 									SQLCHAR *szProcName,
 									SQLSMALLINT cbProcName,
 									SQLCHAR *szColumnName,
-									SQLSMALLINT cbColumnName ) try
+									SQLSMALLINT cbColumnName )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLProcedureColumns");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlProcedureColumns( szCatalogName, cbCatalogName,
-															szSchemaName, cbSchemaName,
-															szProcName, cbProcName,
-															szColumnName, cbColumnName );
+	InputText CatalogName( copiesText( hStmt ), szCatalogName, cbCatalogName );
+	InputText SchemaName( copiesText( hStmt ), szSchemaName, cbSchemaName );
+	InputText ProcName( copiesText( hStmt ), szProcName, cbProcName );
+	InputText ColumnName( copiesText( hStmt ), szColumnName, cbColumnName );
+
+	return runStatement( hStmt, SQL_API_SQLPROCEDURECOLUMNS, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlProcedureColumns( CatalogName, CatalogName.getLength(),
+																SchemaName, SchemaName.getLength(),
+																ProcName, ProcName.getLength(),
+																ColumnName, ColumnName.getLength() );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLProcedures /////
 
 SQLRETURN SQL_API SQLProcedures( SQLHSTMT hStmt,
 								SQLCHAR *szCatalogName, SQLSMALLINT cbCatalogName,
 								SQLCHAR *szSchemaName, SQLSMALLINT cbSchemaName,
-								SQLCHAR *szProcName, SQLSMALLINT cbProcName ) try
+								SQLCHAR *szProcName, SQLSMALLINT cbProcName )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLProcedures");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlProcedures( szCatalogName, cbCatalogName,
-													szSchemaName, cbSchemaName,
-													szProcName, cbProcName );
+	InputText CatalogName( copiesText( hStmt ), szCatalogName, cbCatalogName );
+	InputText SchemaName( copiesText( hStmt ), szSchemaName, cbSchemaName );
+	InputText ProcName( copiesText( hStmt ), szProcName, cbProcName );
+
+	return runStatement( hStmt, SQL_API_SQLPROCEDURES, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlProcedures( CatalogName, CatalogName.getLength(),
+														SchemaName, SchemaName.getLength(),
+														ProcName, ProcName.getLength() );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLSetPos /////
 
 SQLRETURN SQL_API SQLSetPos( SQLHSTMT hStmt, SQLSETPOSIROW iRow,
-								SQLUSMALLINT fOption, SQLUSMALLINT fLock ) try
+								SQLUSMALLINT fOption, SQLUSMALLINT fLock )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetPos");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlSetPos( iRow, fOption, fLock );
+	return runStatement( hStmt, SQL_API_SQLSETPOS, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlSetPos( iRow, fOption, fLock );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLSetScrollOptions /////
 
 SQLRETURN SQL_API SQLSetScrollOptions( SQLHSTMT hStmt, SQLUSMALLINT fConcurrency,
-										SQLLEN crowKeyset, SQLUSMALLINT crowRowset) try
+										SQLLEN crowKeyset, SQLUSMALLINT crowRowset)
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetScrollOptions");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlSetScrollOptions( fConcurrency, crowKeyset, crowRowset );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlSetScrollOptions( fConcurrency, crowKeyset, crowRowset );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLTablePrivileges /////
 
 SQLRETURN SQL_API SQLTablePrivileges( SQLHSTMT hStmt,
 										SQLCHAR *szCatalogName, SQLSMALLINT cbCatalogName,
 										SQLCHAR *szSchemaName, SQLSMALLINT cbSchemaName,
-										SQLCHAR *szTableName, SQLSMALLINT cbTableName ) try
-{
-	if (!hStmt) return SQL_INVALID_HANDLE;
-	TRACE ("SQLTablePrivileges");
-	GUARD_HSTMT( hStmt );
+										SQLCHAR *szTableName, SQLSMALLINT cbTableName )
 
-	return ((OdbcStatement*) hStmt)->sqlTablePrivileges( szCatalogName, cbCatalogName,
-														szSchemaName, cbSchemaName,
-														szTableName, cbTableName );
+{
+	TRACE ("SQLTablePrivileges");
+
+	InputText CatalogName( copiesText( hStmt ), szCatalogName, cbCatalogName );
+	InputText SchemaName( copiesText( hStmt ), szSchemaName, cbSchemaName );
+	InputText TableName( copiesText( hStmt ), szTableName, cbTableName );
+
+	return runStatement( hStmt, SQL_API_SQLTABLEPRIVILEGES, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlTablePrivileges( CatalogName, CatalogName.getLength(),
+															SchemaName, SchemaName.getLength(),
+															TableName, TableName.getLength() );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLColumnPrivileges /////
 
@@ -1057,18 +1149,23 @@ SQLRETURN SQL_API SQLColumnPrivileges( SQLHSTMT hStmt,
 										SQLCHAR *szCatalogName, SQLSMALLINT cbCatalogName,
 										SQLCHAR *szSchemaName, SQLSMALLINT cbSchemaName,
 										SQLCHAR *szTableName, SQLSMALLINT cbTableName,
-										SQLCHAR *szColumnName, SQLSMALLINT cbColumnName ) try
+										SQLCHAR *szColumnName, SQLSMALLINT cbColumnName )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLColumnPrivileges");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlColumnPrivileges( szCatalogName, cbCatalogName,
-															szSchemaName, cbSchemaName,
-															szTableName, cbTableName,
-															szColumnName, cbColumnName );
+	InputText CatalogName( copiesText( hStmt ), szCatalogName, cbCatalogName );
+	InputText SchemaName( copiesText( hStmt ), szSchemaName, cbSchemaName );
+	InputText TableName( copiesText( hStmt ), szTableName, cbTableName );
+	InputText ColumnName( copiesText( hStmt ), szColumnName, cbColumnName );
+
+	return runStatement( hStmt, SQL_API_SQLCOLUMNPRIVILEGES, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlColumnPrivileges( CatalogName, CatalogName.getLength(),
+																SchemaName, SchemaName.getLength(),
+																TableName, TableName.getLength(),
+																ColumnName, ColumnName.getLength() );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLDrivers /////
 
@@ -1076,40 +1173,41 @@ SQLRETURN SQL_API SQLDrivers( SQLHENV hEnv, SQLUSMALLINT fDirection,
 							SQLCHAR *szDriverDesc, SQLSMALLINT cbDriverDescMax,
 							SQLSMALLINT *pcbDriverDesc,
 							SQLCHAR *szDriverAttributes, SQLSMALLINT cbDrvrAttrMax,
-							SQLSMALLINT *pcbDrvrAttr ) try
+							SQLSMALLINT *pcbDrvrAttr )
 {
-	if (!hEnv) return SQL_INVALID_HANDLE;
 	TRACE ("SQLDrivers");
 	GUARD_ENV( hEnv );
 
-	return ((OdbcEnv*) hEnv)->sqlDrivers( fDirection, szDriverDesc, cbDriverDescMax,
-										pcbDriverDesc, szDriverAttributes, cbDrvrAttrMax,
-										pcbDrvrAttr );
+	return reportErrors( hEnv, [&]
+	{
+		return ((OdbcEnv*) hEnv)->sqlDrivers( fDirection, szDriverDesc, cbDriverDescMax,
+											pcbDriverDesc, szDriverAttributes, cbDrvrAttrMax,
+											pcbDrvrAttr );
+	} );
 }
-END_API( hEnv )
 
 ///// SQLBindParameter /////
 
 SQLRETURN SQL_API SQLBindParameter( SQLHSTMT hStmt, SQLUSMALLINT iPar, SQLSMALLINT fParamType,
 									SQLSMALLINT fCType, SQLSMALLINT fSqlType, SQLULEN cbColDef,
 									SQLSMALLINT ibScale, SQLPOINTER rgbValue, SQLLEN cbValueMax,
-									SQLLEN *pcbValue ) try
+									SQLLEN *pcbValue )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLBindParameter");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlBindParameter( iPar, fParamType, fCType, fSqlType,
-													cbColDef, ibScale, rgbValue, cbValueMax,
-													pcbValue );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlBindParameter( iPar, fParamType, fCType, fSqlType,
+														cbColDef, ibScale, rgbValue, cbValueMax,
+														pcbValue );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLAllocHandle - global /////
 
-SQLRETURN SQL_API SQLAllocHandle( SQLSMALLINT fHandleType, SQLHANDLE hInput, SQLHANDLE *phOutput ) try
+SQLRETURN SQL_API SQLAllocHandle( SQLSMALLINT fHandleType, SQLHANDLE hInput, SQLHANDLE *phOutput )
 {
-	if (fHandleType != SQL_HANDLE_ENV && !hInput) return SQL_INVALID_HANDLE;
 	TRACE ("SQLAllocHandle");
 
 	switch( fHandleType )
@@ -1128,141 +1226,132 @@ SQLRETURN SQL_API SQLAllocHandle( SQLSMALLINT fHandleType, SQLHANDLE hInput, SQL
 
 	case SQL_HANDLE_STMT:
 		{
-			GUARD_HDBC( hInput );
+			GUARD_HDBC_ALWAYS( hInput );
 			return __SQLAllocHandle( fHandleType, hInput, phOutput );
 		}
 
 	case SQL_HANDLE_DESC:
 		{
-			GUARD_HDBC( hInput );
+			GUARD_HDBC_ALWAYS( hInput );
 			return __SQLAllocHandle( fHandleType, hInput, phOutput );
 		}
 	}
 
 	return SQL_INVALID_HANDLE;
 }
-END_API( hInput )
 
 ///// SQLBindParam /////
 
 SQLRETURN SQL_API SQLBindParam( SQLHSTMT hStmt, SQLUSMALLINT parameterNumber,
 							 SQLSMALLINT valueType, SQLSMALLINT parameterType,
 							 SQLULEN lengthPrecision, SQLSMALLINT parameterScale,
-							 SQLPOINTER parameterValue, SQLLEN *strLen_or_Ind ) try
+							 SQLPOINTER parameterValue, SQLLEN *strLen_or_Ind )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLBindParam");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*)hStmt)->sqlBindParameter( parameterNumber, SQL_PARAM_INPUT,
-									valueType, parameterType, lengthPrecision, parameterScale,
-									parameterValue, SQL_SETPARAM_VALUE_MAX, strLen_or_Ind );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*)hStmt)->sqlBindParameter( parameterNumber, SQL_PARAM_INPUT,
+										valueType, parameterType, lengthPrecision, parameterScale,
+										parameterValue, SQL_SETPARAM_VALUE_MAX, strLen_or_Ind );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLCloseCursor /////
 
-SQLRETURN SQL_API SQLCloseCursor  (SQLHSTMT arg0) try
+SQLRETURN SQL_API SQLCloseCursor  (SQLHSTMT arg0)
 {
-	if (!arg0) return SQL_INVALID_HANDLE;
 	TRACE ("SQLCloseCursor");
 	GUARD_HSTMT(arg0);
 
-	return ((OdbcStatement*) arg0)->sqlCloseCursor();
+	return reportErrors( arg0, [&]
+	{
+		return ((OdbcStatement*) arg0)->sqlCloseCursor();
+	} );
 }
-END_API( arg0 )
 
 ///// SQLColAttribute ///// ODBC 3.0 ///// ISO 92
 
 SQLRETURN SQL_API SQLColAttribute( SQLHSTMT hStmt, SQLUSMALLINT columnNumber,
 									SQLUSMALLINT fieldIdentifier, SQLPOINTER characterAttribute,
 									SQLSMALLINT bufferLength, SQLSMALLINT *stringLength,
-#if !defined(_WIN32) || defined(_WIN64)  // unixODBC declares SQLLEN* on every ABI
+#if defined(_WIN64) || !defined(_WIN32)
 									SQLLEN *numericAttribute )
 #else
 									SQLPOINTER numericAttribute )
 #endif
-try
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLColAttribute");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*)hStmt)->sqlColAttribute( columnNumber, fieldIdentifier,
-													characterAttribute, bufferLength,
-													stringLength, numericAttribute );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*)hStmt)->sqlColAttribute( columnNumber, fieldIdentifier,
+														characterAttribute, bufferLength,
+														stringLength, numericAttribute );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLCopyDesc ///// ODBC 3.0 /////
 
-SQLRETURN SQL_API SQLCopyDesc( SQLHDESC sourceDescHandle, SQLHDESC targetDescHandle ) try
+SQLRETURN SQL_API SQLCopyDesc( SQLHDESC sourceDescHandle, SQLHDESC targetDescHandle )
 {
-	if (!sourceDescHandle || !targetDescHandle) return SQL_INVALID_HANDLE;
 	TRACE ("SQLCopyDesc");
-	if (!((OdbcObject*)targetDescHandle)->matchesHandleType(SQL_HANDLE_DESC))
-		return SQL_INVALID_HANDLE;
+	GUARD_HDESC( sourceDescHandle );
 
-	// Both connections are locked, always in the same order.
-	OdbcConnection *first = ((OdbcDesc*)sourceDescHandle)->connection;
-	OdbcConnection *second = ((OdbcDesc*)targetDescHandle)->connection;
-	if (std::less<OdbcConnection*>()(second, first))
-		std::swap(first, second);
-	SafeConnectThread firstGuard (first);
-	SafeConnectThread secondGuard (second != first ? second : NULL);
-	if (((OdbcDesc*)sourceDescHandle)->closed || ((OdbcDesc*)targetDescHandle)->closed)
-		return SQL_INVALID_HANDLE;
+	CHECK_HANDLE( targetDescHandle );
 
-	return *(OdbcDesc*)targetDescHandle = *(OdbcDesc*)sourceDescHandle;
+	return reportErrors( targetDescHandle, [&]
+	{
+		return ((OdbcDesc*)targetDescHandle)->sqlCopyDesc( (OdbcDesc*)sourceDescHandle );
+	} );
 }
-END_API( sourceDescHandle )
 
 ///// SQLEndTran ///// ODBC 3.0 ///// ISO 92
 
 SQLRETURN SQL_API SQLEndTran( SQLSMALLINT handleType, SQLHANDLE handle,
-								SQLSMALLINT completionType ) try
+								SQLSMALLINT completionType )
 {
-	if (!handle) return SQL_INVALID_HANDLE;
 	TRACE ("SQLEndTran");
 
 	switch ( handleType )
 	{
 	case SQL_HANDLE_DBC:
-		{
-			GUARD_HDBC( handle );
-			return ((OdbcConnection*) handle)->sqlEndTran( completionType );
-		}
+		return endTransaction( handle, completionType );
 
 	case SQL_HANDLE_ENV:
 		{
 			GUARD_ENV( handle );
-			return ((OdbcEnv*) handle)->sqlEndTran( completionType );
+			return reportErrors( handle, [&]
+			{
+				return ((OdbcEnv*) handle)->sqlEndTran( completionType );
+			} );
 		}
 	}
 
 	return SQL_INVALID_HANDLE;
 }
-END_API( handle )
 
 ///// SQLFetchScroll /////
 
 SQLRETURN SQL_API SQLFetchScroll( SQLHSTMT hStmt,
-								SQLSMALLINT fetchOrientation, SQLLEN fetchOffset ) try
+								SQLSMALLINT fetchOrientation, SQLLEN fetchOffset )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLFetchScroll");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlFetchScroll( fetchOrientation, fetchOffset );
+	return runStatement( hStmt, SQL_API_SQLFETCHSCROLL, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlFetchScroll( fetchOrientation, fetchOffset );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLFreeHandle /////
 
-SQLRETURN SQL_API SQLFreeHandle( SQLSMALLINT handleType, SQLHANDLE handle ) try
+SQLRETURN SQL_API SQLFreeHandle( SQLSMALLINT handleType, SQLHANDLE handle )
 {
-	if (!handle) return SQL_INVALID_HANDLE;
 	TRACE ("SQLFreeHandle\n");
+	CHECK_HANDLE( handle );
 
 	switch ( handleType )
 	{
@@ -1275,18 +1364,9 @@ SQLRETURN SQL_API SQLFreeHandle( SQLSMALLINT handleType, SQLHANDLE handle ) try
 
 	case SQL_HANDLE_DBC:
 		{
-			OdbcConnection *connection = (OdbcConnection*) handle;
-			OdbcEnv *env = connection->env;
-
-			// Same scheme as SQLFreeConnect: hold the environment lock through
-			// the delete (the destructor unlinks via env->connectionClosed),
-			// releasing only the connection lock before destroying the object.
-			{
-				SafeEnvThread envGuard (env);
-				connection->Lock();
-				connection->UnLock();
-				delete connection;
-			}
+			REFUSE_BUSY( (OdbcConnection*) handle );
+			GUARD_ENV( ((OdbcConnection*) handle)->env );
+			delete (OdbcConnection*) handle;
 		}
 		break;
 
@@ -1311,37 +1391,38 @@ SQLRETURN SQL_API SQLFreeHandle( SQLSMALLINT handleType, SQLHANDLE handle ) try
 
 	return SQL_SUCCESS;
 }
-END_API( NULL )
 
 ///// SQLGetConnectAttr /////
 
 SQLRETURN SQL_API SQLGetConnectAttr( SQLHDBC hDbc,
 								   SQLINTEGER attribute, SQLPOINTER value,
-								   SQLINTEGER bufferLength, SQLINTEGER *stringLength ) try
+								   SQLINTEGER bufferLength, SQLINTEGER *stringLength )
 {
-	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetConnectAttr");
 	GUARD_HDBC( hDbc );
 
-	return ((OdbcConnection*) hDbc)->sqlGetConnectAttr( attribute, value,
-														bufferLength, stringLength );
+	return reportErrors( hDbc, [&]
+	{
+		return ((OdbcConnection*) hDbc)->sqlGetConnectAttr( attribute, value,
+															bufferLength, stringLength );
+	} );
 }
-END_API( hDbc )
 
 ///// SQLGetDescField /////
 
 SQLRETURN SQL_API SQLGetDescField( SQLHDESC hDesc,
 					   SQLSMALLINT recNumber, SQLSMALLINT fieldIdentifier,
-					   SQLPOINTER value, SQLINTEGER bufferLength, SQLINTEGER *stringLength ) try
+					   SQLPOINTER value, SQLINTEGER bufferLength, SQLINTEGER *stringLength )
 {
-	if (!hDesc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDescField");
 	GUARD_HDESC( hDesc );
 
-	return ((OdbcDesc*) hDesc)->sqlGetDescField( recNumber, fieldIdentifier,
-												value, bufferLength, stringLength );
+	return reportErrors( hDesc, [&]
+	{
+		return ((OdbcDesc*) hDesc)->sqlGetDescField( recNumber, fieldIdentifier,
+													value, bufferLength, stringLength );
+	} );
 }
-END_API( hDesc )
 
 ///// SQLGetDescRec /////
 
@@ -1350,114 +1431,117 @@ SQLRETURN SQL_API SQLGetDescRec( SQLHDESC hDesc,
 								SQLSMALLINT bufferLength, SQLSMALLINT *stringLength,
 								SQLSMALLINT *type, SQLSMALLINT *subType, 
 								SQLLEN     *length, SQLSMALLINT *precision, 
-								SQLSMALLINT *scale, SQLSMALLINT *nullable ) try
+								SQLSMALLINT *scale, SQLSMALLINT *nullable )
 {
-	if (!hDesc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDescRec");
 	GUARD_HDESC( hDesc );
 
-	return ((OdbcDesc*) hDesc)->sqlGetDescRec( recNumber, name,
-											bufferLength, stringLength, type, subType, 
-											length, precision, scale, nullable );
+	return reportErrors( hDesc, [&]
+	{
+		return ((OdbcDesc*) hDesc)->sqlGetDescRec( recNumber, name,
+												bufferLength, stringLength, type, subType, 
+												length, precision, scale, nullable );
+	} );
 }
-END_API( hDesc )
 
 ///// SQLGetDiagField /////
 
 SQLRETURN SQL_API SQLGetDiagField( SQLSMALLINT handleType, SQLHANDLE handle,
 								SQLSMALLINT recNumber, SQLSMALLINT diagIdentifier,
 								SQLPOINTER diagInfo, SQLSMALLINT bufferLength,
-								SQLSMALLINT *stringLength ) try
+								SQLSMALLINT *stringLength )
 {
-	if (!handle || !((OdbcObject*)handle)->matchesHandleType(handleType)) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDiagField");
-	GUARD_HTYPE( handle, handleType );
 
-	return ((OdbcObject*) handle)->sqlGetDiagField( recNumber, diagIdentifier,
-												diagInfo, bufferLength, stringLength );
+	return readDiagnostics( handleType, handle, [=]( OdbcObject *object )
+	{
+		return object->sqlGetDiagField( recNumber, diagIdentifier, diagInfo, bufferLength, stringLength );
+	} );
 }
-END_API( NULL )
 
 ///// SQLGetDiagRec /////
 
 SQLRETURN SQL_API SQLGetDiagRec( SQLSMALLINT handleType, SQLHANDLE handle,
 								SQLSMALLINT recNumber, SQLCHAR *sqlState,
 								SQLINTEGER *nativeError, SQLCHAR *messageText,
-								SQLSMALLINT bufferLength, SQLSMALLINT *textLength ) try
+								SQLSMALLINT bufferLength, SQLSMALLINT *textLength )
 {
-	if (!handle || !((OdbcObject*)handle)->matchesHandleType(handleType)) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetDiagRec");
-	GUARD_HTYPE( handle, handleType );
 
-	return ((OdbcObject*) handle)->sqlGetDiagRec( handleType, recNumber, sqlState,
-													nativeError, messageText,
+	return readDiagnostics( handleType, handle, [=]( OdbcObject *object )
+	{
+		return object->sqlGetDiagRec( handleType, recNumber, sqlState, nativeError, messageText,
 													bufferLength, textLength );
+	} );
 }
-END_API( NULL )
 
 ///// SQLGetEnvAttr /////
 
 SQLRETURN SQL_API SQLGetEnvAttr( SQLHENV hEnv,
 							   SQLINTEGER attribute, SQLPOINTER value,
-							   SQLINTEGER bufferLength, SQLINTEGER *stringLength ) try
+							   SQLINTEGER bufferLength, SQLINTEGER *stringLength )
 {
-	if (!hEnv) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetEnvAttr");
 	GUARD_ENV( hEnv );
 
-	return ((OdbcEnv*) hEnv)->sqlGetEnvAttr( attribute, value,
-											bufferLength, stringLength );
+	return reportErrors( hEnv, [&]
+	{
+		return ((OdbcEnv*) hEnv)->sqlGetEnvAttr( attribute, value,
+												bufferLength, stringLength );
+	} );
 }
-END_API( hEnv )
 
 ///// SQLGetStmtAttr /////
 
 SQLRETURN SQL_API SQLGetStmtAttr( SQLHSTMT hStmt,
 								SQLINTEGER attribute, SQLPOINTER value,
-								SQLINTEGER bufferLength, SQLINTEGER *stringLength ) try
+								SQLINTEGER bufferLength, SQLINTEGER *stringLength )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLGetStmtAttr");
 	GUARD_HSTMT( hStmt );
 
 	if ( bufferLength <= SQL_LEN_BINARY_ATTR_OFFSET )
 		bufferLength = -bufferLength + SQL_LEN_BINARY_ATTR_OFFSET;
 
-	return ((OdbcStatement*) hStmt)->sqlGetStmtAttr( attribute, value,
-													bufferLength, stringLength );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlGetStmtAttr( attribute, value,
+														bufferLength, stringLength );
+	} );
 }
-END_API( hStmt )
 
 ///// SQLSetConnectAttr /////
 
 SQLRETURN SQL_API SQLSetConnectAttr( SQLHDBC hDbc, SQLINTEGER attribute,
-									SQLPOINTER value, SQLINTEGER stringLength ) try
+									SQLPOINTER value, SQLINTEGER stringLength )
 {
-	if (!hDbc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetConnectAttr");
 	GUARD_HDBC( hDbc );
 
 	if ( stringLength <= SQL_LEN_BINARY_ATTR_OFFSET )
 		stringLength = -stringLength + SQL_LEN_BINARY_ATTR_OFFSET;
 
-	return ((OdbcConnection*) hDbc)->sqlSetConnectAttr( attribute, value, stringLength );
+	return reportErrors( hDbc, [&]
+	{
+		return ((OdbcConnection*) hDbc)->sqlSetConnectAttr( attribute, value, stringLength );
+	} );
 }
-END_API( hDbc )
 
 ///// SQLSetDescField /////
 
 SQLRETURN SQL_API SQLSetDescField( SQLHDESC hDesc,
 								   SQLSMALLINT recNumber, SQLSMALLINT fieldIdentifier,
-								   SQLPOINTER value, SQLINTEGER bufferLength ) try
+								   SQLPOINTER value, SQLINTEGER bufferLength )
 {
-	if (!hDesc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetDescField");
 	GUARD_HDESC( hDesc );
 
-	return ((OdbcDesc*) hDesc)->sqlSetDescField( recNumber, fieldIdentifier,
-												value, bufferLength );
+	return reportErrors( hDesc, [&]
+	{
+		return ((OdbcDesc*) hDesc)->sqlSetDescField( recNumber, fieldIdentifier,
+													value, bufferLength );
+	} );
 }
-END_API( hDesc )
 
 ///// SQLSetDescRec /////
 
@@ -1466,54 +1550,57 @@ SQLRETURN SQL_API SQLSetDescRec( SQLHDESC hDesc,
 							   SQLSMALLINT subType, SQLLEN length,
 							   SQLSMALLINT precision, SQLSMALLINT scale,
 							   SQLPOINTER data, SQLLEN *stringLength,
-							   SQLLEN *indicator ) try
+							   SQLLEN *indicator )
 {
-	if (!hDesc) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetDescRec");
 	GUARD_HDESC( hDesc );
 
-	return ((OdbcDesc*) hDesc)->sqlSetDescRec( recNumber, type, subType,
-												length, precision, scale,
-												data, stringLength, indicator );
+	return reportErrors( hDesc, [&]
+	{
+		return ((OdbcDesc*) hDesc)->sqlSetDescRec( recNumber, type, subType,
+													length, precision, scale,
+													data, stringLength, indicator );
+	} );
 }
-END_API( hDesc )
 
 ///// SQLSetEnvAttr /////
 
 SQLRETURN SQL_API SQLSetEnvAttr( SQLHENV hEnv,
 							   SQLINTEGER attribute, SQLPOINTER value,
-							   SQLINTEGER stringLength ) try
+							   SQLINTEGER stringLength )
 {
-	if (!hEnv) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetEnvAttr");
 	GUARD_ENV( hEnv );
 
-	return ((OdbcEnv*) hEnv)->sqlSetEnvAttr( attribute, value, stringLength );
+	return reportErrors( hEnv, [&]
+	{
+		return ((OdbcEnv*) hEnv)->sqlSetEnvAttr( attribute, value, stringLength );
+	} );
 }
-END_API( hEnv )
 
 ///// SQLSetStmtAttr /////
 
 SQLRETURN SQL_API SQLSetStmtAttr( SQLHSTMT hStmt, SQLINTEGER attribute,
-								 SQLPOINTER value, SQLINTEGER stringLength ) try
+								 SQLPOINTER value, SQLINTEGER stringLength )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLSetStmtAttr");
 	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlSetStmtAttr( attribute, value, stringLength );
+	return reportErrors( hStmt, [&]
+	{
+		return ((OdbcStatement*) hStmt)->sqlSetStmtAttr( attribute, value, stringLength );
+	} );
 }
-END_API( hStmt )
 
 
 ///// SQLBulkOperations /////
 
-SQLRETURN SQL_API SQLBulkOperations( SQLHSTMT hStmt, SQLSMALLINT operation ) try
+SQLRETURN SQL_API SQLBulkOperations( SQLHSTMT hStmt, SQLSMALLINT operation )
 {
-	if (!hStmt) return SQL_INVALID_HANDLE;
 	TRACE ("SQLBulkOperations");
-	GUARD_HSTMT( hStmt );
 
-	return ((OdbcStatement*) hStmt)->sqlBulkOperations( operation );
+	return runStatement( hStmt, SQL_API_SQLBULKOPERATIONS, [=]() mutable
+	{
+		return ((OdbcStatement*) hStmt)->sqlBulkOperations( operation );
+	} );
 }
-END_API( hStmt )

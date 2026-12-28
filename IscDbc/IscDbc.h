@@ -53,13 +53,13 @@
 
 #define THROW_ISC_EXCEPTION(connection, status)\
 const ISC_STATUS * statusVector = status->getErrors();\
-throw SQLEXCEPTION ( connection->GDS->getSqlCode( statusVector ), statusVector [1], connection->getIscStatusText (status))
+throw SQLEXCEPTION ( connection->GDS->getSqlCode( statusVector ), statusVector [1], connection->getIscStatusText (status), connection->GDS->getSqlState( statusVector ) )
 
-#define THROW_ISC_EXCEPTION_LEGACY(connection, statusVector) throw SQLEXCEPTION ( connection->GDS->_sqlcode( statusVector ), statusVector [1], connection->getIscStatusTextLegacy (statusVector))
+#define THROW_ISC_EXCEPTION_LEGACY(connection, statusVector) throw SQLEXCEPTION ( connection->GDS->_sqlcode( statusVector ), statusVector [1], connection->getIscStatusTextLegacy (statusVector), connection->GDS->getSqlState( statusVector ) )
 
 #define OFFSET(type,fld)	(size_t)&(((type*)0)->fld)
-#define MAX(a,b)			(((a) > (b)) ? (a) : (b))
-#define MIN(a,b)			(((a) < (b)) ? (a) : (b))
+#define MAX(a,b)			((a > b) ? a : b)
+#define MIN(a,b)			((a < b) ? a : b)
 #define ABS(n)				(((n) >= 0) ? (n) : -(n))
 #define MASK(n)				(1 << (n))
 #define ISLOWER(c)			((c) >= 'a' && (c) <= 'z')
@@ -77,13 +77,14 @@ throw SQLEXCEPTION ( connection->GDS->getSqlCode( statusVector ), statusVector [
 #define IDENT				32
 
 #define IS_POINT(p)			((p) == '.')
+// Bytes of characters beyond ASCII are negative where char is signed
 #define IS_QUOTE(p)			(charTable [(unsigned char)(p)] == QUOTE)
 #define IS_WHITE(p)			(charTable [(unsigned char)(p)] == WHITE)
 #define IS_LETTER(p)		(charTable [(unsigned char)(p)] & LETTER)
 #define IS_IDENT(p)			(charTable [(unsigned char)(p)] & IDENT)
 #define IS_END_TOKEN(p)		((p) == '\0' || (charTable [(unsigned char)(p)] & (PUNCT | WHITE)))
-#define SKIP_WHITE(p)		while (charTable [(unsigned char)*p] == WHITE) ++p
-#define SKIP_NO_WHITE(p)	while ( *p && charTable [(unsigned char)*p] != WHITE) ++p
+#define SKIP_WHITE(p)		while (charTable [(unsigned char)*(p)] == WHITE) ++p
+#define SKIP_NO_WHITE(p)	while ( *p && charTable [(unsigned char)*(p)] != WHITE) ++p
 
 #define TOKEN_LENGTH(token)	( sizeof ( token ) - 1 )
 #define IS_MATCH(str,token)	( !strncasecmp( str, token, TOKEN_LENGTH( token ) ) && IS_END_TOKEN(*(str + TOKEN_LENGTH( token ) ) ) )
@@ -110,6 +111,10 @@ throw SQLEXCEPTION ( connection->GDS->getSqlCode( statusVector ), statusVector [
 #define strcasecmp		stricmp
 #define strncasecmp		strnicmp
 #endif // _MSC_VER >= 1400
+
+#if _MSC_VER < 1700
+#define snprintf		_snprintf
+#endif
 
 #define fcvt			_fcvt
 #define gcvt			_gcvt
@@ -173,11 +178,11 @@ int getInfoCountRecordsStatement(IscConnection *connection, Firebird::IStatement
 int getPlanStatement(IscConnection *connection, Firebird::IStatement* statementHandle,const void * value, int bufferLength, int *lengthPtr);
 int getPageDatabase(IscConnection *connection, const void * info_buffer, int bufferLength,short *lengthPtr);
 int getWalDatabase(IscConnection *connection, const void * info_buffer, int bufferLength,short *lengthPtr);
+int strBuildStatInformations(const void * info_buffer, int bufferLength,short *lengthPtr);
+void getStatInformations(IscConnection *connection, char bVanCall);
 int getStatInformations(IscConnection *connection, const void * info_buffer, int bufferLength,short *lengthPtr);
 int findCharsetsCode( const char *charset );
 int getCharsetSize( int charsetCode );
-// The bytes that the first characters of a text take, or length if there are not more
-int bytesOfCharacters( int charsetCode, const char *text, int length, int characters );
 }; // end namespace IscDbcLibrary
 
 #endif

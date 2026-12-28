@@ -34,6 +34,7 @@ namespace IscDbcLibrary {
 class TimeStamp : public DateTime
 {
 public:
+	static TimeStamp convert (const char *string, int length);
 	int getTimeString(int length, char * buffer);
 	int decodeTime (int nanos, struct tm * times);
 

@@ -7,25 +7,25 @@ IDS_BUTTON_FIND_FILE, // "Browse"
 	"Вибрати"
 ,
 IDS_CHECK_READ, // "read (default write)"
-	"Лише читання"
+	"read (по замовчуванню write)"
 ,
 IDS_CHECK_NOWAIT, // "nowait (default wait)"
-	"Не чекати блокувань"
+	"nowait (по замовчуванню wait)"
 ,
 IDS_BUTTON_OK, // "OK"
 	"Зберегти"
 ,
 IDS_BUTTON_CANCEL, // "Cancel"
-	"Скасувати"
+	"Скинути"
 ,
 IDS_STATIC_DSN, // "Data Source Name (DSN)"
 	"Iм'я джерела даних (DSN)"
 ,
 IDS_STATIC_DESCRIPTION, // "Description"
-	"Примітка"
+	"Примiтка - розширина назва джерела даних (DSN)"
 ,
 IDS_STATIC_DATABASE, // "Database"
-	"База даних"
+	"Розмiщення бази даних"
 ,
 IDS_STATIC_ACCOUNT, // "Database Account"
 	"Користувач"
@@ -46,25 +46,25 @@ IDS_GROUPBOX_OPTIONS, // "Options"
 	"Опцiї"
 ,
 IDS_GROUPBOX_INIT_TRANSACTION, // "Initializing transaction"
-	"Транзакції"
+	"Iнiцiювання транзакцiї"
 ,
 IDS_STATIC_CLIENT, // "Client"
-	"Клієнтська бібліотека"
+	"Розмiщення клiєнтської бiблiотеки"
 ,
 IDS_GROUPBOX_DIALECT, // "Dialect"
 	"Дiалект"
 ,
 IDS_GROUPBOX_EXT_PROPERTY, // "Extended identifier properties"
-	"Ідентифікатори"
+	"Властивостi iдентифiкатора"
 ,
 IDS_CHECK_QUOTED, // "quoted identifiers"
-	"Дозволити лапки"
+	"в лапках"
 ,
 IDS_CHECK_SENSITIVE, // "sensitive identifier"
-	"Враховувати регістр"
+	"регiстро-залежний"
 ,
 IDS_CHECK_AUTOQUOTED, // "autoquoted identifier"
-	"Додавати лапки автоматично"
+	"автоцитування в лапки"
 ,
 IDS_BUTTON_TEST_CONNECTION, // "Test connection"
 	"Тест з'єднання"
@@ -129,6 +129,9 @@ IDS_ERROR_MESSAGE_14, // "%s (%s) failed with %d\n%s\n"
 IDS_ERROR_MESSAGE_15, // "CopyFile"
 	"Помилка виникла при виконаннi функцiї 'CopyFile'"
 ,
+IDS_ERROR_MESSAGE_16, // "Disk full"
+	"На диску немає вiльного мiсця"
+,
 IDS_ERROR_MESSAGE_17, // "Config DSN"
 	"Конфiгуратор джерела даних"
 ,
@@ -154,20 +157,17 @@ IDS_USESCHEMA_FULL, // "Use full SCHEMA"
 	"Поле SCHEMA контролюе сервер"
 ,
 IDS_STATIC_LOCKTIMEOUT, // "lock timeout"
-	"Очікування блокування, секунд"
+	"час блокування"
 ,
 IDS_CHECK_SFTHREAD, // "safe thread"
-	"Потокобезпечність (рекомендовано)"
+	"Потоко-безпечне джерело"
 ,
 IDS_BUTTON_CLOSE,
 	""
 ,
 IDS_CHECK_COMPAT_MODE,
-	"Сумісність із типами Firebird 4+"
+	"Увімкнути режим сумістності FB4+"
 ,
 IDS_CHECK_WIRE_COMPRESSION,
-	"Стискати мережевий трафік"
-,
-IDS_CHECK_COMPAT_ON, // "Enabled"
-	"Увімкнено"
+	"Увімкнути стискання"
 }

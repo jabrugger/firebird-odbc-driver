@@ -192,6 +192,7 @@ void CServiceTabBackup::onStartBackup()
 
 	try
 	{
+		DWORD dwWritten;
 		int lengthOut;
 		int pos = 0;
 		char buffer[1024];
@@ -223,14 +224,18 @@ void CServiceTabBackup::onStartBackup()
 					pos += 5;
 					SendMessage( hWndBar, PBM_SETPOS, (WPARAM)pos , (LPARAM)NULL );
 					*pt = UPPER( *pt );
-					writeToLogFile( "<UL><B>" );
-					writeTextToLogFile( pt );
-					writeToLogFile( "</UL></B>" );
+					pt -= 7; // offest '<UL><B>' size = 7
+					lengthOut -= pt - buffer;
+					memcpy( pt, "<UL><B>", 7 );
+					strcpy( &pt[lengthOut], "</UL></B>" );
+					lengthOut += 9; // offest '</UL></B>' size = 9
+					WriteFile( hTmpFile, pt, lengthOut, &dwWritten, NULL );
 					continue;
 				}
 
-				writeTextToLogFile( buffer );
-				writeToLogFile( "<br>" );
+				strcpy( &buffer[lengthOut], "<br>" );
+				lengthOut += 4;
+				WriteFile( hTmpFile, buffer, lengthOut, &dwWritten, NULL );
 			}
 
 			writeFooterToLogFile();
@@ -254,11 +259,11 @@ void CServiceTabBackup::onStartBackup()
 
 bool CServiceTabBackup::OnFindFileBackup()
 {
-	char * szCaption    = "Select Firebird backup file";
-	char * szOpenFilter = "Firebird Backup Files (*.fbk;*.gbk)\0*.fbk;*.gbk\0"
+	const char * szCaption    = "Select Firebird backup file";
+	const char * szOpenFilter = "Firebird Backup Files (*.fbk;*.gbk)\0*.fbk;*.gbk\0"
                           "All files (*.*)\0*.*\0"
                           "\0";
-	char * szDefExt     = "*.fbk";
+	const char * szDefExt     = "*.fbk";
 
 	return CServiceTabChild::OnFindFile( szCaption, szOpenFilter, szDefExt, backupPathFile );
 }
@@ -284,7 +289,7 @@ bool CServiceTabBackup::buildDlgChild( HWND hWndParent )
 	DWORD lStyle;
 
 	parent = hWndParent;
-	resource = (LPDLGTEMPLATE)LocalAlloc( LPTR, 4096 );
+	resource = (LPDLGTEMPLATE)LocalAlloc( LPTR, 2048 );
 	p = (PWORD)resource;
 	lStyle = DS_SETFONT | WS_CHILD | WS_VISIBLE;
 	
@@ -306,15 +311,15 @@ bool CServiceTabBackup::buildDlgChild( HWND hWndParent )
 	nchar = nCopyAnsiToWideChar( p, TEXT( _TR( IDS_DLG_TITLE_SETUP, "Firebird ODBC Service" ) ) );
 	p += nchar;
 
-	*p++ = 9;          // FontSize
-	nchar = nCopyAnsiToWideChar( p, TEXT( "Segoe UI" ) );
+	*p++ = 8;          // FontSize
+	nchar = nCopyAnsiToWideChar( p, TEXT( "MS Sans Serif" ) );
 	p += nchar;
 
     TMP_EDITTEXT      ( IDC_DATABASE,7,10,246,12,ES_AUTOHSCROLL )
     TMP_PUSHBUTTON    ( "Browse",IDC_FIND_FILE,259,9,60,14 )
     TMP_EDITTEXT      ( IDC_BACKUP_FILE,7,35,246,12,ES_AUTOHSCROLL )
     TMP_PUSHBUTTON    ( "Browse",IDC_FIND_FILE_BACKUP,259,34,60,14 )
-    TMP_EDITTEXT      ( IDC_USER,7,60,107,12,ES_AUTOHSCROLL )
+    TMP_EDITTEXT      ( IDC_USER,7,60,107,12,ES_UPPERCASE | ES_AUTOHSCROLL )
     TMP_EDITTEXT      ( IDC_PASSWORD,125,60,74,12,ES_PASSWORD | ES_AUTOHSCROLL )
     TMP_EDITTEXT      ( IDC_ROLE,212,60,107,12,ES_AUTOHSCROLL )
     TMP_EDITTEXT      ( IDC_BLOCKING_FACTOR,125,77,73,12,ES_AUTOHSCROLL )

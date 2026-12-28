@@ -46,8 +46,8 @@ public:
 	bool setServerName( void );
 	void CheckRemotehost( char *fullPathFileName );
 	bool OnFindFileDatabase( void );
-	bool OnFindFile( char *szCaption, char *szOpenFilter, char *szDefExt, JString &pathFile );
-	bool setDefaultName( char *szDefExt, JString &pathFile );
+	bool OnFindFile( const char *szCaption, const char *szOpenFilter, const char *szDefExt, JString &pathFile );
+	bool setDefaultName( const char *szDefExt, JString &pathFile );
 	virtual void updateData( HWND hDlg, BOOL bSaveAndValidate = TRUE );
 	virtual bool onCommand( HWND hWnd, int nCommand );
 	virtual void addParameters( CServiceClient &services );
@@ -56,8 +56,6 @@ public:
 	virtual bool viewLogFile();
 	virtual void writeHeadToLogFile();
 	virtual void writeFooterToLogFile();
-	void writeToLogFile( const char *html );
-	void writeTextToLogFile( const char *text );
 	CServiceTabChild* getObject();
 
 public:

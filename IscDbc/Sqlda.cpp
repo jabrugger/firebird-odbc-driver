@@ -54,7 +54,6 @@
 #include <memory.h>
 #include <stdio.h>
 #include <string.h>
-#include <algorithm>
 #include "IscDbc.h"
 #include "Sqlda.h"
 #include "SQLError.h"
@@ -159,18 +158,18 @@ public:
 						for (unsigned i = 0; i < rowBlock.size(); ++i)
 						{
 							auto& row = rowBlock.rows.at(i);
-							auto* pt = loadCursorPointer(&row.at(var.offsetData));
+							auto* pt = &row.at(var.offsetData);
 
-							if (pt)
+							if (pt && *(intptr_t*)pt)
 							{
 								if (var.sqltype == SQL_ARRAY)
 								{
-									free(static_cast<CAttrArray*>(pt)->arrBufData);
-									delete static_cast<CAttrArray*>(pt);
+									free(((CAttrArray*)*(intptr_t*)pt)->arrBufData);
+									delete (CAttrArray*)*(intptr_t*)pt;
 								}
 								else
 								{
-									delete static_cast<IscBlob*>(pt);
+									delete (IscBlob*)*(intptr_t*)pt;
 								}
 							}
 						}
@@ -190,20 +189,20 @@ public:
 			{
 				auto & var = sqlvar.at( numColumnBlob[n] );
 				if ( *var.sqlind == -1 )
-					storeCursorPointer(var.sqldata, nullptr);
+					*(intptr_t*)var.sqldata = 0;
 				else if ( (var.sqltype) == SQL_ARRAY )
 				{
 					CAttrArray * ptArr = new CAttrArray;
 					IscArray iscArr(statement,&var);
 					iscArr.getBytesFromArray();
 					iscArr.detach(ptArr);
-					storeCursorPointer(var.sqldata, ptArr);
+					*(intptr_t*)var.sqldata = (intptr_t)ptArr;
 				}
 				else if ( var.sqltype == SQL_BLOB )
 				{
 					IscBlob * ptBlob = new IscBlob (statement, var.sqldata, var.sqlsubtype);
 					ptBlob->fetchBlob();
-					storeCursorPointer(var.sqldata, ptBlob);
+					*(intptr_t*)var.sqldata = (intptr_t)ptBlob;
 				}
 			}
 		}
@@ -414,7 +413,9 @@ bool Sqlda::checkAndRebuild()
 			for (const auto& var : sqlvar)
 			{
 				const auto i = var.index - 1;
-				metaBuilder->setType(&status, i, var.sqltype | (short)(var.isNullable ? 1 : 0));
+				// Without the "can be NULL" bit of the old API: every value of a message can
+				// be NULL anyway, and Firebird 6 refuses the type with it ("internal error")
+				metaBuilder->setType(&status, i, var.sqltype);
 
 				//ooapi provides charset in separated field, so we should set subtype=0 for text types
 				const auto subtype = (var.sqltype == SQL_TEXT || var.sqltype == SQL_VARYING) ? 0 : var.sqlsubtype;
@@ -438,7 +439,6 @@ bool Sqlda::checkAndRebuild()
 			if (execMeta)
 			{
 				execMeta->release();
-				execMeta = nullptr;
 			}
 
 			execMeta = build_new_meta();
@@ -481,9 +481,6 @@ bool Sqlda::checkAndRebuild()
 	}
 
 	{
-		const char* const bufferBegin = buffer.data();
-		const char* const bufferEnd = bufferBegin + buffer.size();
-
 		for (const auto& var : sqlvar)
 		{
 			if (var.eff_sqlind != var.sqlind)
@@ -493,18 +490,7 @@ bool Sqlda::checkAndRebuild()
 
 			if (var.eff_sqldata != var.sqldata && *var.eff_sqlind != sqlNull)
 			{
-				// A VARYING area starts with the length of the text.
-				auto areaSize = [](const SqlProperties& prop) -> size_t
-				{
-					return prop.sqllen + (prop.sqltype == SQL_VARYING ? sizeof(short) : 0);
-				};
-
-				size_t length = areaSize(var);
-				// The parameter's own area keeps the size it was prepared with.
-				if (var.sqldata >= bufferBegin && var.sqldata < bufferEnd)
-					length = (std::min)(length, areaSize(var.orgSqlProperties));
-
-				memcpy(var.eff_sqldata, var.sqldata, length);
+				memcpy(var.eff_sqldata, var.sqldata, var.sqllen);
 			}
 		}
 	}
@@ -521,8 +507,12 @@ void Sqlda::mapSqlAttributes( IscStatement *stmt )
 	if( !sqlvar.empty() && sqlvar.size() != columnsCount )
 		throw SQLEXCEPTION(RUNTIME_ERROR, "Sqlda::mapSqlAttributes(): incorrect columnsCount");
 
-	sqlvar.clear();		// frees the array attributes of the previous statement
-	sqlvar.resize(columnsCount);
+	if (sqlvar.empty()) {
+		sqlvar.resize(columnsCount);
+	}
+	else {
+		std::fill(sqlvar.begin(), sqlvar.end(), CAttrSqlVar{});
+	}
 
 	ThrowStatusWrapper status( connection->GDS->_status );
 	try
@@ -686,6 +676,13 @@ void Sqlda::print()
 	}
 }
 
+// BINARY(n) and VARBINARY(n) are CHAR(n) and VARCHAR(n) CHARACTER SET OCTETS.
+// CHAR(1) CHARACTER SET OCTETS is used as TINYINT.
+static bool isBinaryText( const SqlProperties *var )
+{
+	return var->sqlsubtype == 1 && ( var->sqltype == SQL_VARYING || ( var->sqltype == SQL_TEXT && var->sqllen != 1 ) );
+}
+
 // Warning!
 // It's hack, for exclude system filed description
 // Return SQLDA for all system field has 31 length 
@@ -697,6 +694,9 @@ void Sqlda::print()
 int Sqlda::getColumnDisplaySize(int index)
 {
 	const SqlProperties *var = describedSqlProperties(index);
+
+	if ( isBinaryText( var ) )
+		return var->sqllen * 2;		// hexadecimal digits
 
 	switch (var->sqltype)
 	{
@@ -758,6 +758,18 @@ int Sqlda::getColumnDisplaySize(int index)
 	return var->sqllen;
 }
 
+// Text is counted in bytes here, and in characters by getColumnDisplaySize() and getPrecision()
+int Sqlda::getOctetLength(int index)
+{
+	const SqlProperties *var = describedSqlProperties(index);
+	const bool tinyint = var->sqltype == SQL_TEXT && var->sqllen == 1 && var->sqlsubtype == 1;
+
+	if ( ( var->sqltype == SQL_TEXT || var->sqltype == SQL_VARYING ) && !tinyint )
+		return var->sqllen;
+
+	return getColumnDisplaySize(index);
+}
+
 const char* Sqlda::getColumnLabel(int index)
 {
 	auto * var = Var(index);
@@ -771,18 +783,7 @@ const char* Sqlda::getColumnName(int index)
 
 int Sqlda::getPrecision(int index)
 {
-	CAttrSqlVar *curVar = Var(index);
-
-	// An INPUT parameter's precision is fixed at prepare time, but the
-	// conversion layer shrinks the live sqlvar's sqllen to the length of
-	// the value it last wrote. Read the prepare-time snapshot so a rebind
-	// does not describe the parameter from that shrunken length; OUTPUT
-	// always uses the live sqlvar and SQL_ARRAY keeps CAttrSqlVar for its
-	// array pointer.
-	const SqlProperties *var =
-		(SqldaDir == SQLDA_INPUT && curVar->sqltype != SQL_ARRAY)
-			? orgVarSqlProperties(index)
-			: curVar;
+	const SqlProperties *var = describedSqlProperties(index);
 
 	switch (var->sqltype)
 	{
@@ -822,7 +823,7 @@ int Sqlda::getPrecision(int index)
 										MAX_QUAD_LENGTH);
 
 	case SQL_ARRAY:	
-		return curVar->array->arrOctetLength;
+		return Var(index)->array->arrOctetLength;
 //		return MAX_ARRAY_LENGTH;
 	
 	case SQL_BLOB:		
@@ -842,42 +843,6 @@ int Sqlda::getPrecision(int index)
 		return var->sqllen / getCharsetSize( var->sqlsubtype );
 
 	return var->sqllen;
-}
-
-int Sqlda::getOctetLength(int index)
-{
-	int realSqlType;
-
-	switch ( getColumnType( index, realSqlType ) )
-	{
-	case JDBC_CHAR:
-	case JDBC_VARCHAR:
-	case JDBC_WCHAR:	// in UTF-16 no character takes more bytes than here
-	case JDBC_WVARCHAR:
-		return describedSqlProperties( index )->sqllen;
-	case JDBC_NUMERIC:
-	case JDBC_DECIMAL:
-		return getPrecision( index ) + 2;	// as text: sign and decimal point
-	case JDBC_BOOLEAN:
-	case JDBC_TINYINT:
-		return 1;
-	case JDBC_SMALLINT:
-		return 2;
-	case JDBC_INTEGER:
-	case JDBC_REAL:
-		return 4;
-	case JDBC_BIGINT:
-	case JDBC_DOUBLE:
-		return 8;
-	case JDBC_DATE:
-		return sizeof ( tagDATE_STRUCT );
-	case JDBC_TIME:
-		return sizeof ( tagTIME_STRUCT );
-	case JDBC_TIMESTAMP:
-		return sizeof ( tagTIMESTAMP_STRUCT );
-	}
-
-	return getPrecision( index );
 }
 
 int Sqlda::getNumPrecRadix(int index)
@@ -945,14 +910,16 @@ int Sqlda::getSqlType(const SqlProperties *var, const CAttrArray *array, int &re
 				    || var->sqlsubtype == 4 ) // UTF8
 			&& !(var->sqllen % getCharsetSize( var->sqlsubtype )) )
 			return (realSqlType = JDBC_WCHAR);
-		return (realSqlType = JDBC_CHAR);
+		realSqlType = JDBC_CHAR;	// how the value is stored
+		return isBinaryText( var ) ? JDBC_BINARY : JDBC_CHAR;
 
 	case SQL_VARYING:
 		if ( ( var->sqlsubtype == 3 // UNICODE_FSS
 				    || var->sqlsubtype == 4 ) // UTF8
 			&& !(var->sqllen % getCharsetSize( var->sqlsubtype )) )
 			return (realSqlType = JDBC_WVARCHAR);
-		return (realSqlType = JDBC_VARCHAR);
+		realSqlType = JDBC_VARCHAR;
+		return isBinaryText( var ) ? JDBC_VARBINARY : JDBC_VARCHAR;
 
 	case SQL_BOOLEAN:
 		return (realSqlType = JDBC_BOOLEAN);
@@ -1009,10 +976,10 @@ const char* Sqlda::getSqlTypeName ( const SqlProperties *var )
 	case SQL_TEXT:
 		if ( var->sqllen == 1 && var->sqlsubtype == 1 )
 			return "TINYINT";
-		return "CHAR";
+		return isBinaryText( var ) ? "BINARY" : "CHAR";
 
 	case SQL_VARYING:
-		return "VARCHAR";
+		return isBinaryText( var ) ? "VARBINARY" : "VARCHAR";
 
 	case SQL_BOOLEAN:
 		return "BOOLEAN";
@@ -1383,7 +1350,7 @@ char * Sqlda::getText (int index, int &len)
 	if( isNull ( index) )
 	{
 		len = 0;
-		return "";
+		return const_cast<char*>( "" );
 	}
 	len = Var(index)->sqllen;
 	return Var(index)->sqldata;
@@ -1395,7 +1362,7 @@ char * Sqlda::getVarying (int index, int &len)
 	if( isNull ( index) )
 	{
 		len = 0;
-		return "";
+		return const_cast<char*>( "" );
 	}
 	auto * buf = Var(index)->sqldata;
 	len = *(short*)buf;

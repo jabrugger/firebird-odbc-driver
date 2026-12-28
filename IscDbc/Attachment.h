@@ -25,7 +25,11 @@
 #if !defined(_ATTACHMENT_H_)
 #define _ATTACHMENT_H_
 
+#include "Mutex.h"
+
 namespace IscDbcLibrary {
+
+using namespace classMutex;
 
 class Properties;
 
@@ -43,7 +47,6 @@ public:
 	int release();
 	void addRef();
 	void loadClientLiblary( Properties *properties );
-	bool isFirebirdVer2_0(){ return majorFb == 2; }
 	void createDatabase(const char *dbName, Properties *properties);
 	void openDatabase(const char * dbName, Properties * properties);
 	Attachment();
@@ -70,6 +73,7 @@ public:
 	int			versionFb;
 	int			charsetCode;
 	int			pageSize;
+	bool		overNetwork;	// not the embedded engine
 	int			connectionTimeout;
 	int			serverBaseLevel;	
 	int			databaseDialect;
@@ -83,6 +87,8 @@ public:
 	int			useCount;
 	bool		admin;
 	bool		isRoles;
+	bool		preparedFirstUse;	// see Attachment.cpp
+	Mutex		mutex;
 };
 
 inline

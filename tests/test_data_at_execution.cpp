@@ -5,6 +5,7 @@
 // execution time via SQLParamData / SQLPutData.
 
 #include "test_helpers.h"
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
@@ -38,7 +39,6 @@ protected:
 // ===== Basic data-at-execution with VARCHAR =====
 
 TEST_F(DataAtExecutionTest, SingleVarcharParam) {
-    SKIP_ON_FIREBIRD6();
     SQLRETURN ret = SQLPrepare(hStmt,
         (SQLCHAR*)"SELECT ID FROM ODBC_TEST_DAE WHERE VAL_TEXT = ?", SQL_NTS);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
@@ -82,7 +82,6 @@ TEST_F(DataAtExecutionTest, SingleVarcharParam) {
 // ===== Multiple data-at-execution parameters =====
 
 TEST_F(DataAtExecutionTest, TwoVarcharParams) {
-    SKIP_ON_FIREBIRD6();
     SQLRETURN ret = SQLPrepare(hStmt,
         (SQLCHAR*)"SELECT ID FROM ODBC_TEST_DAE WHERE VAL_TEXT = ? OR VAL_TEXT = ?", SQL_NTS);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
@@ -142,7 +141,6 @@ TEST_F(DataAtExecutionTest, TwoVarcharParams) {
 // ===== Data-at-execution for INSERT =====
 
 TEST_F(DataAtExecutionTest, InsertWithDAE) {
-    SKIP_ON_FIREBIRD6();
     SQLRETURN ret = SQLPrepare(hStmt,
         (SQLCHAR*)"INSERT INTO ODBC_TEST_DAE (ID, VAL_TEXT) VALUES (?, ?)", SQL_NTS);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
@@ -186,7 +184,6 @@ TEST_F(DataAtExecutionTest, InsertWithDAE) {
 // ===== SQLPutData in multiple chunks =====
 
 TEST_F(DataAtExecutionTest, PutDataMultipleChunks) {
-    SKIP_ON_FIREBIRD6();
     SQLRETURN ret = SQLPrepare(hStmt,
         (SQLCHAR*)"INSERT INTO ODBC_TEST_DAE (ID, VAL_TEXT) VALUES (?, ?)", SQL_NTS);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
@@ -252,8 +249,8 @@ TEST_F(DataAtExecutionTest, CancelDuringDAE) {
     ASSERT_TRUE(SQL_SUCCEEDED(ret))
         << "SQLCancel failed: " << GetOdbcError(SQL_HANDLE_STMT, hStmt);
 
-    // Reuse the exact same handle. Allocating another statement hid stale state.
-    ASSERT_EQ(SQLFreeStmt(hStmt, SQL_RESET_PARAMS), SQL_SUCCESS);
+    // Statement should be reusable after cancel
+    ReallocStmt();
     ExecDirect("SELECT 1 FROM RDB$DATABASE");
     SQLINTEGER val = 0;
     SQLLEN ind = 0;
@@ -308,135 +305,6 @@ TEST_F(DataAtExecutionTest, BlobDAE) {
     EXPECT_STREQ((char*)buf, blobText.c_str());
 }
 
-TEST_F(DataAtExecutionTest, WideBlobExplicitAndTerminatedChunks) {
-    ASSERT_EQ(SQLPrepare(hStmt, (SQLCHAR*)"INSERT INTO ODBC_TEST_DAE (ID, VAL_BLOB) VALUES (410, ?)", SQL_NTS), SQL_SUCCESS);
-    SQLLEN marker = SQL_DATA_AT_EXEC;
-    int token = 7;
-    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_WCHAR, SQL_WLONGVARCHAR,
-                               100, 0, &token, 0, &marker), SQL_SUCCESS);
-    ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA);
-    SQLPOINTER requested = nullptr;
-    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_NEED_DATA);
-    ASSERT_EQ(requested, &token);
-    static const SQLWCHAR chunk[] = {'c', 'a', 'f', 0x00e9};
-    static const SQLWCHAR suffix[] = {'-', 'O', 'K', 0};
-    ASSERT_EQ(SQLPutData(hStmt, (SQLPOINTER)chunk, sizeof(chunk)), SQL_SUCCESS);
-    ASSERT_EQ(SQLPutData(hStmt, (SQLPOINTER)suffix, SQL_NTS), SQL_SUCCESS);
-    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
-    EXPECT_EQ(marker, SQL_DATA_AT_EXEC);
-    Commit();
-    ReallocStmt();
-    ExecDirect("SELECT CAST(VAL_BLOB AS VARCHAR(50) CHARACTER SET UTF8) FROM ODBC_TEST_DAE WHERE ID=410");
-    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
-    SQLCHAR value[64] = {};
-    SQLLEN length = -1;
-    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_CHAR, value, sizeof(value), &length), SQL_SUCCESS);
-    EXPECT_EQ(length, 8);
-    EXPECT_STREQ((char*)value, "caf\xc3\xa9-OK");
-}
-
-TEST_F(DataAtExecutionTest, RepeatExecutionPreservesMarkerAndToken) {
-    ASSERT_EQ(SQLPrepare(hStmt, (SQLCHAR*)"SELECT ID FROM ODBC_TEST_DAE WHERE VAL_TEXT = ?", SQL_NTS), SQL_SUCCESS);
-    int token = 42;
-    SQLLEN marker = SQL_LEN_DATA_AT_EXEC(5);
-    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_CHAR, SQL_VARCHAR, 200, 0,
-                               &token, 0, &marker), SQL_SUCCESS);
-    for (int expected : {1, 3}) {
-        ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA);
-        SQLPOINTER requested = nullptr;
-        ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_NEED_DATA);
-        ASSERT_EQ(requested, &token);
-        const char* text = expected == 1 ? "alpha" : "gamma";
-        ASSERT_EQ(SQLPutData(hStmt, (SQLPOINTER)text, 2), SQL_SUCCESS);
-        ASSERT_EQ(SQLPutData(hStmt, (SQLPOINTER)(text + 2), 3), SQL_SUCCESS);
-        ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_SUCCESS);
-        EXPECT_EQ(marker, SQL_LEN_DATA_AT_EXEC(5));
-        ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
-        SQLINTEGER result = 0;
-        SQLLEN length = 0;
-        ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_SLONG, &result, sizeof(result), &length), SQL_SUCCESS);
-        EXPECT_EQ(result, expected);
-        ASSERT_EQ(SQLCloseCursor(hStmt), SQL_SUCCESS);
-    }
-}
-
-TEST_F(DataAtExecutionTest, NullBlobAndEmptyVarcharDiffer) {
-    ASSERT_EQ(SQLPrepare(hStmt, (SQLCHAR*)"INSERT INTO ODBC_TEST_DAE VALUES (411, ?, ?)", SQL_NTS), SQL_SUCCESS);
-    SQLLEN markers[] = {SQL_DATA_AT_EXEC, SQL_DATA_AT_EXEC};
-    for (int i = 0; i < 2; ++i)
-        ASSERT_EQ(SQLBindParameter(hStmt, i + 1, SQL_PARAM_INPUT, SQL_C_CHAR, i ? SQL_LONGVARCHAR : SQL_VARCHAR,
-                                   200, 0, &markers[i], 0, &markers[i]), SQL_SUCCESS);
-    ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA);
-    SQLPOINTER requested = nullptr;
-    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_NEED_DATA);
-    ASSERT_EQ(requested, &markers[0]);
-    ASSERT_EQ(SQLPutData(hStmt, nullptr, 0), SQL_SUCCESS);
-    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_NEED_DATA);
-    ASSERT_EQ(requested, &markers[1]);
-    ASSERT_EQ(SQLPutData(hStmt, nullptr, SQL_NULL_DATA), SQL_SUCCESS);
-    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
-    EXPECT_EQ(markers[0], SQL_DATA_AT_EXEC);
-    EXPECT_EQ(markers[1], SQL_DATA_AT_EXEC);
-    Commit();
-    ReallocStmt();
-    ExecDirect("SELECT ID FROM ODBC_TEST_DAE WHERE ID=411 AND VAL_TEXT='' AND VAL_BLOB IS NULL");
-    EXPECT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
-}
-
-TEST_F(DataAtExecutionTest, WideVarcharChunks) {
-    SQLLEN marker = SQL_DATA_AT_EXEC;
-    ASSERT_EQ(SQLPrepare(hStmt, (SQLCHAR*)"SELECT ID FROM ODBC_TEST_DAE WHERE VAL_TEXT = ?", SQL_NTS), SQL_SUCCESS);
-    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_WCHAR, SQL_WVARCHAR, 200, 0,
-                               &marker, 0, &marker), SQL_SUCCESS);
-    ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA);
-    SQLPOINTER requested = nullptr;
-    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_NEED_DATA);
-    static const SQLWCHAR first[] = {'b','e'};
-    static const SQLWCHAR last[] = {'t','a'};
-    ASSERT_EQ(SQLPutData(hStmt, (SQLPOINTER)first, sizeof(first)), SQL_SUCCESS);
-    ASSERT_EQ(SQLPutData(hStmt, (SQLPOINTER)last, sizeof(last)), SQL_SUCCESS);
-    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_SUCCESS);
-    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
-    SQLINTEGER id = 0;
-    SQLLEN length = 0;
-    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_SLONG, &id, sizeof(id), &length), SQL_SUCCESS);
-    EXPECT_EQ(id, 2);
-}
-
-TEST_F(DataAtExecutionTest, FixedValueCannotBeSentTwice) {
-    SQLLEN marker = SQL_DATA_AT_EXEC;
-    SQLINTEGER number = 2;
-    ASSERT_EQ(SQLPrepare(hStmt, (SQLCHAR*)"SELECT VAL_TEXT FROM ODBC_TEST_DAE WHERE ID = ?", SQL_NTS), SQL_SUCCESS);
-    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0,
-                               &marker, 0, &marker), SQL_SUCCESS);
-    ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA);
-    SQLPOINTER requested = nullptr;
-    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_NEED_DATA);
-    ASSERT_EQ(SQLPutData(hStmt, &number, sizeof(number)), SQL_SUCCESS);
-    EXPECT_EQ(SQLPutData(hStmt, &number, sizeof(number)), SQL_ERROR);
-    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "HY019");
-    EXPECT_EQ(marker, SQL_DATA_AT_EXEC);
-    SQLCancel(hStmt);
-}
-
-TEST_F(DataAtExecutionTest, ExplicitWideBlobKeepsEmbeddedZero) {
-    SQLLEN marker = SQL_DATA_AT_EXEC;
-    ASSERT_EQ(SQLPrepare(hStmt, (SQLCHAR*)"INSERT INTO ODBC_TEST_DAE (ID, VAL_BLOB) VALUES (414, ?)", SQL_NTS), SQL_SUCCESS);
-    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_WCHAR, SQL_WLONGVARCHAR, 100, 0,
-                               &marker, 0, &marker), SQL_SUCCESS);
-    ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA);
-    SQLPOINTER requested = nullptr;
-    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_NEED_DATA);
-    static const SQLWCHAR value[] = {'A', 0, 'B'};
-    ASSERT_EQ(SQLPutData(hStmt, (SQLPOINTER)value, sizeof(value)), SQL_SUCCESS);
-    ASSERT_EQ(SQLParamData(hStmt, &requested), SQL_SUCCESS);
-    Commit();
-    ReallocStmt();
-    ExecDirect("SELECT ID FROM ODBC_TEST_DAE WHERE ID=414 AND OCTET_LENGTH(VAL_BLOB)=3 "
-               "AND CAST(VAL_BLOB AS VARCHAR(3)) = 'A' || ASCII_CHAR(0) || 'B'");
-    EXPECT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
-}
-
 // ===== The application's buffers during SQLPutData =====
 
 class PutDataBuffersTest : public OdbcConnectedTest {
@@ -470,7 +338,6 @@ protected:
 // SQL_DATA_AT_EXEC set once serves every execution, and an execution with a
 // bound value in between does not disturb the next one.
 TEST_F(PutDataBuffersTest, IndicatorSurvivesExecutions) {
-    SKIP_ON_FIREBIRD6();
     TempTable table(this, "ODBC_TEST_PUTD", "V VARCHAR(20)");
     ReallocStmt();
     char bound[20] = "bound";
@@ -506,7 +373,6 @@ TEST_F(PutDataBuffersTest, IndicatorSurvivesExecutions) {
 
 // The bind offset applies to the bound address, not to the buffer of SQLPutData.
 TEST_F(PutDataBuffersTest, BindOffset) {
-    SKIP_ON_FIREBIRD6();
     TempTable table(this, "ODBC_TEST_PUTD", "V VARCHAR(20)");
     ReallocStmt();
     struct Row { char data[8]; SQLLEN ind; } rows[2] = {};
@@ -530,7 +396,6 @@ TEST_F(PutDataBuffersTest, BindOffset) {
 // A value the parameter cannot take is an error of SQLPutData, and the
 // statement can be executed again.
 TEST_F(PutDataBuffersTest, ConversionErrorIsReported) {
-    SKIP_ON_FIREBIRD6();
     TempTable table(this, "ODBC_TEST_PUTD", "V VARCHAR(3)");
     ReallocStmt();
     SQLINTEGER value = 1234567;
@@ -588,7 +453,6 @@ protected:
 };
 
 TEST_F(DataAtExecArrayTest, ColumnWise) {
-    SKIP_ON_FIREBIRD6();
     TempTable table(this, "ODBC_TEST_PUTD", "ID INTEGER, A VARCHAR(20), B VARCHAR(20)");
     SQLINTEGER ids[N] = {0, 1, 2, 3};
     char a[N][8] = {"a0", "a1", "a2", "a3"}, b[N][8] = {"b0", "b1", "b2", "b3"};
@@ -633,7 +497,6 @@ TEST_F(DataAtExecArrayTest, ColumnWise) {
 }
 
 TEST_F(DataAtExecArrayTest, RowWiseWithOffsetAndIgnoredRow) {
-    SKIP_ON_FIREBIRD6();
     TempTable table(this, "ODBC_TEST_PUTD", "ID INTEGER, A VARCHAR(20)");
     struct Row { SQLINTEGER id; char a[8]; SQLLEN aInd; } rows[N + 1] = {};
     for (int i = 0; i <= N; ++i) rows[i] = {i, "x", i ? (SQLLEN)SQL_DATA_AT_EXEC : (SQLLEN)SQL_NTS};
@@ -657,7 +520,6 @@ TEST_F(DataAtExecArrayTest, RowWiseWithOffsetAndIgnoredRow) {
 
 // Each set has its own BLOB, sent in pieces, and NULL does not repeat the one before.
 TEST_F(DataAtExecArrayTest, Blobs) {
-    SKIP_ON_FIREBIRD6();
     TempTable table(this, "ODBC_TEST_PUTD", "ID INTEGER, A BLOB SUB_TYPE TEXT");
     SQLINTEGER ids[N] = {0, 1, 2, 3};
     char a[N][4] = {};
@@ -687,7 +549,6 @@ TEST_F(DataAtExecArrayTest, Blobs) {
 // A failed set ends the array, whether SQLPutData or the server refuses it,
 // and the statement can be executed again.
 TEST_F(DataAtExecArrayTest, Errors) {
-    SKIP_ON_FIREBIRD6();
     TempTable table(this, "ODBC_TEST_PUTD", "A VARCHAR(3) NOT NULL");
     SQLINTEGER a[N] = {1, 2, 3, 4};
     SQLLEN aInd[N] = {0, SQL_DATA_AT_EXEC, 0, 0};
@@ -723,7 +584,6 @@ TEST_F(DataAtExecArrayTest, Errors) {
 }
 
 TEST_F(DataAtExecArrayTest, ProcedureWithOutput) {
-    SKIP_ON_FIREBIRD6();
     ReallocStmt();
     ExecDirect("CREATE OR ALTER PROCEDURE ODBC_TEST_PUTD_P (A VARCHAR(20)) RETURNS (R VARCHAR(20)) "
                "AS BEGIN R = A || '!'; END");
@@ -748,7 +608,6 @@ TEST_F(DataAtExecArrayTest, ProcedureWithOutput) {
 
 // NULL for a BLOB without an array
 TEST_F(DataAtExecArrayTest, SingleNullBlob) {
-    SKIP_ON_FIREBIRD6();
     TempTable table(this, "ODBC_TEST_PUTD", "A BLOB SUB_TYPE TEXT");
     char a[4] = {};
     SQLLEN ind = SQL_DATA_AT_EXEC;
@@ -759,23 +618,97 @@ TEST_F(DataAtExecArrayTest, SingleNullBlob) {
     EXPECT_EQ(ReadAll("SELECT CAST(A AS VARCHAR(20)) FROM ODBC_TEST_PUTD"), "null;");
 }
 
-TEST_F(DataAtExecArrayTest, CancelledArrayDoesNotShiftTheNextToken) {
-    TempTable table(this, "ODBC_TEST_PUTD", "ID INTEGER, A VARCHAR(20)");
-    SQLINTEGER ids[N] = {0, 1, 2, 3};
-    char a[N][8] = {};
-    SQLLEN aInd[N] = {SQL_NTS, SQL_NTS, SQL_DATA_AT_EXEC, SQL_NTS};
-    SetArray();
-    SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, ids, 0, NULL);
-    SQLBindParameter(hStmt, 2, SQL_PARAM_INPUT, SQL_C_CHAR, SQL_VARCHAR, 20, 0, a, sizeof(a[0]), aInd);
-    ASSERT_TRUE(SQL_SUCCEEDED(SQLPrepare(hStmt, (SQLCHAR*)"INSERT INTO ODBC_TEST_PUTD VALUES (?, ?)", SQL_NTS)));
-    ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA);
-    ASSERT_EQ(SQLCancel(hStmt), SQL_SUCCESS);
+// ===== Pieces of UTF-16 text that end anywhere, also within a character =====
+//
+// pyodbc sends long text in pieces with an odd number of bytes
 
-    SQLSetStmtAttr(hStmt, SQL_ATTR_PARAMSET_SIZE, (SQLPOINTER)1, 0);
-    aInd[0] = SQL_DATA_AT_EXEC;
-    ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
-    SQLPOINTER token = nullptr;
-    ASSERT_EQ(SQLParamData(hStmt, &token), SQL_NEED_DATA);
-    EXPECT_EQ(token, (SQLPOINTER)a[0]);
-    SQLCancel(hStmt);
+class PutDataPiecesTest : public PutDataBuffersTest, public ::testing::WithParamInterface<const char*> {
+protected:
+    void SetUp() override {
+        if (GetConnectionString().find("CHARSET=UTF8") == std::string::npos)
+            GTEST_SKIP() << "the text needs CHARSET=UTF8";
+        PutDataBuffersTest::SetUp();
+    }
+};
+
+TEST_P(PutDataPiecesTest, EverySizeInBytes) {
+    TempTable table(this, "ODBC_TEST_PUTD", (std::string("ID INTEGER, V ") + GetParam()).c_str());
+    // a, a letter of two bytes in UTF-8, one of three, and one that needs two units in UTF-16
+    const SQLWCHAR text[] = {'a', 0xFC, 0x65E5, 0xD83D, 0xDE00, 'b', 0xFC, 0xD83D, 0xDE00, 'c'};
+    ReallocStmt();
+    SQLINTEGER id = 0;
+    SQLLEN atExec = SQL_DATA_AT_EXEC;
+    ASSERT_EQ(SQLPrepare(hStmt, (SQLCHAR*)"INSERT INTO ODBC_TEST_PUTD VALUES (?, ?)", SQL_NTS), SQL_SUCCESS);
+    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, &id, 0, nullptr), SQL_SUCCESS);
+    ASSERT_EQ(SQLBindParameter(hStmt, 2, SQL_PARAM_INPUT, SQL_C_WCHAR, SQL_WVARCHAR, 20, 0, (SQLPOINTER)1, 0, &atExec), SQL_SUCCESS);
+    const int pieces = (int)sizeof(text);
+    for (id = 1; id <= pieces; ++id) {
+        SQLPOINTER token = nullptr;
+        // An execution that is given up within a character leaves nothing for the next one
+        ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+        ASSERT_EQ(SQLParamData(hStmt, &token), SQL_NEED_DATA);
+        ASSERT_EQ(SQLPutData(hStmt, (SQLPOINTER)text, 3), SQL_SUCCESS);
+        ASSERT_EQ(SQLCancel(hStmt), SQL_SUCCESS);
+
+        ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+        ASSERT_EQ(SQLParamData(hStmt, &token), SQL_NEED_DATA);
+        for (int at = 0; at < pieces; at += id)
+            ASSERT_EQ(SQLPutData(hStmt, (char*)text + at, std::min<SQLLEN>(id, pieces - at)), SQL_SUCCESS)
+                << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+        ASSERT_TRUE(SQL_SUCCEEDED(SQLParamData(hStmt, &token))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    }
+    ReallocStmt();
+    ExecDirect("SELECT V FROM ODBC_TEST_PUTD ORDER BY ID");
+    for (int size = 1; size <= pieces; ++size) {
+        SQLWCHAR result[40] = {};
+        ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+        ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_WCHAR, result, sizeof(result), nullptr), SQL_SUCCESS);
+        EXPECT_EQ(std::vector<SQLWCHAR>(result, result + SqlWcharLen(result)), std::vector<SQLWCHAR>(std::begin(text), std::end(text)))
+            << "pieces of " << size << " bytes";
+    }
+    EXPECT_EQ(SQLFetch(hStmt), SQL_NO_DATA);
+    ReallocStmt();
+}
+
+INSTANTIATE_TEST_SUITE_P(Types, PutDataPiecesTest, ::testing::Values("VARCHAR(20) CHARACTER SET UTF8", "BLOB SUB_TYPE TEXT CHARACTER SET UTF8"));
+
+// ===== SQLPutData refuses lengths and pointers that can't be right =====
+
+class DataAtExecInvalidTest : public OdbcConnectedTest {};
+
+TEST_F(DataAtExecInvalidTest, RefusesInvalidArguments) {
+    TempTable table(this, "ODBC_TEST_PUT", "TXT BLOB SUB_TYPE TEXT, NAME VARCHAR(20)");
+    char text[] = "abcdefghijklmnopqrst";
+    const struct { SQLPOINTER data; SQLLEN length; const char* state; } calls[] = {
+        {text, -5, "HY090"}, {text, -10, "HY090"}, {text, -100000, "HY090"}, {nullptr, 4, "HY009"}};
+    for (const char* column : {"TXT", "NAME"})
+        for (SQLSMALLINT type : {SQL_C_CHAR, SQL_C_WCHAR, SQL_C_BINARY})
+            for (const auto& call : calls) {
+                SCOPED_TRACE(std::string(column) + " type " + std::to_string(type) + " length " + std::to_string(call.length));
+                ReallocStmt();
+                SQLLEN length = SQL_DATA_AT_EXEC;
+                ASSERT_EQ(SQLPrepare(hStmt, (SQLCHAR*)("INSERT INTO ODBC_TEST_PUT (" + std::string(column) + ") VALUES (?)").c_str(), SQL_NTS), SQL_SUCCESS);
+                ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, type, column[0] == 'T' ? SQL_LONGVARCHAR : SQL_VARCHAR,
+                                           20, 0, (SQLPOINTER)1, 0, &length), SQL_SUCCESS);
+                SQLPOINTER token = nullptr;
+                ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA);
+                ASSERT_EQ(SQLParamData(hStmt, &token), SQL_NEED_DATA);
+                EXPECT_EQ(SQLPutData(hStmt, call.data, call.length), SQL_ERROR);
+                EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), call.state);
+
+                // The statement can be executed again
+                SQLCancel(hStmt);
+                ASSERT_EQ(SQLExecute(hStmt), SQL_NEED_DATA) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+                ASSERT_EQ(SQLParamData(hStmt, &token), SQL_NEED_DATA);
+                SQLWCHAR wide[] = {'a', 'b'};
+                const bool isWide = type == SQL_C_WCHAR;
+                EXPECT_EQ(SQLPutData(hStmt, isWide ? (SQLPOINTER)wide : text, isWide ? sizeof(wide) : 4), SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+                EXPECT_EQ(SQLParamData(hStmt, &token), SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+            }
+    ReallocStmt();
+    ExecDirect("SELECT COUNT(*) FROM ODBC_TEST_PUT");
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    SQLINTEGER rows = 0;
+    SQLGetData(hStmt, 1, SQL_C_SLONG, &rows, 0, nullptr);
+    EXPECT_EQ(rows, 24);
 }

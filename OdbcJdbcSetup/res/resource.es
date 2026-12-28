@@ -1,16 +1,16 @@
  0x040a , 
 {
 IDS_DLG_TITLE_SETUP, // "Firebird ODBC Setup"
-	"Configuraci贸n de ODBC Firebird"
+	"Configuraci髇 de ODBC Firebird"
 ,
 IDS_BUTTON_FIND_FILE, // "Browse"
-	"Examinar"
+	"Explorar"
 ,
 IDS_CHECK_READ, // "read (default write)"
-	"Solo lectura"
+	"Lectura (predeterminado: Escritura)"
 ,
 IDS_CHECK_NOWAIT, // "nowait (default wait)"
-	"No esperar los bloqueos"
+	"No esperar (predeterminado: Esperar)"
 ,
 IDS_BUTTON_OK, // "OK"
 	"Aceptar"
@@ -19,19 +19,19 @@ IDS_BUTTON_CANCEL, // "Cancel"
 	"Cancelar"
 ,
 IDS_STATIC_DSN, // "Data Source Name (DSN)"
-	"Nombre del origen de datos (DSN)"
+	"Nombre de Origen de Datos (DSN)"
 ,
 IDS_STATIC_DESCRIPTION, // "Description"
-	"Descripci贸n"
+	"Descripci髇"
 ,
 IDS_STATIC_DATABASE, // "Database"
-	"Base de datos"
+	"Base de Datos"
 ,
 IDS_STATIC_ACCOUNT, // "Database Account"
-	"Usuario"
+	"Cuenta de Base de Datos"
 ,
 IDS_STATIC_PASSWORD, // "Password"
-	"Contrase帽a"
+	"Contrase馻"
 ,
 IDS_STATIC_DRIVER, // "Driver"
 	"Controlador"
@@ -40,7 +40,7 @@ IDS_STATIC_ROLE, // "Role"
 	"Rol"
 ,
 IDS_STATIC_CHARSET, // "Character Set"
-	"Juego de caracteres"
+	"Set de Caracteres"
 ,
 IDS_GROUPBOX_OPTIONS, // "Options"
 	"Opciones"
@@ -49,25 +49,25 @@ IDS_GROUPBOX_INIT_TRANSACTION, // "Initializing transaction"
 	"Transacciones"
 ,
 IDS_STATIC_CLIENT, // "Client"
-	"Biblioteca cliente (opcional)"
+	"Cliente"
 ,
 IDS_GROUPBOX_DIALECT, // "Dialect"
 	"Dialecto"
 ,
 IDS_GROUPBOX_EXT_PROPERTY, // "Extended identifier properties"
-	"Identificadores"
+	"Propiedades extendidas de Identificadores"
 ,
 IDS_CHECK_QUOTED, // "quoted identifiers"
-	"Permitir identificadores entre comillas"
+	"Identificadores delimitados por comillas"
 ,
 IDS_CHECK_SENSITIVE, // "sensitive identifier"
-	"Distinguir may煤sculas y min煤sculas" 
+	"Identificador sensible a may鷖c./min鷖c." 
 ,
 IDS_CHECK_AUTOQUOTED, // "autoquoted identifier"
-	"Poner las comillas autom谩ticamente"
+	"Identificador delimitado autom醫icamente por comillas"
 ,
 IDS_BUTTON_TEST_CONNECTION, // "Test connection"
-	"Probar conexi贸n"
+	"Probar conexi髇"
 ,
 IDS_BUTTON_HELP_ODBC, // "Help"
 	"Ayuda"
@@ -79,10 +79,10 @@ IDS_DLG_TITLE_FINDFILE_CLIENT, // "Select Firebird client"
 	"Seleccionar cliente Firebird"
 ,
 IDS_MESSAGE_01, // "Connection successful!"
-	"隆Conexi贸n satisfactoria!"
+	"onexi髇 satisfactoria!"
 ,
 IDS_MESSAGE_02, // "Connection failed!"
-	"隆Conexi贸n fallida!"
+	"onexi髇 fallida!"
 ,
 IDS_ERROR_MESSAGE_01, // "Unable to connect to data source: library '%s' failed to load"
 	"Imposible conectar al origen de datos: no se pudo cargar la biblioteca '%s'"
@@ -91,31 +91,31 @@ IDS_ERROR_MESSAGE_02, // "Unable to connect to data source %s: can't find entryp
 	"Imposible conectar al origen de datos %s: no se pudo encontrar el punto de entrada 'createConnection'"
 ,
 IDS_ERROR_MESSAGE_03, // " Unable to load %s Library : can't find ver. %s "
-	" No se pudo cargar la biblioteca %s: imposible encontrar la versi贸n %s "
+	" No se pudo cargar la biblioteca %s: imposible encontrar la versi髇 %s "
 ,
 IDS_ERROR_MESSAGE_04, // "Invalid driver name"
-	"Nombre de controlador no v谩lido"
+	"Nombre de controlador no v醠ido"
 ,
 IDS_ERROR_MESSAGE_05, // "Install Driver Failed"
-	"La instalaci贸n del controlador ha fallado"
+	"La instalaci髇 del controlador ha fallado"
 ,
 IDS_ERROR_MESSAGE_06, // " ERROR!\nPlease, use regsvr32.exe .\\OdbcFb.dll"
-	" 隆ERROR!\n Por favor utilice regsvr32.exe .\\OdbcFb.dll"
+	" RROR!\n Por favor utilice regsvr32.exe .\\OdbcFb.dll"
 ,
 IDS_ERROR_MESSAGE_07, // "Config Install"
-	"Configuraci贸n de Instalaci贸n"
+	"Configuraci髇 de Instalaci髇"
 ,
 IDS_ERROR_MESSAGE_08, // "Config Uninstall"
-	"Configuraci贸n de Desinstalaci贸n"
+	"Configuraci髇 de Desinstalaci髇"
 ,
 IDS_ERROR_MESSAGE_09, // "Uninstall Driver"
 	"Desinstalar Controlador"
 ,
 IDS_ERROR_MESSAGE_10, // "GetSystemDirectory"
-	"Error al utilizar la funci贸n GetSystemDirectory"
+	"Error al utilizar la funci髇 GetSystemDirectory"
 ,
 IDS_ERROR_MESSAGE_11, // "DeleteFile"
-	"Error al utilizar la funci贸n DeleteFile"
+	"Error al utilizar la funci髇 DeleteFile"
 ,
 IDS_ERROR_MESSAGE_12, // "Format message failed %d\n"
 	"Formateo de mensaje fallido: %d\n"
@@ -127,16 +127,19 @@ IDS_ERROR_MESSAGE_14, // "%s (%s) failed with %d\n%s\n"
 	"%s (%s). Motivo: %d\n%s\n"
 ,
 IDS_ERROR_MESSAGE_15, // "CopyFile"
-	"Error al utilizar la funci贸n CopyFile"
+	"Error al utilizar la funci髇 CopyFile"
+,
+IDS_ERROR_MESSAGE_16, // "Disk full"
+	"Disco lleno"
 ,
 IDS_ERROR_MESSAGE_17, // "Config DSN"
 	"Config DSN"
 ,
 IDS_ERROR_MESSAGE_18, // "Invalid characters are included in the data source name: []{}(),;?*=!@\\"
-	"Caracteres no v谩lidos en el nombre del origen de datos: []{}(),;?*=!@\\"
+	"Caracteres no v醠idos en el nombre del origen de datos: []{}(),;?*=!@\\"
 ,
 IDS_ERROR_MESSAGE_19, // "Create database '%s' failed"
-	"Ha fallado la creaci贸n de la base de datos '%s'"
+	"Ha fallado la creaci髇 de la base de datos '%s'"
 ,
 IDS_ERROR_MESSAGE_20, // "Open database '%s' failed"
 	"No fue posible abrir la base de datos '%s'"
@@ -145,29 +148,26 @@ IDS_BUTTON_SERVICES, // "Services"
 	"Servicios"
 ,
 IDS_USESCHEMA_NULL, // "Set null field SCHEMA"
-	"Dejar vac铆o el esquema"
+	"Definir como nulo el campo SCHEMA"
 ,
 IDS_USESCHEMA_DEL, // "Remove SCHEMA from SQL query"
-	"Quitar el esquema del SQL"
+	"Remover SCHEMA de consulta SQL"
 ,
 IDS_USESCHEMA_FULL, // "Use full SCHEMA"
-	"Usar el esquema"
+	"Usar SCHEMA completo"
 ,
 IDS_STATIC_LOCKTIMEOUT, // "lock timeout"
-	"Espera m谩xima, en segundos"
+	"Lock timeout"
 ,
 IDS_CHECK_SFTHREAD, // "safe thread"
-	"Seguro con hilos (recomendado)"
+	"Thread-Safe"
 ,
 IDS_BUTTON_CLOSE,
 	""
 ,
 IDS_CHECK_COMPAT_MODE,
-	"Compatibilidad con tipos de Firebird 4+"
+	"Habilitar el modo de compatibilidad FB4+"
 ,
 IDS_CHECK_WIRE_COMPRESSION,
-	"Comprimir el tr谩fico de red"
-,
-IDS_CHECK_COMPAT_ON, // "Enabled"
-	"Activada"
+	"Habilitar la compresion"
 }

@@ -47,8 +47,6 @@
 #include <exception>
 #include <time.h>
 #include <locale.h>
-#include <stdexcept>
-#include <vector>
 #include <string.h>
 #include "IscDbc.h"
 #include "EnvShare.h"
@@ -66,13 +64,12 @@
 #include "Mlist.h"
 #include "SupportFunctions.h"
 #include "../SetupAttributes.h"
-#include "MultibyteConvert.h"
 
 using namespace Firebird;
 
 namespace IscDbcLibrary {
 
-extern thread_local SupportFunctions supportFn;
+extern SupportFunctions supportFn;
 
 extern char charTable [];
 
@@ -140,6 +137,114 @@ IscConnection::~IscConnection()
 		userEvents->release();
 }
 
+// Interrupts what the server is doing for this connection. The thread that
+// waits for the server gets isc_cancelled. This runs in another thread, so it
+// must not use the connection's own status object. Returns false while something
+// runs that must not be interrupted, or not yet.
+bool IscConnection::cancelOperation()
+{
+	std::lock_guard<std::mutex> lock( cancelMutex );
+
+	if ( uninterruptible )
+		return false;
+
+	callCancelled = true;
+
+	// A server that receives the cancel together with the execution never answers the
+	// execution, and the program would wait for ever (Firebird issue #9459). So it gets
+	// some time to receive the execution first, a busy one too.
+	if ( executing && attachment && attachment->overNetwork
+		&& std::chrono::steady_clock::now() - executingSince < std::chrono::milliseconds( 200 ) )
+		return false;
+
+	if ( databaseHandle )
+	{
+		cancelSent = true;
+
+		IStatus* ownStatus = GDS->_master->getStatus();
+		CheckStatusWrapper status( ownStatus );
+		databaseHandle->cancelOperation( &status, fb_cancel_raise );
+		ownStatus->dispose();	// it fails if there is nothing to cancel
+	}
+
+	return true;
+}
+
+// The server doesn't stop anything if the cancel comes between two of its calls, for
+// example between two sets of a parameter array. So this comes before each execution.
+void IscConnection::checkCancelled()
+{
+	{
+		std::lock_guard<std::mutex> lock( cancelMutex );
+		if ( !callCancelled )
+			return;
+	}
+
+	const ISC_STATUS cancelled[] = { isc_arg_gds, isc_cancelled, isc_arg_end };
+	ThrowStatusWrapper status( GDS->_status );
+	status.setErrors( cancelled );
+	THROW_ISC_EXCEPTION( this, (&status) );
+}
+
+IscConnection::Execution::Execution( IscConnection * connect ) : connection( connect )
+{
+	std::lock_guard<std::mutex> lock( connection->cancelMutex );
+	connection->executing = true;
+	connection->executingSince = std::chrono::steady_clock::now();
+}
+
+IscConnection::Execution::~Execution()
+{
+	std::lock_guard<std::mutex> lock( connection->cancelMutex );
+	connection->executing = false;
+}
+
+// The call has ended
+void IscConnection::absorbCancel()
+{
+	{
+		std::lock_guard<std::mutex> lock( cancelMutex );
+		callCancelled = false;
+	}
+	dropCancel();
+}
+
+// The server keeps a cancel that finds nothing to stop, and stops the next call
+// with it. Turning cancels off drops it.
+void IscConnection::dropCancel()
+{
+	{
+		std::lock_guard<std::mutex> lock( cancelMutex );
+		if ( !cancelSent )
+			return;
+		cancelSent = false;
+	}
+
+	if ( databaseHandle )
+	{
+		IStatus* ownStatus = GDS->_master->getStatus();
+		CheckStatusWrapper status( ownStatus );
+		databaseHandle->cancelOperation( &status, fb_cancel_disable );
+		databaseHandle->cancelOperation( &status, fb_cancel_enable );
+		ownStatus->dispose();
+	}
+}
+
+IscConnection::Uninterruptible::Uninterruptible( IscConnection * connect ) : connection( connect )
+{
+	{
+		std::lock_guard<std::mutex> lock( connection->cancelMutex );
+		++connection->uninterruptible;
+	}
+	connection->dropCancel();
+}
+
+IscConnection::Uninterruptible::~Uninterruptible()
+{
+	std::lock_guard<std::mutex> lock( connection->cancelMutex );
+	--connection->uninterruptible;
+}
+
 bool IscConnection::isConnected()
 {
 	return attachment != NULL;
@@ -147,8 +252,8 @@ bool IscConnection::isConnected()
 
 void IscConnection::close()
 {
-	// A failure must not leave the rest of the connection open.
-	std::exception_ptr failure;
+	// Everything is released, then the first error is reported
+	std::exception_ptr error;
 
 	FOR_OBJECTS (IscStatement*, statement, &statements)
 		try
@@ -157,8 +262,8 @@ void IscConnection::close()
 		}
 		catch (...)
 		{
-			if ( !failure )
-				failure = std::current_exception();
+			if ( !error )
+				error = std::current_exception();
 		}
 		statement->freeStatementHandle();
 		statement->connection = NULL; // NOMEY
@@ -166,21 +271,11 @@ void IscConnection::close()
 
 	if ( shareConnected )
 		connectionFromEnvShare();
-	else if ( failure )
-	{
-		try
-		{
-			rollback();
-		}
-		catch (...)
-		{
-		}
-	}
 
 	delete this;
 
-	if ( failure )
-		std::rethrow_exception( failure );
+	if ( error )
+		std::rethrow_exception( error );
 }
 
 PreparedStatement* IscConnection::prepareStatement(const char * sqlString)
@@ -227,12 +322,7 @@ UserEvents* IscConnection::prepareUserEvents( PropertiesEvents *context, callbac
 
 void IscConnection::commit()
 {
-	if ( shareConnected )
-	{
-		environmentShare.commit();
-		return;
-	}
-
+	Uninterruptible protect( this );
 	InfoTransaction	&tr = transactionInfo;
 
 	if ( tr.transactionHandle )
@@ -254,12 +344,7 @@ void IscConnection::commit()
 
 void IscConnection::rollback()
 {
-	if ( shareConnected )
-	{
-		environmentShare.rollback();
-		return;
-	}
-
+	Uninterruptible protect( this );
 	InfoTransaction	&tr = transactionInfo;
 
 	if ( tr.transactionHandle )
@@ -328,6 +413,9 @@ Firebird::ITransaction* IscConnection::startTransaction()
 
     if ( tr.transactionHandle )
         return tr.transactionHandle;
+
+	if ( !databaseHandle )
+		throw SQLEXCEPTION( CONNECTION_ERROR, "There is no database, the connection dropped it" );
 
 	IUtil* utl    = GDS->_master->getUtilInterface();
 	IXpbBuilder* tpb = nullptr;
@@ -556,6 +644,9 @@ int IscConnection::buildParamProcedure ( char *& string, int numInputParam )
 		while ( *ptCh && *ptCh != ')' )
 			ptCh++;
 
+		if ( !*ptCh )
+			return -1;
+
 		memmove(ptSrc, ptCh, strlen(ptCh) + 1 );
 		string = ptSrc + 1;
 
@@ -661,7 +752,7 @@ bool IscConnection::paramTransactionModes( char *& string, short &transFlags, bo
 	return false;
 }
 
-void IscConnection::parseReservingTable( char *& string, char *& tpbBuffer, short transFlags )
+void IscConnection::parseReservingTable( char *& string, char *& tpbBuffer, const char * tpbBufferEnd, short transFlags )
 {
 	char *saveLockMode[256];
 	char *saveLockLevel[256];
@@ -676,8 +767,20 @@ void IscConnection::parseReservingTable( char *& string, char *& tpbBuffer, shor
 	delimiter = delimiter == ' ' || attachment->databaseDialect < 3 ? 0 : delimiter;
 	bool autoQuoted = delimiter && attachment->autoQuotedIdentifier;
 
+	auto addToName = [&]( char c )
+	{
+		// The length of a name is one byte. Behind the name are its lock level and
+		// the two bytes in front of the next one.
+		if ( end - beg >= 255 || end + 4 >= tpbBufferEnd )
+			throw SQLEXCEPTION( SYNTAX_ERROR, "RESERVING has too many or too long table names" );
+		*end++ = c;
+	};
+
 	while ( true )
 	{
+		if ( countTable >= (int)( sizeof( saveLockMode ) / sizeof( *saveLockMode ) ) || beg + 4 >= tpbBufferEnd )
+			throw SQLEXCEPTION( SYNTAX_ERROR, "RESERVING has too many or too long table names" );
+
 		saveLockMode[countTable] = beg - 2;
 		char &lengthTableName = *(beg - 1);
 
@@ -687,7 +790,7 @@ void IscConnection::parseReservingTable( char *& string, char *& tpbBuffer, shor
 		{
 			quote = *ptOut++;
 			while ( *ptOut != '\0' && *ptOut != quote )
-				*end++ = *ptOut++;
+				addToName( *ptOut++ );
 
 			if ( *ptOut == '\0' )
 				throw SQLEXCEPTION( SYNTAX_ERROR, "missing closing quote for identifier" );
@@ -716,14 +819,14 @@ void IscConnection::parseReservingTable( char *& string, char *& tpbBuffer, shor
 			if (mixed)
 			{
 				while ( IS_IDENT( *ptOut ) )
-					*end++ = *ptOut++;
+					addToName( *ptOut++ );
 			}
 			else
 			{
 				while ( IS_IDENT( *ptOut ) )
 				{
 					// UPPER uses the argument two times - therefore the pointer inc is in a separate line
-					*end++ = UPPER( *ptOut );
+					addToName( UPPER( *ptOut ) );
 					ptOut++;
 				}
 			}
@@ -965,7 +1068,7 @@ int IscConnection::buildParamTransaction( char *& string, char boolDeclare )
 	if ( IS_MATCH_EXT( "RESERVING" ) )
 	{
 		transFlags |= TRA_rrl;
-		parseReservingTable( ptOut, text, transFlags );
+		parseReservingTable( ptOut, text, tpbBuffer + sizeof( tpbBuffer ), transFlags );
 	}
 	
 	if ( IS_MATCH_EXT( "USING" ) )
@@ -1035,13 +1138,36 @@ int IscConnection::buildParamTransaction( char *& string, char boolDeclare )
 	return ret;
 }
 
-struct CSchemaIdentifier
+class CSchemaIdentifier
 {
-	char* stringSql = nullptr;
-	bool deleteNode = false;
-	bool quotedNode = false;
-	int begNameNode = 0;
-	short lengthNameNode = 0;
+public:
+	char	*stringSql;
+	bool	deleteNode;
+	bool	quotedNode;
+	int		begNameNode;
+	int		lengthNameNode;
+
+	CSchemaIdentifier()
+	{
+		remove();
+	}
+	void remove()
+	{ 
+		stringSql = NULL;
+		deleteNode = false;
+		quotedNode = false;
+		begNameNode = 0;
+		lengthNameNode = 0;
+	}
+	CSchemaIdentifier & operator =(const CSchemaIdentifier & src)
+	{ 
+		stringSql = src.stringSql;
+		deleteNode = src.deleteNode;
+		quotedNode = src.quotedNode;
+		begNameNode = src.begNameNode;
+		lengthNameNode = src.lengthNameNode;
+		return  *this;
+	}
 };
 
 typedef MList<CSchemaIdentifier> ListSchemaIdentifier;
@@ -1145,15 +1271,12 @@ bool IscConnection::removeSchemaFromSQL( char *strSql, int lenSql, char *strSqlO
 				break;
 
 			case '.':
-				if ( (*ptIn + 1) != '*' )
+				if ( ptIn > beg && (*ptIn + 1) != '*' )
 				{
 					do
 					{
 						bool digit = true;
 						char quoteTmp = 0;
-						if ( ptIn == beg )
-							break; // nothing precedes the dot
-
 						char *pt = ptIn - 1;
 
 						if ( IS_QUOTE( *pt ) )
@@ -1343,16 +1466,60 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 								char * outStatementText, int bufferLength,
 								int * textLength2Ptr)
 {
-	int statysModify = 0;
-	if ( textLength1 < 0 || bufferLength < 0 || (size_t)bufferLength < nativeSqlCapacity( textLength1 ) )
-		throw std::length_error( "Native SQL exceeds translation buffer" );
+	// A copy, because the text is changed on the way and need not be terminated
+	std::string text( inStatementText, textLength1 );
 
-	// The parser looks ahead for a terminator and edits its input, so it works on a
-	// private terminated copy: the caller's text may be neither terminated nor writable.
-	std::vector<char> source( inStatementText, inStatementText + textLength1 );
-	source.resize( source.size() + 16, '\0' );
-	char * ptIn = source.data();
-	char * ptInEnd = ptIn + textLength1;
+	const int statysModify = translateNativeSql( text, outStatementText );
+
+	if ( textLength2Ptr )
+		*textLength2Ptr = statysModify ? (int)strlen( outStatementText ) : textLength1;
+
+	return statysModify;
+}
+
+// For the text after the bracket of {d '...'}, {t '...'} or {ts '...'}: the SQL for the type
+// of the literal. NULL for other text, and if there is no such literal in the dialect.
+// Then only the brackets are removed, and the server gets a string.
+static const char * getLiteralType( const char * text, int dialect )
+{
+	const bool isTimestamp = !strncasecmp( text, "TS", 2 );
+	const bool isDate = !isTimestamp && !strncasecmp( text, "D", 1 );
+
+	if ( !isTimestamp && !isDate && strncasecmp( text, "T", 1 ) )
+		return NULL;
+
+	text += isTimestamp ? 2 : 1;
+	SKIP_WHITE( text );
+
+	if ( *text++ != '\'' )
+		return NULL;
+
+	const size_t length = strspn( text, "0123456789-:. " );
+
+	if ( !length || text[length] != '\'' )
+		return NULL;
+
+	text += length + 1;
+	SKIP_WHITE( text );
+
+	if ( *text != '}' )
+		return NULL;
+
+	if ( isTimestamp )
+		return " TIMESTAMP ";
+
+	if ( dialect < 3 )
+		return isDate ? " TIMESTAMP " : NULL;	// DATE has a time there, and there is no TIME
+
+	return isDate ? " DATE " : " TIME ";
+}
+
+// Returns 0 if the text can stay as it is. Then outStatementText is of no use.
+int IscConnection::translateNativeSql( std::string& text, char * outStatementText )
+{
+	int statysModify = 0;
+	char * ptIn = &text[0];
+	char * ptInEnd = ptIn + text.size();
 	char * ptOut = outStatementText;
 	char * ptEndBracket = NULL;
 	int ignoreBracket = 0;
@@ -1365,17 +1532,18 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 	bool autoRemoveSchemaFromIdentifier = attachment->useSchemaIdentifier == 1;
 	bool autoQuoted = delimiter && attachment->autoQuotedIdentifier;
 
+#pragma FB_COMPILER_MESSAGE("IscConnection::getNativeSql - The temporary decision; FIXME!")
+
 	if ( autoRemoveSchemaFromIdentifier )
 	{
-		statysModify = removeSchemaFromSQL( ptIn, textLength1, ptOut, *textLength2Ptr );
+		int length = 0;
+		statysModify = removeSchemaFromSQL( ptIn, (int)text.size(), ptOut, length );
 
 		if ( statysModify )
 		{
-			textLength1= *textLength2Ptr;
-			source.assign( ptOut, ptOut + textLength1 );
-			source.resize( source.size() + 16, '\0' );
-			ptIn = source.data();
-			ptInEnd = ptIn + textLength1;
+			text.assign( ptOut, length );
+			ptIn = &text[0];
+			ptInEnd = ptIn + text.size();
 		}
 	}
 
@@ -1490,21 +1658,13 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 		*ptOut++ = *ptIn++;
 	}
 
-	if ( statusQuote ) // There is no '"' or '\'' a syntactic mistake
-	{
-		*ptOut = '\0';
-		if ( textLength2Ptr )
-			*textLength2Ptr = (int)( ptOut - outStatementText );
-		return statysModify;
-	}
-
 	*ptOut = '\0';
+
+	if ( statusQuote ) // There is no '"' or '\'' a syntactic mistake
+		return statysModify;
 
 	if ( !ptEndBracket )
 	{
-		if ( textLength2Ptr )
-			*textLength2Ptr = ptOut - outStatementText;
-
 		ptOut = outStatementText;
 
 		SKIP_WHITE ( ptOut );
@@ -1581,9 +1741,6 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 							SKIP_NO_WHITE ( ptOut );
 					}
 				}
-
-				if ( textLength2Ptr )
-					*textLength2Ptr = ptOut - outStatementText;
 			}
 		}
 	}
@@ -1622,22 +1779,15 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 				char * savePtOut;
 
 				const int lenSpase = 18;
-				// Move the arguments to just past the replacement text. The distance is
-				// negative when the source has a lot of white space around CALL.
+
+				// Replaces the text from the bracket to the name, which can be longer or shorter
 				memmove(ptOut + lenSpase, ptIn, strlen(ptIn) + 1 );
 				memset(ptOut, ' ', lenSpase);
 				savePtOut = ptOut;
-				ptIn = ptOut + lenSpase;
 				ptOut += lenSpase;
+				ptIn = ptOut;
 
-				char procedureName[256];
-				char * end = procedureName;
-				const auto appendName = [&]( char c )
-				{
-					if ( end == procedureName + sizeof( procedureName ) - 1 )
-						throw SQLEXCEPTION( SYNTAX_ERROR, "Procedure name too long" );
-					*end++ = c;
-				};
+				std::string procedureName;
 				bool repeatWhile;
 				char quote = 0;
 
@@ -1647,7 +1797,7 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 
 					SKIP_WHITE ( ptIn );
 
-					end = procedureName;
+					procedureName.clear();
 					char *ptTmp = ptIn;
 
 					if ( autoRemoveSchemaFromIdentifier )
@@ -1665,10 +1815,10 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 								if ( quote == *ptIn )
 									break;
 	
-								appendName( *ptIn++ );
+								procedureName += *ptIn++;
 							}
 							else
-								appendName( UPPER(*ptIn) ), ++ptIn;
+								procedureName += UPPER(*ptIn), ++ptIn;
 						}
 
 						if ( quote && quote == *ptIn )
@@ -1693,33 +1843,27 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 						quote = *ptIn++;
 
 						while ( !(IS_END_TOKEN(*ptIn)) )
-							appendName( *ptIn++ );
+							procedureName += *ptIn++;
 
-						if ( end == procedureName )
+						if ( procedureName.empty() || quote != procedureName.back() )
 							return statysModify;
 
-						end--;
-
-						if ( !IS_QUOTE(*end) || quote != *end )
-							return statysModify;
-
+						procedureName.pop_back();
 						quote = 0;
 					}
 					else
 						while ( !(IS_END_TOKEN(*ptIn)) )
-							appendName( UPPER(*ptIn) ), ++ptIn;
+							procedureName += UPPER(*ptIn), ++ptIn;
 
 				} while ( repeatWhile );
 				
-				*end = '\0';
-
 				int numIn, numOut;
 				bool canSelect;
 
-				if ( !getCountInputParamFromProcedure ( procedureName, numIn, numOut, canSelect ) )
+				if ( !getCountInputParamFromProcedure ( procedureName.c_str(), numIn, numOut, canSelect ) )
 				{
 					JString text;
-					text.Format( "Unknown procedure '%s'", procedureName );
+					text.Format( "Unknown procedure '%.255s'", procedureName.c_str() );
 					throw SQLEXCEPTION( SYNTAX_ERROR, text );
 				}
 
@@ -1781,10 +1925,20 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 				ptOut = ptEndBracket;
 
 				// Check 'oj' or 'OJ'
-				if ( !strncmp(ptIn, "oj", 2) || !strncmp(ptIn, "OJ", 2) )
+				if ( !strncasecmp ( ptIn, "OJ", 2 ) )
 					ptIn += 2; // 'oj'
 				else if ( IS_MATCH( ptOut, "INTERVAL" ) )
 					ptIn += 8; // 'INTERVAL'
+				else if ( const char * literalType = getLiteralType( ptIn, getDatabaseDialect() ) )
+				{
+					// {d '2026-01-15'} becomes DATE '2026-01-15'
+					const size_t length = strlen( literalType );
+					ptIn = strchr( ptIn, '\'' );
+					memmove( ptOut + length, ptIn, strlen( ptIn ) + 1 );
+					memcpy( ptOut, literalType, length );
+					ptOut += length;
+					ptIn = ptOut;
+				}
 				else if ( !strncasecmp ( ptOut, "{TS", 3 ) )
 					ptIn += 2; // 'ts'
 				else if ( !strncasecmp ( ptOut, "{D", 2 ) || !strncasecmp ( ptOut, "{T", 2 ) )
@@ -1793,18 +1947,18 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 				{
 					//nothing to do
 				}
+				else if ( !ptIn[0] || !ptIn[1] )
+					return statysModify; // the text ends in the sequence
 				else
 				{
-					// skip 'fn', without stepping over the terminator of a cut-off escape
-					for ( int i = 0; i < 2 && *ptIn; ++i )
-						++ptIn;
+					ptIn += 2; // 'fn'
 //
 // select "FIRST_NAME" from "EMPLOYEE" where { fn UCASE("FIRST_NAME") } = { fn UCASE('robert') }
 // to
 // select "FIRST_NAME" from "EMPLOYEE" where UPPER("FIRST_NAME") = UPPER('robert')
 //
 // ATTENTION! ptIn and ptOut pointer of outStatementText
-					supportFn.translateNativeFunction ( ptIn, ptOut, outStatementText + bufferLength );
+					supportFn.translateNativeFunction ( ptIn, ptOut );
 				}
 
 				int ignoreBr = ignoreBracket;
@@ -1851,6 +2005,9 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 				statysModify = 1;
 			}
 
+			if ( ptEndBracket == outStatementText )
+				break;
+
 			--ptEndBracket; // '{'
 
 			statusQuote = 0;
@@ -1880,9 +2037,6 @@ int IscConnection::getNativeSql (const char * inStatementText, int textLength1,
 			if(*ptEndBracket != '{')
 				ptEndBracket = NULL;
 		}
-
-		if ( textLength2Ptr )
-			*textLength2Ptr = ptOut - outStatementText;
 	}
 
 	return statysModify;
@@ -1925,16 +2079,6 @@ int IscConnection::getConnectionCharsetCode()
 	return attachment->charsetCode;
 }
 
-WCSTOMBS IscConnection::getConnectionWcsToMbs()
-{
-	return adressWcsToMbs( attachment->charsetCode );
-}
-
-MBSTOWCS IscConnection::getConnectionMbsToWcs()
-{
-	return adressMbsToWcs( attachment->charsetCode );
-}
-
 int IscConnection::hasRole(const char * schemaName, const char * roleName)
 {
 	NOT_YET_IMPLEMENTED;
@@ -1970,7 +2114,7 @@ void IscConnection::sqlExecuteCreateDatabase(const char * sqlString)
 	{
 		if( newdb ) newdb->release();
 		const ISC_STATUS * statusVector = error.getStatus()->getErrors();
-		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ) );
+		throw SQLEXCEPTION ( GDS->getSqlCode( statusVector ), statusVector [1], getIscStatusText( error.getStatus() ), GDS->getSqlState( statusVector ) );
 	}
 }
 
@@ -2066,17 +2210,50 @@ JString IscConnection::getIscStatusText(Firebird::IStatus *status)
 
 JString IscConnection::getIscStatusTextLegacy(ISC_STATUS * statusVector)
 {
-	JString text;
-	char buffer[1024];
+	char text[4096], *p = text;
 
-	while ( GDS->_interprete( buffer, &statusVector  ) )
+	while ( GDS->_interprete( p, &statusVector  ) )
 	{
-		if ( !text.IsEmpty() )
-			text += "\n";
-		text += buffer;
+		while ( *p ) ++p;
+		*p++ = '\n';
 	}
 
+	if ( p > text )
+		--p;
+
+	*p = 0;
+
 	return text;
+}
+
+int IscConnection::getInfoItem(char * buffer, int infoItem, int defaultValue)
+{
+	for (char *p = buffer; *p != isc_info_end;)
+		{
+		char item = *p++;
+		int length = GDS->_vax_integer (p, 2);
+		p += 2;
+		if (item == infoItem)
+			return GDS->_vax_integer (p, length);
+		p += length;
+		}
+
+	return defaultValue;			
+}
+
+JString IscConnection::getInfoString(char * buffer, int infoItem, const char * defaultString)
+{
+	for (char *p = buffer; *p != isc_info_end;)
+		{
+		char item = *p++;
+		int length = GDS->_vax_integer (p, 2);
+		p += 2;
+		if (item == infoItem)
+			return JString (p, length);
+		p += length;
+		}
+
+	return defaultString;			
 }
 
 Properties* IscConnection::allocProperties()
@@ -2184,19 +2361,142 @@ void IscConnection::connectionFromEnvShare()
 	shareConnected = false;
 }
 
-bool IscConnection::isSharedTransaction()
+// Rolls back everything that is not committed, and forgets the parameters of SET TRANSACTION
+void IscConnection::resetTransactions( int isolation, int optTpb )
 {
-	return shareConnected;
-}
+	InfoTransaction	&tr = transactionInfo;
 
-bool IscConnection::hasActiveCursor()
-{
+	if ( shareConnected )
+		connectionFromEnvShare();
+
+	delete tmpParamTransaction;
+	tmpParamTransaction = NULL;
+	delete tr.nodeParamTransaction;
+	tr.nodeParamTransaction = NULL;
+	tr.transactionIsolation = isolation;
+	tr.transactionExtInit = optTpb;
+	tr.autoCommit = true;
+
 	FOR_OBJECTS (IscStatement*, statement, &statements)
-		if ( statement->isActiveCursor() )
-			return true;
+		statement->rollbackLocal();
+		statement->delActiveLocalParamTransaction();
 	END_FOR;
 
-	return false;
+	rollback();
+}
+
+// Role, context variables, temporary rows and settings of the session. Firebird 3 can't do this.
+void IscConnection::resetSession()
+{
+	if ( attachment->majorFb < 4 )
+		return;
+
+	Uninterruptible protect( this );
+	ThrowStatusWrapper status( GDS->_status );
+
+	try
+	{
+		attachment->databaseHandle->execute( &status, NULL, 0, "ALTER SESSION RESET", SQL_DIALECT_CURRENT,
+											 NULL, NULL, NULL, NULL );
+	}
+	catch( const FbException& error )
+	{
+		THROW_ISC_EXCEPTION ( this, error.getStatus() );
+	}
+}
+
+// The statements of ConnSettings, separated by semicolons. EXECUTE BLOCK contains semicolons
+// itself, so it takes the rest of the text.
+static std::vector<std::string> splitSettings( const char * sql )
+{
+	std::vector<std::string> statements;
+	const char * p = sql;
+
+	while ( *p )
+	{
+		while ( *p == ';' || isspace( (unsigned char)*p ) )
+			++p;
+
+		const char * start = p;
+		const char * word = p;
+
+		if ( !strncasecmp( word, "EXECUTE", 7 ) && isspace( (unsigned char)word[7] ) )
+		{
+			for ( word += 7; isspace( (unsigned char)*word ); )
+				++word;
+			if ( !strncasecmp( word, "BLOCK", 5 ) && !isalnum( (unsigned char)word[5] ) && word[5] != '_' && word[5] != '$' )
+			{
+				statements.push_back( start );
+				break;
+			}
+		}
+
+		while ( *p && *p != ';' )
+		{
+			const char * end = NULL;
+
+			if ( *p == '\'' || *p == '"' )
+				end = strchr( p + 1, *p );
+			else if ( p[0] == '-' && p[1] == '-' )
+				end = strchr( p, '\n' );
+			else if ( p[0] == '/' && p[1] == '*' )
+			{
+				end = strstr( p + 2, "*/" );
+				if ( end )
+					++end;
+			}
+			else
+				end = p;
+
+			p = end ? end + 1 : p + strlen( p );	// the server reports what is not closed
+		}
+
+		if ( p > start )
+			statements.push_back( std::string( start, p ) );
+	}
+
+	return statements;
+}
+
+void IscConnection::executeSettings( const char * sql )
+{
+	if ( !sql || !*sql )
+		return;
+
+	Uninterruptible protect( this );
+
+	for ( const std::string & statement : splitSettings( sql ) )
+	{
+		ThrowStatusWrapper status( GDS->_status );
+		ITransaction * transaction = NULL;
+
+		try
+		{
+			transaction = attachment->databaseHandle->startTransaction( &status, 0, NULL );
+			ITransaction * after = attachment->databaseHandle->execute( &status, transaction, 0, statement.c_str(),
+																		getDatabaseDialect(), NULL, NULL, NULL, NULL );
+			if ( after != transaction )
+			{
+				transaction = NULL;		// COMMIT or ROLLBACK has ended it
+				throw SQLEXCEPTION( SYNTAX_ERROR, "ConnSettings can't contain statements that end a transaction" );
+			}
+
+			transaction->commit( &status );
+		}
+		catch( const FbException& error )
+		{
+			if ( transaction )
+			{
+				CheckStatusWrapper ignored( GDS->_status );		// error has its own copy
+				transaction->rollback( &ignored );
+			}
+
+			JString text;
+			text.Format( "ConnSettings: %s", (const char*)getIscStatusText( error.getStatus() ) );
+			const ISC_STATUS * vector = error.getStatus()->getErrors();
+			throw SQLEXCEPTION( GDS->getSqlCode( vector ), vector[1], text, GDS->getSqlState( vector ) );
+		}
+	}
 }
 
 JString IscConnection::getDatabaseServerName()
@@ -2250,15 +2550,6 @@ CallableStatement* IscConnection::prepareCall(const char * sqlString)
 
 void IscConnection::commitAuto()
 {
-	// The shared transaction is one ITransaction used by every member, so the
-	// decision to retain (any member has an open cursor) must look at all of
-	// them, not just this connection's statements.
-	if ( shareConnected )
-	{
-		environmentShare.sqlEndTran(0); // SQL_COMMIT
-		return;
-	}
-
 	bool callRetaining = false;
 
 	FOR_OBJECTS (IscStatement*, statement, &statements)
@@ -2276,12 +2567,6 @@ void IscConnection::commitAuto()
 
 void IscConnection::rollbackAuto()
 {
-	if ( shareConnected )
-	{
-		environmentShare.sqlEndTran(1); // SQL_ROLLBACK
-		return;
-	}
-
 	bool callRetaining = false;
 
 	FOR_OBJECTS (IscStatement*, statement, &statements)
@@ -2304,12 +2589,7 @@ int IscConnection::getDatabaseDialect()
 
 void IscConnection::commitRetaining()
 {
-	if ( shareConnected )
-	{
-		environmentShare.commitRetaining();
-		return;
-	}
-
+	Uninterruptible protect( this );
 	InfoTransaction	&tr = transactionInfo;
 
 	if ( tr.transactionHandle )
@@ -2330,12 +2610,7 @@ void IscConnection::commitRetaining()
 
 void IscConnection::rollbackRetaining()
 {
-	if ( shareConnected )
-	{
-		environmentShare.rollbackRetaining();
-		return;
-	}
-
+	Uninterruptible protect( this );
 	InfoTransaction	&tr = transactionInfo;
 
 	if ( tr.transactionHandle )

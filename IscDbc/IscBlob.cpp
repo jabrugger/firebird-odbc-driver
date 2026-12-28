@@ -26,16 +26,13 @@
 #include <string.h>
 #include <stdlib.h>
 #include <ctype.h>
-#include <vector>
 
 #include "IscDbc.h"
 #include "Connection.h"
 #include "IscBlob.h"
-#include "InfoReader.h"
 #include "IscResultSet.h"
 #include "IscConnection.h"
 #include "IscStatement.h"
-#include "Sqlda.h"
 #include "SQLError.h"
 
 extern short conwBinToHexStr[];
@@ -60,16 +57,16 @@ IscBlob::IscBlob()
 	enType = enTypeBlob;
 }
 
-IscBlob::IscBlob(IscStatement *stmt, char* buf, short sqlsubtype) : IscBlob()
+IscBlob::IscBlob(IscStatement *stmt, char* buf, short sqlsubtype)
 {
+	directBlob = false;
 	bind (stmt, buf);
 	setType(sqlsubtype);
 }
 
 IscBlob::~IscBlob()
 {
-	if ( directBlobHandle )		// the application did not read it to the end
-		directBlobHandle->release();
+
 }
 
 void IscBlob::setType(short sqlsubtype)
@@ -91,7 +88,7 @@ void IscBlob::bind(Statement *stmt, char * sqldata)
 
 void IscBlob::attach(char * pointBlob, bool bFetched, bool clear)
 {
-	IscBlob * ptBlob = static_cast<IscBlob*>(loadCursorPointer(pointBlob));
+	IscBlob * ptBlob = (IscBlob *)*(intptr_t*)pointBlob;
 
 	statement = ptBlob->statement;
 	memcpy(&blobId,&ptBlob->blobId, sizeof(blobId));
@@ -205,46 +202,31 @@ void IscBlob::writeBlob(char * sqldata)
 	}
 }
 
-static int hexDigit(char c)
+void IscBlob::writeStreamHexToBlob(char * sqldata)
 {
-	return c >= '0' && c <= '9' ? c - '0'
-		 : c >= 'A' && c <= 'F' ? c - 'A' + 10
-		 : c >= 'a' && c <= 'f' ? c - 'a' + 10
-		 : -1;
-}
+	IscConnection * connection = statement->connection;
+	CFbDll * GDS = connection->GDS;
+	IBlob* blobHandle = NULL;
+	ITransaction* transactionHandle = statement->startTransaction();
 
-bool IscBlob::writeStreamHexToBlob(char * sqldata)
-{
-	// The two digits of a byte may arrive in different pieces.
-	std::vector<char> bytes;
-	int high = -1;
-
-	for ( int len, offset = 0; (len = getSegmentLength (offset)) != 0; offset += len )
+	ThrowStatusWrapper status( GDS->_status );
+	try
 	{
-		const char *text = (const char*)getSegment (offset);
+		blobHandle = connection->databaseHandle->createBlob( &status, transactionHandle, (ISC_QUAD*)sqldata, 0, NULL );
 
-		for ( int i = 0; i < len; ++i )
+		for ( int len, offset = 0; len = getSegmentLength (offset); offset += len )
 		{
-			const int digit = hexDigit( text[i] );
-
-			if ( digit < 0 )
-				return false;
-
-			if ( high < 0 )
-				high = digit;
-			else
-			{
-				bytes.push_back( (char)( high << 4 | digit ) );
-				high = -1;
-			}
+			blobHandle->putSegment( &status, len/2, convStrHexToBinary ( (char*)getSegment (offset), len ) );
 		}
+
+		blobHandle->close( &status );
+		blobHandle = nullptr;
 	}
-
-	if ( high >= 0 )
-		return false;
-
-	writeBlob( sqldata, bytes.data(), (int)bytes.size() );
-	return true;
+	catch( const FbException& error )
+	{
+		if( blobHandle ) blobHandle->release();
+		THROW_ISC_EXCEPTION ( connection, error.getStatus() );
+	}
 }
 
 void IscBlob::writeBlob(char * sqldata, char *data, int length)
@@ -258,6 +240,11 @@ void IscBlob::writeBlob(char * sqldata, char *data, int length)
 	try
 	{
 		blobHandle = connection->databaseHandle->createBlob( &status, transactionHandle, (ISC_QUAD*)sqldata, 0, NULL );
+
+		for ( int len, offset = 0; len = getSegmentLength (offset); offset += len )
+		{
+			blobHandle->putSegment( &status, len/2, convStrHexToBinary ( (char*)getSegment (offset), len ) );
+		}
 
 		if ( length )
 		{
@@ -285,37 +272,21 @@ void IscBlob::writeBlob(char * sqldata, char *data, int length)
 	}
 }
 
-bool IscBlob::writeStringHexToBlob(char * sqldata, char *data, int length)
+void  IscBlob::writeStringHexToBlob(char * sqldata, char *data, int length)
 {
-	if ( !isBlob() )
+	if ( isBlob() )
 	{
-		writeBlob( sqldata, data, length );
-		return true;
+		Stream::convStrHexToBinary (data, length);
+		writeBlob(sqldata, data, length/2);
 	}
-
-	if ( length % 2 )
-		return false;
-
-	std::vector<char> bytes( length / 2 );
-
-	for ( size_t i = 0; i < bytes.size(); ++i )
-	{
-		const int high = hexDigit( data[2 * i] );
-		const int low = hexDigit( data[2 * i + 1] );
-
-		if ( high < 0 || low < 0 )
-			return false;
-
-		bytes[i] = (char)( high << 4 | low );
-	}
-
-	writeBlob( sqldata, bytes.data(), (int)bytes.size() );
-	return true;
+	else
+		writeBlob(sqldata, data, length);
 }
 
 //
 // Block direct operations reading SQLGetData
 //
+extern signed int getVaxInteger(const unsigned char * ptr, signed short length);
 
 void IscBlob::directOpenBlob( char * sqldata )
 {
@@ -333,7 +304,6 @@ void IscBlob::directOpenBlob( char * sqldata )
 		}
 		catch( ... ) {
 			if( directBlobHandle ) directBlobHandle->release();
-			directBlobHandle = nullptr;
 		}
 
 	ITransaction* transactionHandle = statement->startTransaction();
@@ -347,8 +317,12 @@ void IscBlob::directOpenBlob( char * sqldata )
 
 		directBlobHandle->getInfo( &status, sizeof(blob_info), (const unsigned char*)blob_info, sizeof(buffer), (unsigned char*)buffer );
 
-		InfoReader info( (const char*)buffer, sizeof(buffer) );
-		directLength = info.next() && info.item == isc_info_blob_total_length ? info.number() : 0;
+		unsigned char * p = buffer;
+
+		if ( *p++ == isc_info_blob_total_length )
+			directLength = getVaxInteger(p+2, (short)getVaxInteger(p, 2));
+		else
+			directLength = 0;
 		directBlob = true;
 		offset = 0;
 	}

@@ -86,9 +86,11 @@ static const char *useshemas []=
 
 void MessageBoxError(const char * stageExecuted, char * pathFile);
 bool MessageBoxInstallerError(const char * stageExecuted, char * pathOut);
+bool MoveFileDelayUntilReboot(char * sourceFile, char * destFile);
 bool IsFileInUse(const char * checkFile);
 bool DelayRegisterOdbcJdbc( char *pathDestination, char *endPathDestination,
 						    char *pathSource, char *endPathSource );
+bool CopyFile(char * sourceFile, char * destFile);
 void DeleteFiles( char *pathDestination, char *endPathDestination );
 void addKeyValue( char *& strTemp, const char * key, const char * value = "" );
 bool installDriver( void );
@@ -96,9 +98,7 @@ void initVersionDriver( char * buffer );
 bool copyFilesDriver( char *pathDestination, char *endPathDestination,
 					  char *pathSource, char *endPathSource );
 bool removeVersionDriver( void );
-
-// Room for a folder and the name of one of the driver files.
-const int PATH_AND_NAME = MAX_PATH + 64;
+bool checkedVersion( char *fullPath, char *endPath );
 
 bool silentDisplay = false;
 bool setInstallKey = false;
@@ -187,16 +187,12 @@ extern "C" __declspec( dllexport ) HRESULT INSTAPI DllInstall( BOOL install, LPC
 HRESULT INSTAPI DllInstall( BOOL install, LPCWSTR commandLine )
 #endif
 {
-	char fileName [PATH_AND_NAME];
-	char pathOut [PATH_AND_NAME];
-	WORD length = 0;
+	char fileName [MAX_PATH];
+	char pathOut [MAX_PATH];
+	WORD length = sizeof (pathOut) - 1;
 	DWORD useCount;
 
-	GetModuleFileName( m_hInstance, fileName, MAX_PATH );
-	char *tail = strrchr( fileName, '\\' );
-	if ( !tail )
-		return S_FALSE;
-	++tail;
+	GetModuleFileName( m_hInstance, fileName, sizeof ( fileName ) );
 
 	JString msg;
 	msg.Format( "DllInstall cmdline %S %s\n", commandLine, fileName );
@@ -206,7 +202,7 @@ HRESULT INSTAPI DllInstall( BOOL install, LPCWSTR commandLine )
 			DRIVER_FULL_NAME"\0" INSTALL_DRIVER "=" DRIVER_NAME ".DLL\0\0",
 			NULL,
 			pathOut,
-			MAX_PATH,
+			sizeof ( pathOut ),
 			&length,
 			ODBC_INSTALL_INQUIRY,
 			&useCount ) )
@@ -221,8 +217,9 @@ HRESULT INSTAPI DllInstall( BOOL install, LPCWSTR commandLine )
 	}
 
  	char *path = pathOut + strlen( pathOut );
-	if ( path == pathOut || path[-1] != '\\' )
+	if ( path != strrchr(pathOut, '\\') + 1 )
 		*path++ = '\\';
+	char *tail = strrchr( fileName, '\\' ) + 1;
 	bool ret = copyFilesDriver( pathOut, path, fileName, tail );
 
 	return ret ? S_OK : S_FALSE;
@@ -267,8 +264,7 @@ extern "C" STDAPI DllRegisterServer (void)
 
 bool installDriver( void )
 {
-	char temp [80];
-	char *fullDriverName = temp;
+	const char *fullDriverName;
 	char pathIn[MAX_PATH];
 	char pathOut [MAX_PATH];
 	WORD length = sizeof (pathOut) - 1;
@@ -283,10 +279,8 @@ bool installDriver( void )
 	if (!setInstallKey)
 	{
 		GetModuleFileName( m_hInstance, pathIn, sizeof ( pathIn ) );
-		char *tail = strrchr( pathIn, '\\' );
-		if ( !tail )
-			return false;
-		tail[1] = '\0';
+		char *tail = strrchr( pathIn, '\\' ) + 1;
+		*tail = '\0';
 	}
 
 	if ( !SQLInstallDriverEx(
@@ -329,6 +323,50 @@ bool installDriver( void )
 	return true;
 }
 
+bool checkedVersion( char *fullPath, char *endPath )
+{
+	int countAll = 0;
+	int countVer = 0;
+	bool ret = true;
+	const char **ptr;
+    DWORD handle;
+    DWORD verInfoSize;
+
+	for ( ptr = fileNames; *ptr && ret; ++ptr )
+	{
+		sprintf( endPath, "%s", *ptr );
+		++countAll;
+
+	    verInfoSize = GetFileVersionInfoSizeA( fullPath, &handle );
+
+		if ( verInfoSize )
+		{
+			void *buffer = LocalAlloc( LPTR, verInfoSize );
+
+			if ( buffer )
+			{
+				if ( GetFileVersionInfoA( fullPath, handle, verInfoSize, buffer ) )
+				{
+					char *version;
+					UINT len;
+                                        
+					if ( VerQueryValueA( buffer, "\\StringFileInfo\\080904b0\\FileVersion", (void **)&version, &len ) && len )
+					{
+						if ( strcmp( FILE_VERSION_STR, version ) )
+							ret = false;
+						else
+							++countVer;
+					}
+				}
+
+				LocalFree( LocalHandle( buffer ) );
+			}
+		}
+	}
+
+	return ret && countAll == countVer;
+}
+
 bool copyFilesDriver( char *pathDestination, char *endPathDestination,
 					  char *pathSource, char *endPathSource )
 {
@@ -338,10 +376,10 @@ bool copyFilesDriver( char *pathDestination, char *endPathDestination,
 
 	for ( ptr = fileNames; *ptr; ++ptr )
 	{
-		strcpy( endPathSource, *ptr );
-		strcpy( endPathDestination, *ptr );
+		sprintf( endPathSource, "%s", *ptr );
+		sprintf( endPathDestination, "%s", *ptr );
 
-		if ( GetFileAttributes( pathSource ) == INVALID_FILE_ATTRIBUTES )
+		if ( (long)GetFileAttributes( pathSource ) == -1 )
 		{
 			MessageBoxError( _TR( IDS_ERROR_MESSAGE_15, "CopyFile" ), pathSource );
 
@@ -349,7 +387,7 @@ bool copyFilesDriver( char *pathDestination, char *endPathDestination,
 			break;
 		}
 
-		if ( GetFileAttributes( pathDestination ) != INVALID_FILE_ATTRIBUTES )
+		if ( (long)GetFileAttributes( pathDestination ) != -1 )
 			if ( IsFileInUse( pathDestination ) )
 				statusDelayMove = true;
 	}
@@ -361,14 +399,9 @@ bool copyFilesDriver( char *pathDestination, char *endPathDestination,
 	{
 		for ( ptr = fileNames; *ptr; ++ptr )
 		{
-			strcpy( endPathSource, *ptr );
-			strcpy( endPathDestination, *ptr );
-
-			if ( !CopyFile( pathSource, pathDestination, FALSE ) )
-			{
-				MessageBoxError( _TR( IDS_ERROR_MESSAGE_15, "CopyFile" ), pathDestination );
-				return false;
-			}
+			sprintf( endPathSource, "%s", *ptr );
+			sprintf( endPathDestination, "%s", *ptr );
+			CopyFile( pathSource, pathDestination );
 		}
 	}
 	else
@@ -396,8 +429,7 @@ bool removeVersionDriver( void )
 	bool ret = true;
 	DWORD useCount = 0;
 	BOOL fRemoveDSN = FALSE;
-	char temp [80];
-	char * fullDriverName = temp;
+	const char * fullDriverName;
 
 	fullDriverName = DRIVER_FULL_NAME;
 
@@ -428,11 +460,12 @@ bool removeVersionDriver( void )
 
 	if ( !useCount )
 	{
-		char pathFile[PATH_AND_NAME] = "", *path;
+		char pathFile[MAX_PATH], *path;
+		WORD length = sizeof (pathFile);
 		UINT lenSystemPath;
 
-		lenSystemPath = GetSystemDirectory( pathFile, MAX_PATH );
-		if ( !lenSystemPath || lenSystemPath >= MAX_PATH )
+		lenSystemPath = GetSystemDirectory( pathFile, length - 1 );
+		if ( !lenSystemPath )
 		{
 			MessageBoxError( _TR( IDS_ERROR_MESSAGE_10, "GetSystemDirectory" ), pathFile );
 			ret = false;
@@ -448,7 +481,11 @@ bool removeVersionDriver( void )
 	return ret;
 }
 
-extern "C" __declspec( dllexport ) BOOL INSTAPI ConfigDriver( HWND hwndParent, 
+#if defined __BORLANDC__ || defined __MINGW32__
+extern "C" __declspec( dllexport ) BOOL INSTAPI ConfigDriver( HWND hwndParent,
+#else
+BOOL INSTAPI ConfigDriver( HWND hwndParent,
+#endif
 						   WORD fRequest, 
                            LPCSTR lpszDriver,
 				           LPCSTR lpszArgs, 
@@ -484,6 +521,7 @@ void MessageBoxError(const char * stageExecuted, char * pathFile)
 
 bool MessageBoxInstallerError(const char * stageExecuted, char * pathOut)
 {
+	RETCODE rc = SQL_SUCCESS_WITH_INFO;
 	JString msg;
 	JString msgTemp;
     char message[SQL_MAX_MESSAGE_LENGTH];
@@ -491,16 +529,11 @@ bool MessageBoxInstallerError(const char * stageExecuted, char * pathOut)
     DWORD errCodeOut = 0L;
 	WORD cbErrorMsg = 0;
 
-	for ( ; errCodeIn <= 8; ++errCodeIn )	// the installer keeps up to 8 errors
+	while ( rc == SQL_SUCCESS_WITH_INFO )
 	{
-		DWORD errCode = 0;
-		*message = '\0';
-		RETCODE rc = SQLInstallerError( errCodeIn, &errCode, message, sizeof ( message ) - 1, &cbErrorMsg );
-		if ( rc != SQL_SUCCESS && rc != SQL_SUCCESS_WITH_INFO )
-			break;
-		if ( errCodeIn == 1 )
-			errCodeOut = errCode;
-		msgTemp += message;
+		rc = SQLInstallerError( errCodeIn, &errCodeOut, message, sizeof ( message ) - 1, &cbErrorMsg );
+		if ( cbErrorMsg )
+			msgTemp += message;
 	}
 
 	if ( !msgTemp.IsEmpty() )
@@ -518,13 +551,45 @@ bool MessageBoxInstallerError(const char * stageExecuted, char * pathOut)
 	return false;
 }
 
+bool IsWinNT()
+{
+	OSVERSIONINFO osVersionInfo = { 0 };
+
+	osVersionInfo.dwOSVersionInfoSize = sizeof ( osVersionInfo );
+	GetVersionEx( &osVersionInfo );
+
+	return osVersionInfo.dwPlatformId == VER_PLATFORM_WIN32_NT; 
+}
+
+bool MoveFileDelayUntilReboot(char * sourceFile, char * destFile)
+{
+	if ( IsWinNT() )
+		return !!MoveFileEx( sourceFile,
+							 destFile,
+						     MOVEFILE_DELAY_UNTIL_REBOOT | MOVEFILE_REPLACE_EXISTING );
+
+	char pathShortDestFile[MAX_PATH];
+	char pathShortSourFile[MAX_PATH];
+
+	if ( !GetShortPathName( destFile, pathShortDestFile, MAX_PATH ) )
+		strcpy( pathShortDestFile, destFile );
+
+	if ( !GetShortPathName( sourceFile, pathShortSourFile, MAX_PATH ) )
+		strcpy( pathShortSourFile, sourceFile );
+
+	return !!WritePrivateProfileString( "Rename", pathShortDestFile, pathShortSourFile, "WinInit.ini" );
+}
+
 bool IsFileInUse(const char * checkFile)
 {
-	HANDLE file = CreateFile( checkFile, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL );
-	if ( file == INVALID_HANDLE_VALUE )
+	HFILE	chk;
+	OFSTRUCT reopenBuff;
+	UINT uStyle = OF_WRITE | OF_SHARE_EXCLUSIVE;
+	chk = OpenFile( checkFile, &reopenBuff, uStyle );
+	if ( chk == HFILE_ERROR )
 		return true;
 
-	CloseHandle( file );
+	CloseHandle( (HANDLE)chk );
 	return false;
 }
 
@@ -533,7 +598,7 @@ bool DelayRegisterOdbcJdbc( char *pathDestination, char *endPathDestination,
 {
     long res;
     HKEY hKey = NULL;
-    char commandLine[ 2 * PATH_AND_NAME + 16 ];
+    char commandLine[ 2 * MAX_PATH + 2 ];
     DWORD   dwDisposition;
 
 	strcpy( endPathSource, DRIVER_NAME".DLL" );
@@ -574,15 +639,124 @@ bool DelayRegisterOdbcJdbc( char *pathDestination, char *endPathDestination,
     return res == ERROR_SUCCESS;
 }
 
+bool CopyFile(char * sourceFile, char * destFile)
+{
+	if ( (long)GetFileAttributes( sourceFile ) == -1 )
+	{
+		MessageBoxError( _TR( IDS_ERROR_MESSAGE_15, "CopyFile" ), sourceFile );
+		return false;
+	}
+
+	HFILE	src;
+	HFILE	dst;
+	OFSTRUCT reopenBuff;
+	UINT uStyle = OF_READ | OF_SHARE_DENY_NONE;
+
+	src = OpenFile( sourceFile, &reopenBuff, uStyle );
+	if ( src == HFILE_ERROR )
+	{
+		MessageBoxError( _TR( IDS_ERROR_MESSAGE_15, "CopyFile" ), sourceFile );
+		return false;
+	}
+
+	uStyle = OF_WRITE | OF_CREATE;
+	dst = OpenFile( destFile, &reopenBuff, uStyle );
+	if ( dst == HFILE_ERROR )
+	{
+		MessageBoxError( _TR( IDS_ERROR_MESSAGE_15, "CopyFile" ), destFile );
+		CloseHandle( (HANDLE)src );
+		return false;
+	}
+
+	DWORD allSize = GetFileSize( (HANDLE)src, NULL );
+ 	unsigned long bufferSize = 32768;
+	char *  bufferData = new char[ bufferSize ];
+	DWORD dwRead;
+
+	while ( allSize > 0 )
+	{
+		if ( !ReadFile( (HANDLE)src, bufferData, bufferSize, &dwRead, NULL) )
+		{
+			MessageBoxError( _TR( IDS_ERROR_MESSAGE_15, "CopyFile" ), sourceFile );
+			return false;
+		}
+
+		DWORD nWritten;
+		if ( !WriteFile( (HANDLE)dst, bufferData, dwRead, &nWritten, NULL))
+		{
+			MessageBoxError( _TR( IDS_ERROR_MESSAGE_15, "CopyFile" ), destFile );
+			return false;
+		}
+
+		if (nWritten != dwRead)
+		{
+			MessageBox( NULL, _TR( IDS_ERROR_MESSAGE_16, "Disk full" ), DRIVER_NAME, MB_ICONSTOP|MB_OK );
+			return false;
+		}
+		allSize -= dwRead;
+	}
+
+	CloseHandle( (HANDLE)src );
+	CloseHandle( (HANDLE)dst );
+	delete [] bufferData;
+
+	return true;
+}
+
 void DeleteFiles( char *pathDestination, char *endPathDestination )
 {
+	char pathShortFile[MAX_PATH];
+	UINT sizeRenameSection = 32767;
+	char *renameSection = NULL;
+	UINT lenRenameSection;
+
 	for ( const char **ptr = fileNames; *ptr; ++ptr )
 	{
-		strcpy( endPathDestination, *ptr );
+		sprintf( endPathDestination, "%s", *ptr );
 
-		// A file in use is deleted when Windows starts again.
-		if ( GetFileAttributes( pathDestination ) != INVALID_FILE_ATTRIBUTES && !DeleteFile( pathDestination ) )
-			MoveFileEx( pathDestination, NULL, MOVEFILE_DELAY_UNTIL_REBOOT );
+		if ( (long)GetFileAttributes( pathDestination ) != -1 )
+			if ( !DeleteFile( pathDestination ) )
+			{
+				DWORD messageId = GetLastError();
+
+				if ( messageId == 32 || messageId == 5 )
+				{
+					const char *pt;
+					const char *fileName;
+
+					if ( !renameSection )
+					{
+						renameSection = new char[sizeRenameSection];
+						lenRenameSection = GetPrivateProfileSection( "Rename",
+																	 renameSection,
+																	 sizeRenameSection,
+																	 "WinInit.ini" );
+					}
+
+
+		            if ( !GetShortPathName( pathDestination, pathShortFile, MAX_PATH ) )
+						strcpy( pathShortFile, pathDestination );
+
+					for ( pt = renameSection; *pt; pt += strlen( pt ) + 1 )
+						if ( fileName = strchr( pt, '=' ), fileName
+							&& !strcasecmp( fileName + 1, pathShortFile ) )
+							break;
+
+					if ( !*pt )
+					{
+						lenRenameSection += sprintf( renameSection + lenRenameSection,
+													 "Nul=%s",
+													 pathShortFile ) + 1;
+						renameSection[lenRenameSection] = 0;
+					}
+				}
+			}
+	}
+
+	if ( renameSection )
+	{
+		WritePrivateProfileSection( "rename", renameSection, "WinInit.ini" );
+		delete[] renameSection;
 	}
 }
 
@@ -725,6 +899,7 @@ void Setup::getParameters()
 	pageSize = getAttribute( SETUP_PAGE_SIZE );
 
 	setCompatBindStr = getAttribute( SETUP_SET_COMPAT_BIND );
+	connSettings = getAttribute( SETUP_CONN_SETTINGS );
 }
 
 bool Setup::addDsn()
@@ -1489,6 +1664,7 @@ void Setup::writeAttributes()
 	writeAttribute( SETUP_USESCHEMA, useschema );
 	writeAttribute( SETUP_SAFETHREAD, safeThread );
 	writeAttribute( SETUP_SET_COMPAT_BIND, setCompatBindStr);
+	writeAttribute( SETUP_CONN_SETTINGS, connSettings );		// not in the dialog, but it must not be lost
 	writeAttribute( SETUP_ENABLE_COMPAT_BIND, enableCompatBind);
 	writeAttribute( SETUP_ENABLE_WIRECOMPRESSION, enableWireCompression);
 
@@ -1520,6 +1696,7 @@ void Setup::readAttributes()
 	pageSize = 0;
 	safeThread = readAttribute( SETUP_SAFETHREAD );
 	setCompatBindStr = readAttribute( SETUP_SET_COMPAT_BIND );
+	connSettings = readAttribute( SETUP_CONN_SETTINGS );
 	enableCompatBind = readAttribute( SETUP_ENABLE_COMPAT_BIND );
 	enableWireCompression = readAttribute(SETUP_ENABLE_WIRECOMPRESSION);
 
@@ -1545,12 +1722,13 @@ void Setup::writeAttribute(const char * attribute, const char * value)
 
 JString Setup::readAttribute (const char * attribute)
 {
-	char buffer [256];
+	char buffer [8192] = "";	// a stored password is more than twice as long as the password
 
-	int ret = SQLGetPrivateProfileString (dsn, attribute, "", buffer, sizeof (buffer), "ODBC.INI");
-	if (ret < 0) ret = 0;
+	if ( SQLGetPrivateProfileString (dsn, attribute, "", buffer, sizeof (buffer), "ODBC.INI") < 0 )
+		return JString ("", 0);
 
-	return JString (buffer, ret);
+	buffer [sizeof (buffer) - 1] = 0;
+	return JString (buffer);
 }
 
 }; // end namespace OdbcJdbcSetupLibrary

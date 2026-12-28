@@ -39,6 +39,8 @@
 #define strncasecmp		strnicmp
 #endif // _MSC_VER >= 1400
 
+#define snprintf		_snprintf
+#define swprintf		_snwprintf
 #endif
 
 #define ISLOWER(c)			((c) >= 'a' && (c) <= 'z')

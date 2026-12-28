@@ -78,10 +78,12 @@ void IscColumnsResultSet::initResultSet(IscStatement *stmt)
 
 void IscColumnsResultSet::getColumns(const char * catalog, const char * schemaPattern, const char * tableNamePattern, const char * fieldNamePattern)
 {
-	std::string sql = "";
-	sql.append("select cast( ");
-	sql += literal(catalog);
-	sql.append(" as varchar(255)) as table_cat,\n"								// 1 - VARCHAR
+	char sql[8192] = "";
+	char * pt = sql;
+	addString(pt, "select cast( '");
+	if (catalog && *catalog)
+		addString(pt, getLiteral( catalog ).c_str());
+	addString(pt, "' as varchar(255)) as table_cat,\n"								// 1 - VARCHAR
 				"\tcast (tbl.rdb$owner_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_schem,\n"		// 2 - VARCHAR
 				"\tcast (rfr.rdb$relation_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as table_name,\n"		// 3 - VARCHAR NOT NULL
 				"\tcast (rfr.rdb$field_name as varchar(" MACRO_TO_STR(MAX_META_IDENT_LEN) ")) as column_name,\n"		// 4 - VARCHAR NOT NULL
@@ -111,22 +113,23 @@ void IscColumnsResultSet::getColumns(const char * catalog, const char * schemaPa
 		"where rfr.rdb$field_source = fld.rdb$field_name\n"
 		"	and rfr.rdb$relation_name = tbl.rdb$relation_name\n");
 
+	char * ptFirst = sql + strlen(sql);
 
 	if (schemaPattern && *schemaPattern)
-		expandPattern (sql, " and ","tbl.rdb$owner_name", schemaPattern);
+		expandPattern (ptFirst, " and ","tbl.rdb$owner_name", schemaPattern);
 
 	if (tableNamePattern && *tableNamePattern)
-		expandPattern (sql, " and ","rfr.rdb$relation_name", tableNamePattern);
+		expandPattern (ptFirst, " and ","rfr.rdb$relation_name", tableNamePattern);
 
 	if (fieldNamePattern && *fieldNamePattern)
-		expandPattern (sql, " and ","rfr.rdb$field_name", fieldNamePattern);
+		expandPattern (ptFirst, " and ","rfr.rdb$field_name", fieldNamePattern);
 
-	sql.append(" order by rfr.rdb$relation_name, rfr.rdb$field_position\n");
+	addString(ptFirst, " order by rfr.rdb$relation_name, rfr.rdb$field_position\n");
 	
 #ifdef DEBUG
 	OutputDebugString (sql);
 #endif
-	prepareStatement (sql.c_str());
+	prepareStatement (sql);
 
 // SELECT returns 26 columns,
 // But all interests only 18 
@@ -247,6 +250,8 @@ bool IscColumnsResultSet::nextFetch()
 		{
 		case JDBC_VARCHAR:
 		case JDBC_CHAR:
+		case JDBC_VARBINARY:
+		case JDBC_BINARY:
 			sqlda->updateInt (16, sqlda->getInt (8));
 			break;
 		case JDBC_WVARCHAR:
@@ -356,6 +361,8 @@ void IscColumnsResultSet::adjustResults (IscSqlType &sqlType)
 	case JDBC_VARCHAR:
 	case JDBC_WVARCHAR:
 	case JDBC_LONGVARCHAR:
+	case JDBC_BINARY:
+	case JDBC_VARBINARY:
 	case JDBC_LONGVARBINARY:
 	case JDBC_DATE:
 	case JDBC_SQL_DATE:

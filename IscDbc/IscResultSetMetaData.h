@@ -51,7 +51,6 @@ public:
 	virtual int getScale (int index);
 	virtual int getPrecision (int index);
 	virtual int getNumPrecRadix (int index);
-	virtual int getOctetLength (int index);
 	IscResultSetMetaData(IscResultSet *results, int numberColumns);
 	virtual ~IscResultSetMetaData();
 	virtual const char* getTableName (int index);

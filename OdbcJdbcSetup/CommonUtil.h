@@ -45,20 +45,6 @@ typedef struct _TAG_DIALOG_HEADER
 int nCopyAnsiToWideChar( LPWORD lpWCStr, LPCSTR lpAnsiIn );
 LPWORD lpwAlign( LPWORD lpIn);
 
-// Room that CheckRemotehost needs to turn "server:path" into "\\server\path".
-const int PATH_MARGIN = 8;
-
-// Copies a path that the user typed. One that does not fit is left out,
-// because half a path would point to another file.
-template <size_t size>
-void copyPath( char (&destination)[size], const char *source )
-{
-	if ( source && strlen( source ) < size - PATH_MARGIN )
-		strcpy( destination, source );
-	else
-		*destination = '\0';
-}
-
 #define TMP_COMTROL(CONTROL,STRTEXT,CTRL_ID,X,Y,CX,CY,STYLE)	\
 	p = lpwAlign( p );											\
 																\
@@ -104,7 +90,7 @@ void copyPath( char (&destination)[size], const char *source )
 
 //    GROUPBOX        "Options",IDC_STATIC,7,111,223,49
 #define TMP_GROUPBOX(STRTEXT,ID,X,Y,CX,CY) \
-	TMP_COMTROL(0x0080,STRTEXT,(short)ID,X,Y,CX,CY, (BS_GROUPBOX | WS_VISIBLE | WS_CHILD | WS_GROUP) )
+	TMP_COMTROL(0x0080,STRTEXT,(short)ID,X,Y,CX,CY, (BS_GROUPBOX | WS_VISIBLE | WS_CHILD | WS_TABSTOP) )
 
 //    CONTROL         "read (default write)",IDC_CHECK_READ,"Button", BS_AUTOCHECKBOX | WS_TABSTOP,18,129,69,10
 #define TMP_BUTTONCONTROL(STRTEXT,ID,NAME_CTRL,STYLE,X,Y,CX,CY) \

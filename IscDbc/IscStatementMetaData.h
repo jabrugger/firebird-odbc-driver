@@ -40,7 +40,6 @@ public:
 	virtual int getScale (int index);
 	virtual int getPrecision (int index);
 	virtual int getNumPrecRadix (int index);
-	virtual int getOctetLength (int index);
 	virtual int getColumnType (int index, int &realSqlType);
 	virtual int getColumnCount();
 	virtual int getColumnDisplaySize(int index);
@@ -63,8 +62,8 @@ public:
 	virtual const char*	getCatalogName (int index);
 	virtual void getSqlData(int index, Blob *& ptDataBlob, HeadSqlVar *& ptHeadSqlVar);
 	virtual void createBlobDataTransfer(int index, Blob *& ptDataBlob);
-	virtual WCSTOMBS getAdressWcsToMbs( int index );
-	virtual MBSTOWCS getAdressMbsToWcs( int index );
+	virtual WideCodec getCodec( int index );
+	virtual int getOctetLength( int index );
 
 	IscStatementMetaData(IscStatement *stmt, Sqlda *ptSqlda);
 

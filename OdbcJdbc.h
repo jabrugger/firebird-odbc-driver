@@ -24,7 +24,9 @@
 
 #ifdef _WINDOWS
 #include <windows.h>
-#include <mutex>
+// Declare CRT functions before the legacy formatting aliases below.
+#include <cstdio>
+#include <cwchar>
 
 #if _MSC_VER >= 1400 // VC80 and later
 #define strcasecmp		_stricmp
@@ -33,6 +35,9 @@
 #define strcasecmp		stricmp
 #define strncasecmp		strnicmp
 #endif // _MSC_VER >= 1400
+
+#define snprintf		_snprintf
+#define swprintf		_snwprintf
 
 #else
 #define OutputDebugString(string)	fputs (string, stdout)
@@ -114,8 +119,8 @@
 
 #undef ASSERT
 #define ASSERT(b)			_ASSERT (b)
-#define MAX(a,b)			(((a) > (b)) ? (a) : (b))
-#define MIN(a,b)			(((a) < (b)) ? (a) : (b))
+#define MAX(a,b)			((a > b) ? a : b)
+#define MIN(a,b)			((a < b) ? a : b)
 #define ABS(n)				(((n) >= 0) ? (n) : -(n))
 #define MASK(n)				(1 << (n))
 #define ISLOWER(c)			((c) >= 'a' && (c) <= 'z')
@@ -131,12 +136,16 @@
 // ext env attribute
 #define SQL_ATTR_HANDLE_DBC_SHARE		4000
 
-#define DRIVER_LOCKED_LEVEL_NONE   		0
+// What a lock covers: all environments, or one connection
 #define DRIVER_LOCKED_LEVEL_ENV         1
 #define DRIVER_LOCKED_LEVEL_CONNECT     2
 
 #ifndef DRIVER_LOCKED_LEVEL
 #define DRIVER_LOCKED_LEVEL		DRIVER_LOCKED_LEVEL_CONNECT
+#endif
+
+#if DRIVER_LOCKED_LEVEL != DRIVER_LOCKED_LEVEL_ENV && DRIVER_LOCKED_LEVEL != DRIVER_LOCKED_LEVEL_CONNECT
+#error "DRIVER_LOCKED_LEVEL must be DRIVER_LOCKED_LEVEL_ENV or DRIVER_LOCKED_LEVEL_CONNECT: ODBC requires a driver to be thread safe"
 #endif
 
 #define FB_COMPILER_MESSAGE_STR(x) #x

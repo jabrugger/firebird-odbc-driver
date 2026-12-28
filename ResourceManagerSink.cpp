@@ -41,12 +41,27 @@ extern CComModule _Module;
 
 namespace OdbcJdbcLibrary {
 
-void clearAtlResource();
+ResourceManagerSink::ResourceManagerSink( void )
+{
+	tranResourceAsync = NULL;
+}
+
+ResourceManagerSink::~ResourceManagerSink( void )
+{
+
+}
 
 STDMETHODIMP ResourceManagerSink::TMDown( void )
 {
-	clearAtlResource();
-	return S_OK;
+	if ( tranResourceAsync )
+		return tranResourceAsync->TMDown();
+
+	return E_UNEXPECTED;
+}
+
+void ResourceManagerSink::setResourceAsync( TransactionResourceAsync * ptResAsync )
+{ 
+	tranResourceAsync = ptResAsync;
 }
 
 }; // end namespace OdbcJdbcLibrary

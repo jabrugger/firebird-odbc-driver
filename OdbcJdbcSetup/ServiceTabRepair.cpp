@@ -213,6 +213,7 @@ void CServiceTabRepair::startRepairDatabase()
 
 	try
 	{
+		DWORD dwWritten;
 		int lengthOut;
 		int pos = 0;
 		char buffer[1024];
@@ -259,8 +260,9 @@ void CServiceTabRepair::startRepairDatabase()
 			case enFixListLimboTrans:
 				while ( services.nextQueryLimboTransactionInfo( buffer, sizeof ( buffer ), lengthOut ) )
 				{
-					writeTextToLogFile( buffer );
-					writeToLogFile( "<br>" );
+					strcpy( &buffer[lengthOut], "<br>" );
+					lengthOut += 4;
+					WriteFile( hTmpFile, buffer, lengthOut, &dwWritten, NULL );
 					++countRows;
 				}
 				break;
@@ -268,15 +270,17 @@ void CServiceTabRepair::startRepairDatabase()
 			default:
 				while ( services.nextQuery( buffer, sizeof ( buffer ), lengthOut, countError ) )
 				{
-					writeTextToLogFile( buffer );
-					writeToLogFile( "<br>" );
+					strcpy( &buffer[lengthOut], "<br>" );
+					lengthOut += 4;
+					WriteFile( hTmpFile, buffer, lengthOut, &dwWritten, NULL );
 					++countRows;
 				}
 			}
 
 			if ( !countRows )
 			{
-				char *pt;
+				const char *pt;
+				int lengthPt;
 
 				switch ( repairParameters )
 				{
@@ -297,7 +301,8 @@ void CServiceTabRepair::startRepairDatabase()
 					break;
 				}
 
-				writeToLogFile( pt );
+				lengthPt = (int)strlen( pt );
+				WriteFile( hTmpFile, pt, lengthPt, &dwWritten, NULL );
 			}
 
 			writeFooterToLogFile();
@@ -337,7 +342,7 @@ bool CServiceTabRepair::buildDlgChild( HWND hWndParent )
 	DWORD lStyle;
 
 	parent = hWndParent;
-	resource = (LPDLGTEMPLATE)LocalAlloc( LPTR, 4096 );
+	resource = (LPDLGTEMPLATE)LocalAlloc( LPTR, 2048 );
 	p = (PWORD)resource;
 
 	lStyle = DS_SETFONT | WS_CHILD | WS_VISIBLE;
@@ -360,13 +365,13 @@ bool CServiceTabRepair::buildDlgChild( HWND hWndParent )
 	nchar = nCopyAnsiToWideChar( p, TEXT( _TR( IDS_DLG_TITLE_SETUP, "Firebird ODBC Service" ) ) );
 	p += nchar;
 
-	*p++ = 9;          // FontSize
-	nchar = nCopyAnsiToWideChar( p, TEXT( "Segoe UI" ) );
+	*p++ = 8;          // FontSize
+	nchar = nCopyAnsiToWideChar( p, TEXT( "MS Sans Serif" ) );
 	p += nchar;
 
     TMP_EDITTEXT      ( IDC_DATABASE,7,10,246,12,ES_AUTOHSCROLL )
     TMP_PUSHBUTTON    ( "Browse",IDC_FIND_FILE,259,9,60,14 )
-    TMP_EDITTEXT      ( IDC_USER,7,35,107,12,ES_AUTOHSCROLL )
+    TMP_EDITTEXT      ( IDC_USER,7,35,107,12,ES_UPPERCASE | ES_AUTOHSCROLL )
     TMP_EDITTEXT      ( IDC_PASSWORD,125,35,74,12,ES_PASSWORD | ES_AUTOHSCROLL )
     TMP_EDITTEXT      ( IDC_ROLE,212,35,107,12,ES_AUTOHSCROLL )
     TMP_RADIOCONTROL  ( "Validate database",IDC_RADIO_VALIDATE_DB,"Button", BS_AUTORADIOBUTTON,15,78,137,10 )
@@ -375,7 +380,7 @@ bool CServiceTabRepair::buildDlgChild( HWND hWndParent )
     TMP_RADIOCONTROL  ( "List limbo transactions",IDC_RADIO_LIST_LIMBO_TR,"Button", BS_AUTORADIOBUTTON,15,120,137,10 )
     TMP_RADIOCONTROL  ( "Repair limbo trans",IDC_RADIO_REPAIR_LIMBO_TR,"Button", BS_AUTORADIOBUTTON,15,134,137,10 )
     TMP_BUTTONCONTROL ( "Ignore checksums",IDC_CHECK_IGNORE_CHECKSUM,"Button", BS_AUTOCHECKBOX | WS_TABSTOP,170,82,143,10 )
-    TMP_BUTTONCONTROL ( "Kill unavailable shadows",IDC_CHECK_KILL_SHADOWS,"Button", BS_AUTOCHECKBOX | WS_TABSTOP,170,97,143,10 )
+    TMP_BUTTONCONTROL ( "Kill unavaliable shadows",IDC_CHECK_KILL_SHADOWS,"Button", BS_AUTOCHECKBOX | WS_TABSTOP,170,97,143,10 )
     TMP_BUTTONCONTROL ( "Validate record fragments",IDC_CHECK_VALIDATE_RECORD, "Button",BS_AUTOCHECKBOX | WS_TABSTOP,170,113,143,10 )
     TMP_BUTTONCONTROL ( "Read only validation",IDC_CHECK_READONLY,"Button", BS_AUTOCHECKBOX | WS_TABSTOP,170,129,143,10 )
     TMP_DEFPUSHBUTTON ( "Execute",IDOK,72,172,88,14 )
@@ -384,7 +389,7 @@ bool CServiceTabRepair::buildDlgChild( HWND hWndParent )
     TMP_LTEXT         ( "Database Account",IDC_STATIC,7,25,107,8 )
     TMP_LTEXT         ( "Password",IDC_STATIC,126,25,72,8 )
     TMP_LTEXT         ( "Role",IDC_STATIC,214,25,105,8 )
-    TMP_LTEXT         ( "Note: To validate a database, disconnect all database connections first.", IDC_STATIC,7,53,312,8 )
+    TMP_LTEXT         ( "Note: To validate a dabase disconnect all database connections first.", IDC_STATIC,7,53,312,8 )
     TMP_GROUPBOX      ( "Operation",IDC_STATIC,7,66,148,83 )
     TMP_GROUPBOX      ( "Validation options",IDC_GROUPBOX_VALIDATE_OPTIONS,160,66,159,83 )
     TMP_NAMECONTROL   ( "ProgressBar", IDC_PROGRESS_BAR, "msctls_progress32",WS_BORDER,7,154,312,13 )

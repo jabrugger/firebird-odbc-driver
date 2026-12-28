@@ -26,7 +26,6 @@
 #define _OdbcConvert__INCLUDED_
 
 #include "OdbcObject.h"
-#include <string>
 
 namespace OdbcJdbcLibrary {
 
@@ -47,6 +46,7 @@ struct shortDate
 
 class DescRecord;
 class OdbcConvert;
+struct WideBuffer;
 class OdbcStatement;
 
 // Canonical SQLGUID wire sizes.
@@ -79,18 +79,6 @@ private:
 	void decode_sql_time(signed int ntime, SQLUSMALLINT &hour, SQLUSMALLINT &minute, SQLUSMALLINT &second);
 	void convertStringDateTimeToServerStringDateTime (char *& string, int &len);
 	void getFirstElementFromArrayString(char * string, char *& firstChar, int &len);
-	template<typename Number, typename Character>
-	int integerToText(DescRecord* from, DescRecord* to);
-	template<class Character> int putNumberText(DescRecord* to, SQLLEN* indicator, const Character* start, size_t count, size_t whole);
-	template<class Character> int numericToText(DescRecord* from, DescRecord* to);
-	template<class Number, class Character> int floatToText(DescRecord* from, DescRecord* to);
-	int fractionLost(const DescRecord* to);
-	template<typename Target, typename Source>
-	int storeNumber(DescRecord* from, DescRecord* to, Target* target, Source value);
-	template<class Target, class Unit> int textToNumber(DescRecord* to, Target* target, const Unit* text, size_t length);
-	int putText(DescRecord* to, SQLLEN* indicator, char* out, const char* text);
-	int putWideText(DescRecord* to, SQLLEN* indicator, SQLWCHAR* out, const char* text);
-	int setParamText(DescRecord* to, char* pointer, const char* text, int len);
 	void setHeadSqlVar ( DescRecord * to );
 
 public:
@@ -113,11 +101,23 @@ public:
 	bool isWidenedParam(DescRecord * from, DescRecord * to);
 	ADRESS_FUNCTION getBigintParamFunction(DescRecord * from, DescRecord * to);
 	int convIntegerParam(DescRecord * from, DescRecord * to);
+	ADRESS_FUNCTION getFirebirdTypeFunction(DescRecord * from, DescRecord * to);
+	int refuseLegacyType(DescRecord * from, DescRecord * to);
+	int convStringToFirebirdType(DescRecord * from, DescRecord * to);
+	int convVarStringToFirebirdType(DescRecord * from, DescRecord * to);
+	int convFirebirdTypeToText(DescRecord * from, DescRecord * to);
+	int readFirebirdType(DescRecord * from, DescRecord * to, const char * text, int length);
+	int setParamText(DescRecord * to, char * pointer, const char * text, int len);
+	int returnWideText(DescRecord * from, DescRecord * to, struct WideBuffer * buffer, IscDbcLibrary::WideChar * pointerTo, SQLLEN * indicatorTo, bool fetched, bool keepOffset);
+	int returnAsciiText(const char * text, int len, DescRecord * to, SQLPOINTER pointer, SQLLEN * indicatorTo, bool wide);
+	int returnNumberText(const char * text, int len, DescRecord * to, SQLPOINTER pointer, SQLLEN * indicatorTo, bool wide);
+	int postCharacterError();
 
 // Guid
 	int convGuidToString(DescRecord * from, DescRecord * to);
 	int convGuidToStringW(DescRecord * from, DescRecord * to);
 	int convGuidToBinary(DescRecord * from, DescRecord * to);
+	int convColumnToGuid(DescRecord * from, DescRecord * to);
 
 // TinyInt
 	int convTinyIntToBoolean(DescRecord * from, DescRecord * to);
@@ -222,8 +222,6 @@ public:
 	int convTagNumericToFloat(DescRecord * from, DescRecord * to);
 	int convTagNumericToDouble(DescRecord * from, DescRecord * to);
 	int convTagNumericToBigint(DescRecord * from, DescRecord * to);
-	int convTagNumericToString(DescRecord * from, DescRecord * to);
-	int convTagNumericToStringW(DescRecord * from, DescRecord * to);
 
 // Date
 	int convDateToLong(DescRecord * from, DescRecord * to);
@@ -294,11 +292,6 @@ public:
 	int convStringWToFloat(DescRecord * from, DescRecord * to);
 	int convStringWToDouble(DescRecord * from, DescRecord * to);
 	int convStringWToBigint(DescRecord * from, DescRecord * to);
-	bool isNewValue(DescRecord * from);
-	template <class Unit>
-	int returnValue(DescRecord * from, DescRecord * to, const Unit * value, int length, bool terminated);
-	int returnWideValue(DescRecord * from, DescRecord * to, const char * text, int length);
-	int lengthOfChar(DescRecord * from, const char * text);
 	int convStringToString(DescRecord * from, DescRecord * to);
 	int convStringToStringW(DescRecord * from, DescRecord * to);
 	int convStringToVarString(DescRecord * from, DescRecord * to);
@@ -306,10 +299,6 @@ public:
 	int convStringWToBlob(DescRecord * from, DescRecord * to);
 	int convStringToBinary(DescRecord * from, DescRecord * to);
 
-	std::string textParameter(DescRecord * from);
-	std::string asciiParameter(DescRecord * from);
-	void transferDateTimeText(DescRecord * to, std::string text);
-	bool transferText(DescRecord * from, DescRecord * to, char * text, int len, bool temporary = false);
 	int transferStringToTinyInt(DescRecord * from, DescRecord * to);
 	int transferStringToDateTime(DescRecord * from, DescRecord * to);
 	int transferStringWToDateTime(DescRecord * from, DescRecord * to);
@@ -338,6 +327,9 @@ public:
 	int convVarStringSystemToString(DescRecord * from, DescRecord * to);
 	int convVarStringSystemToStringW(DescRecord * from, DescRecord * to);
 	int convVarStringToBinary(DescRecord * from, DescRecord * to);
+	int convOctetsToString(DescRecord * from, DescRecord * to);
+	int convOctetsToStringW(DescRecord * from, DescRecord * to);
+	template <typename C> int returnHexText(DescRecord * from, DescRecord * to, C * pointer);
 };
 
 }; // end namespace OdbcJdbcLibrary

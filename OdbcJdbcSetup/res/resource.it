@@ -4,13 +4,13 @@ IDS_DLG_TITLE_SETUP, // "Firebird ODBC Setup"
 	"Impostazioni per ODBC Firebird"
 ,
 IDS_BUTTON_FIND_FILE, // "Browse"
-	"Sfoglia"
+	"Scegli / Cerca"
 ,
 IDS_CHECK_READ, // "read (default write)"
-	"Sola lettura"
+	"read (default write)"
 ,
 IDS_CHECK_NOWAIT, // "nowait (default wait)"
-	"Non attendere i blocchi"
+	"nowait (default wait)"
 ,
 IDS_BUTTON_OK, // ""
 	"Conferma"
@@ -19,19 +19,19 @@ IDS_BUTTON_CANCEL, // "Cancel"
 	"Annulla"
 ,
 IDS_STATIC_DSN, // "Data Source Name (DSN)"
-	"Nome origine dati (DSN)"
+	"Nome della sorgente dei dati (DSN)"
 ,
 IDS_STATIC_DESCRIPTION, // "Description"
-	"Descrizione"
+	"Description"
 ,
 IDS_STATIC_DATABASE, // "Database"
 	"Database"
 ,
 IDS_STATIC_ACCOUNT, // "Database Account"
-	"Utente"
+	"Utente del Database"
 ,
 IDS_STATIC_PASSWORD, // "Password"
-	"Password"
+	"Parola d'ordine"
 ,
 IDS_STATIC_DRIVER, // "Driver"
 	"Interfaccia (Driver)"
@@ -40,31 +40,31 @@ IDS_STATIC_ROLE, // "Role"
 	"Ruolo"
 ,
 IDS_STATIC_CHARSET, // "Character Set"
-	"Set di caratteri"
+	"Set di Caratteri"
 ,
 IDS_GROUPBOX_OPTIONS, // "Options"
 	"Opzioni"
 ,
 IDS_GROUPBOX_INIT_TRANSACTION, // "Initializing transaction"
-	"Transazioni"
+	" Come inizializzare le transazioni "
 ,
 IDS_STATIC_CLIENT, // "Client"
-	"Libreria client (facoltativa)"
+	"Client DLL"
 ,
 IDS_GROUPBOX_DIALECT, // "Dialect"
-	"Dialetto"
+	" Dialetto "
 ,
 IDS_GROUPBOX_EXT_PROPERTY, // "Extend property identifier"
-	"Identificatori"
+	" Proprieta estese identificatori "
 ,
 IDS_CHECK_QUOTED, // "quoted identifiers"
-	"Consenti identificatori tra virgolette"
+	"identificatori tra doppi apici"
 ,
 IDS_CHECK_SENSITIVE, // "sensitive identifier"
-	"Distingui maiuscole e minuscole"
+	"identificatori sensibili"
 ,
 IDS_CHECK_AUTOQUOTED, // "autoquoted identifier"
-	"Aggiungi le virgolette automaticamente"
+	"identificatori auto quotati"
 ,
 IDS_BUTTON_TEST_CONNECTION, // "Test connection"
 	"Prova connessione"
@@ -129,6 +129,9 @@ IDS_ERROR_MESSAGE_14, // "%s (%s) failed with %d\n%s\n"
 IDS_ERROR_MESSAGE_15, // "CopyFile"
 	"CopyFile"
 ,
+IDS_ERROR_MESSAGE_16, // "Disk full"
+	"Disco pieno"
+,
 IDS_ERROR_MESSAGE_17, // "Config DSN"
 	"Config DSN"
 ,
@@ -142,32 +145,29 @@ IDS_ERROR_MESSAGE_20, // "Open database '%s' failed"
 	"Open database '%s' failed"
 ,
 IDS_BUTTON_SERVICES, // "Services"
-	"Servizi"
+	"Services"
 ,
 IDS_USESCHEMA_NULL, // "Set null field SCHEMA"
-	"Lascia vuoto lo schema"
+	"Set null field SCHEMA"
 ,
 IDS_USESCHEMA_DEL, // "Remove SCHEMA from SQL query"
-	"Rimuovi lo schema dal codice SQL"
+	"Remove SCHEMA from SQL query"
 ,
 IDS_USESCHEMA_FULL, // "Use full SCHEMA"
-	"Usa lo schema"
+	"Use full SCHEMA"
 ,
 IDS_STATIC_LOCKTIMEOUT, // "lock timeout"
-	"Attesa massima, in secondi"
+	"lock timeout"
 ,
 IDS_CHECK_SFTHREAD, // "safe thread"
-	"Sicuro con i thread (consigliato)"
+	"safe thread"
 ,
 IDS_BUTTON_CLOSE,
 	""
 ,
 IDS_CHECK_COMPAT_MODE,
-	"Compatibilità con i tipi di Firebird 4+"
+	"Abilita la modalita di compatibilita FB4+"
 ,
 IDS_CHECK_WIRE_COMPRESSION,
-	"Comprimi il traffico di rete"
-,
-IDS_CHECK_COMPAT_ON, // "Enabled"
-	"Attiva"
+	"Abilita la compressione"
 }

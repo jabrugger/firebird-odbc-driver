@@ -59,7 +59,7 @@
 #define VALUE_API_LEVEL		"1"
 #define VALUE_CONNECT_FUN	"YYY"
 #define VALUE_FILE_USAGE	"0"
-#define VALUE_DRIVER_VER	"03.51"
+#define VALUE_DRIVER_VER	"03.80"
 #define VALUE_SQL_LEVEL		"1"
 
 #define INSTALL_DRIVER		"Driver"
@@ -96,6 +96,7 @@
 #define SETUP_SET_COMPAT_BIND "SetCompatBind"
 #define SETUP_ENABLE_COMPAT_BIND "EnableCompatBind"
 #define SETUP_ENABLE_WIRECOMPRESSION "EnableWireCompression"
+#define SETUP_CONN_SETTINGS "ConnSettings"
 
 #define FLAG_DATABASEACCESS	"DatabaseAccess"
 

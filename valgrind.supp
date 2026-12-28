@@ -28,20 +28,36 @@
    fun:decompose_rpath
 }
 
-# Reported inside the Firebird engine plugin, not in the driver.
+# Reported inside the Firebird 5.0.4 engine plugin, not in the driver.
 {
    firebird_engine_uninitialised_jump
    Memcheck:Cond
    obj:*/plugins/libEngine*.so*
 }
 
-# The engine writes a page with bytes that it never set. The origin is its own
-# stack: isql gives the same report for an empty CHAR(8000)[30000,10] column.
+# The same while it creates a database.
 {
-   firebird_engine_uninitialised_page
+   firebird_engine_uninitialised_strlen
+   Memcheck:Cond
+   fun:strlen
+   obj:*/plugins/libEngine*.so*
+}
+
+# The same while it compares: the bytes come from the stack of the engine, too
+# (--track-origins=yes).
+{
+   firebird_engine_uninitialised_compare
+   Memcheck:Cond
+   fun:bcmp
+   obj:*/plugins/libEngine*.so*
+}
+
+# Creating an array column with two dimensions: the uninitialised bytes come
+# from the stack of the Firebird 5.0.4 engine plugin, not from the driver.
+{
+   firebird_engine_uninitialised_page_write
    Memcheck:Param
    pwrite64(buf)
-   fun:__libc_pwrite64
-   fun:pwrite
+   ...
    obj:*/plugins/libEngine*.so*
 }

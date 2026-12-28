@@ -29,6 +29,7 @@
 //
 //////////////////////////////////////////////////////////////////////
 
+#include <string>
 #include <stdio.h>
 #include <string.h>
 #include "IscDbc.h"
@@ -108,57 +109,60 @@ bool IscMetaDataResultSet::next()
 	return true;
 }
 
-// Catalog expressions are fixed driver SQL. Keep each supplied value inside
-// one Firebird string literal, including apostrophes in delimited identifiers.
-std::string IscMetaDataResultSet::literal(const char* value)
+bool IscMetaDataResultSet::isWildcarded(const char * pattern)
 {
-	std::string result("'");
-	if (value)
-		for (; *value; ++value)
-		{
-			if (*value == '\'') result += '\'';
-			result += *value;
-		}
-	result += '\'';
+	for (const char *p = pattern; *p; ++p)
+		if (*p == '%' || *p == '\\' || *p == '*')
+			return true;
+
+	return false;
+}
+
+// The text for a query, between apostrophes. It has at most 510 bytes.
+std::string IscMetaDataResultSet::getLiteral(const char * text, bool upperCase)
+{
+	// Names have at most 63 characters of 4 bytes, so that longer ones match nothing
+	const size_t MAX_LENGTH = 255;
+	size_t length = strnlen( text, MAX_LENGTH + 1 );
+	std::string result;
+
+	if ( length > MAX_LENGTH )
+		for ( length = MAX_LENGTH; length && ( text[length] & 0xC0 ) == 0x80; --length )
+			;	// not within a character of UTF8
+
+	for ( size_t n = 0; n < length; ++n )
+	{
+		if ( text[n] == '\'' )
+			result += '\'';
+		result += upperCase ? UPPER( text[n] ) : text[n];
+	}
+
 	return result;
 }
 
-void IscMetaDataResultSet::appendPrivilegeFilter(std::string& sql)
+void IscMetaDataResultSet::expandPattern(char *& stringOut, const char *prefix, const char * string, const char * pattern)
 {
-	sql += "and priv.rdb$object_type = 0\nand ((priv.rdb$user = ";
-	sql += literal(metaData->getUserAccess());
-	sql += " and priv.rdb$user_type = ";
-	sql += std::to_string(metaData->getUserType());
-	sql += ") or (priv.rdb$user = 'PUBLIC' and priv.rdb$user_type = 8))\n";
+	const int dialect = metaData->connection->getDatabaseDialect();
+	const bool upperCase = dialect == 1 || *metaData->getIdentifierQuoteString() == ' '
+		|| metaData->storesUpperCaseIdentifiers();
+	const std::string name = getLiteral( pattern, upperCase );
+	int len;
+
+	// At most twice 510 bytes and some more
+	if ( isWildcarded( name.c_str() ) )
+		len = sprintf (stringOut, "%s (%s like '%s %%' ESCAPE '\\' or %s like '%s' ESCAPE '\\')\n",
+							prefix, string, name.c_str(), string, name.c_str());
+	else
+		len = sprintf (stringOut, "%s %s = \'%s\'\n",prefix, string, name.c_str());
+
+	stringOut += len;
 }
 
-void IscMetaDataResultSet::expandPattern(std::string& sql, const char* prefix,
-	const char* column, const char* pattern, bool search)
+void IscMetaDataResultSet::addString(char *& stringOut, const char * string, int length)
 {
-	std::string value(pattern);
-	if (metaData->connection->getDatabaseDialect() == 1 ||
-		*metaData->getIdentifierQuoteString() == ' ' || metaData->storesUpperCaseIdentifiers())
-	{
-		for (char& c : value) c = UPPER(c);
-	}
-
-	sql += prefix;
-	if (search && value.find_first_of("%_\\") != std::string::npos)
-	{
-		// Firebird stores metadata names as space-padded CHAR fields.
-		sql += " trim(trailing from ";
-		sql += column;
-		sql += ") like ";
-		sql += literal(value.c_str());
-		sql += " escape '\\'\n";
-	}
-	else
-	{
-		sql += column;
-		sql += " = ";
-		sql += literal(value.c_str());
-		sql += '\n';
-	}
+	int len = length ? length : (int)strlen(string);
+	memcpy ( stringOut, string, len);
+	stringOut += len;
 }
 
 void IscMetaDataResultSet::convertBlobToString( int indSrc, int indDst )

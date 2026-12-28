@@ -34,7 +34,6 @@
 #include "Value.h"
 #include "IscConnection.h"
 #include "IscStatement.h"
-#include "Sqlda.h"
 #include "SQLError.h"
 
 #define SET_INFO_FROM_SUBTYPE( a, b, c ) arrSubTypeElement == 1 ? (a) :  arrSubTypeElement == 2 ? (b) : (c)
@@ -261,14 +260,15 @@ int	CAttrArray::getBufferLength()
 JString CAttrArray::getFbSqlType()
 {
 	char temp [30];
-	const char * ch = temp;
+	char name [80];
+	const char * type = temp;
 	signed char sqlscale = (signed char)arrDesc.array_desc_scale;
 	unsigned short sqllen = arrDesc.array_desc_length;
 
 	switch ( arrTypeElement )
 	{
 	case blr_bool:
-		ch = "BOOLEAN";
+		type = "BOOLEAN";
 		break;
 
 	case blr_short:
@@ -277,7 +277,7 @@ JString CAttrArray::getFbSqlType()
 		else if ( arrSubTypeElement == 2 )
 			sprintf (temp, "DECIMAL(%d,%d)", MAX_DECIMAL_SHORT_LENGTH, -sqlscale);
 		else
-			ch = "SMALLINT";
+			type = "SMALLINT";
 		break;
 
 	case blr_long:
@@ -286,7 +286,7 @@ JString CAttrArray::getFbSqlType()
 		else if ( arrSubTypeElement == 2 )
 			sprintf (temp, "DECIMAL(%d,%d)", MAX_DECIMAL_LONG_LENGTH, -sqlscale);
 		else
-			ch = "INTEGER";
+			type = "INTEGER";
 		break;
 
 	case blr_int64:
@@ -295,27 +295,27 @@ JString CAttrArray::getFbSqlType()
 		else if ( arrSubTypeElement == 2 )
 			sprintf (temp, "DECIMAL(%d,%d)", MAX_DECIMAL_LENGTH, -sqlscale);
 		else
-			ch = "BIGINT";
+			type = "BIGINT";
 		break;
 
 	case blr_quad:
-		ch = "QUAD";
+		type = "QUAD";
 		break;
 
 	case blr_timestamp:
-		ch = "TIMESTAMP";
+		type = "TIMESTAMP";
 		break;
 
 	case blr_sql_time:
-		ch = "TIME";
+		type = "TIME";
 		break;
 
 	case blr_sql_date:
-		ch = "DATE";
+		type = "DATE";
 		break;
 
 	case blr_float:
-		ch = "FLOAT";
+		type = "FLOAT";
 		break;
 
 	case blr_d_float:
@@ -325,7 +325,7 @@ JString CAttrArray::getFbSqlType()
 		else if ( arrSubTypeElement == 2 )
 			sprintf (temp, "DECIMAL(%d,%d)", MAX_DECIMAL_DOUBLE_LENGTH, -sqlscale);
 		else
-			ch = "DOUBLE PRECISION";
+			type = "DOUBLE PRECISION";
 		break;
 
 	case blr_text:
@@ -333,9 +333,9 @@ JString CAttrArray::getFbSqlType()
 		if ( sqllen == 1 )
 		{
 			if ( arrSubTypeElement == 1 )
-				ch = "CHAR CHARACTER SET OCTETS";
+				type = "CHAR CHARACTER SET OCTETS";
 			else
-				ch = "CHAR";
+				type = "CHAR";
 		}
 		else
 			sprintf (temp, "CHAR(%d)", sqllen);
@@ -352,20 +352,21 @@ JString CAttrArray::getFbSqlType()
 		break;
 
 	default:
-		ch = "*unknown type*";
+		type = "*unknown type*";
 	}
 
-	std::string name( ch );
+	int len = sprintf (name, "%s[", type);
+	char * ch = name + len;
 	for(int i = 0; i < arrDesc.array_desc_dimensions; i++)
 	{
-		name += i ? ',' : '[';
-		name += std::to_string( arrDesc.array_desc_bounds[i].array_bound_lower );
-		name += ':';
-		name += std::to_string( arrDesc.array_desc_bounds[i].array_bound_upper );
+		len = sprintf ( ch , "%d:%d,", arrDesc.array_desc_bounds[i].array_bound_lower
+									, arrDesc.array_desc_bounds[i].array_bound_upper);
+		ch += len;
 	}
-	name += ']';
+	*(ch-1) = ']';
+	*ch = '\0';
 
-	return name.c_str();
+	return name;
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -419,7 +420,7 @@ void IscArray::attach(CAttrArray * arr, bool fetchBinary, bool bClear)
 void IscArray::attach(char * pointBlob, bool fetchBinary, bool bClear)
 {
 	clear();
-	CAttrArray * arr = static_cast<CAttrArray*>(loadCursorPointer(pointBlob));
+	CAttrArray * arr = (CAttrArray *)*(intptr_t*)pointBlob;
 	attach(arr, fetchBinary, bClear);
 	fetched = false;
 }
@@ -843,7 +844,7 @@ void IscArray::convStringToArray( char *data, int length )
 		memset ( ptDst, ' ', arrSizeElement * ( arrCountElement - i) );
 }
 
-bool IscArray::writeStringHexToBlob(char * sqldata, char *data, int length)
+void IscArray::writeStringHexToBlob(char * sqldata, char *data, int length)
 {
 	ISC_STATUS statusVector [20];
 	IscConnection * connection = statement->connection;
@@ -869,8 +870,6 @@ bool IscArray::writeStringHexToBlob(char * sqldata, char *data, int length)
 
 	if ( ret )
 		THROW_ISC_EXCEPTION_LEGACY (connection, statusVector);
-
-	return true;
 }
 
 void IscArray::writeArray(Value * value)

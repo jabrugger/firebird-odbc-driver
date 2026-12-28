@@ -218,6 +218,7 @@ void CServiceTabRestore::onStartRestore()
 
 	try
 	{
+		DWORD dwWritten;
 		int lengthOut;
 		int pos = 0;
 		char bufferHead[80];
@@ -247,19 +248,24 @@ void CServiceTabRestore::onStartRestore()
 
 				if ( services.checkIncrementForRestore( pt, bufferHead ) )
 				{
+					int lengthPt = (int)strlen( bufferHead );
 					pos += 8;
 					SendMessage( hWndBar, PBM_SETPOS, (WPARAM)pos , (LPARAM)NULL );
-					writeToLogFile( bufferHead );
+					WriteFile( hTmpFile, bufferHead, lengthPt, &dwWritten, NULL );
 				}
 
-				writeTextToLogFile( buffer );
-				writeToLogFile( "<br>" );
+				strcpy( &buffer[lengthOut], "<br>" );
+				lengthOut += 4;
+				WriteFile( hTmpFile, buffer, lengthOut, &dwWritten, NULL );
 			}
 
 			services.exitRestoreDatabase();
 
 			if ( !noReadOnly )
-				writeToLogFile( "<UL><B>Database is Read Only</UL></B>" );
+			{
+				const char *pt = "<UL><B>Database is Read Only</UL></B>";
+				WriteFile( hTmpFile, pt, (DWORD)strlen( pt ), &dwWritten, NULL );
+			}
 
 			writeFooterToLogFile();
 			EnableWindow( GetDlgItem( hDlg, IDOK ), TRUE );
@@ -282,11 +288,11 @@ void CServiceTabRestore::onStartRestore()
 
 bool CServiceTabRestore::OnFindFileBackup()
 {
-	char * szCaption    = "Select Firebird backup file";
-	char * szOpenFilter = "Firebird Backup Files (*.fbk;*.gbk)\0*.fbk;*.gbk\0"
+	const char * szCaption    = "Select Firebird backup file";
+	const char * szOpenFilter = "Firebird Backup Files (*.fbk;*.gbk)\0*.fbk;*.gbk\0"
                           "All files (*.*)\0*.*\0"
                           "\0";
-	char * szDefExt     = "*.fbk";
+	const char * szDefExt     = "*.fbk";
 
 	return CServiceTabChild::OnFindFile( szCaption, szOpenFilter, szDefExt, backupPathFile );
 }
@@ -312,7 +318,7 @@ bool CServiceTabRestore::buildDlgChild( HWND hWndParent )
 	DWORD lStyle;
 
 	parent = hWndParent;
-	resource = (LPDLGTEMPLATE)LocalAlloc( LPTR, 4096 );
+	resource = (LPDLGTEMPLATE)LocalAlloc( LPTR, 2048 );
 	p = (PWORD)resource;
 
 	lStyle = DS_SETFONT | WS_CHILD | WS_VISIBLE;
@@ -335,15 +341,15 @@ bool CServiceTabRestore::buildDlgChild( HWND hWndParent )
 	nchar = nCopyAnsiToWideChar( p, TEXT( _TR( IDS_DLG_TITLE_SETUP, "Firebird ODBC Service" ) ) );
 	p += nchar;
 
-	*p++ = 9;          // FontSize
-	nchar = nCopyAnsiToWideChar( p, TEXT( "Segoe UI" ) );
+	*p++ = 8;          // FontSize
+	nchar = nCopyAnsiToWideChar( p, TEXT( "MS Sans Serif" ) );
 	p += nchar;
 
     TMP_EDITTEXT      ( IDC_BACKUP_FILE,7,10,246,12,ES_AUTOHSCROLL )
     TMP_PUSHBUTTON    ( "Browse",IDC_FIND_FILE_BACKUP,259,9,60,14 )
     TMP_EDITTEXT      ( IDC_DATABASE,7,35,246,12,ES_AUTOHSCROLL )
     TMP_PUSHBUTTON    ( "Browse",IDC_FIND_FILE,259,34,60,14 )
-    TMP_EDITTEXT      ( IDC_USER,7,60,107,12,ES_AUTOHSCROLL )
+    TMP_EDITTEXT      ( IDC_USER,7,60,107,12,ES_UPPERCASE | ES_AUTOHSCROLL )
     TMP_EDITTEXT      ( IDC_PASSWORD,125,60,74,12,ES_PASSWORD | ES_AUTOHSCROLL )
     TMP_EDITTEXT      ( IDC_ROLE,212,60,107,12,ES_AUTOHSCROLL )
     TMP_COMBOBOX      ( IDC_COMBOBOX_PAGE_SIZE,90,77,50,120,CBS_DROPDOWN | WS_VSCROLL | WS_TABSTOP )

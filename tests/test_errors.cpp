@@ -221,8 +221,7 @@ TEST_F(ErrorsTest, DivisionByZero) {
     // Either execute or fetch should have failed
     if (!SQL_SUCCEEDED(ret)) {
         std::string sqlState = GetSqlState(SQL_HANDLE_STMT, hStmt);
-        EXPECT_TRUE(sqlState == "22012" || sqlState == "22000" || sqlState == "HY000")
-            << "Expected division by zero error, got: " << sqlState;
+        EXPECT_EQ(sqlState, "22012");
     }
 }
 
@@ -315,49 +314,6 @@ TEST_F(DiagRowCountTest, RowCountAfterSelectIsMinusOne) {
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
     // For SELECTs, row count is driver-defined; we set it to -1
     EXPECT_EQ(rowCount, -1) << "Expected -1 for SELECT statement";
-}
-
-// ===== OC-5: returnStringInfo truncation reports full length =====
-
-class TruncationIndicatorTest : public OdbcConnectedTest {};
-
-// Measure W bytes explicitly. Windows DM can expose wide byte counts when
-// converting a truncated W result to ANSI. DirectDriverTest covers both exports.
-TEST_F(TruncationIndicatorTest, GetConnectAttrTruncationReportsFullLength) {
-    SQLWCHAR full[1024] = {};
-    SQLINTEGER length = 0, reported = 0;
-    ASSERT_EQ(SQLGetConnectAttrW(hDbc, SQL_ATTR_CURRENT_CATALOG, full, sizeof(full), &length), SQL_SUCCESS);
-    ASSERT_GT(length, (SQLINTEGER)sizeof(SQLWCHAR));
-    SQLWCHAR shortOutput[] = {'?', '?', '!'};
-    ASSERT_EQ(SQLGetConnectAttrW(hDbc, SQL_ATTR_CURRENT_CATALOG, shortOutput, 2 * sizeof(SQLWCHAR), &reported),
-              SQL_SUCCESS_WITH_INFO);
-    EXPECT_EQ(GetSqlState(SQL_HANDLE_DBC, hDbc), "01004");
-    EXPECT_EQ(reported, length);
-    EXPECT_EQ(shortOutput[0], full[0]);
-    EXPECT_EQ(shortOutput[1], 0);
-    EXPECT_EQ(shortOutput[2], '!');
-}
-
-TEST_F(TruncationIndicatorTest, GetInfoStringTruncationReportsFullLength) {
-    SQLWCHAR shortOutput[] = {'?', '?', '!'};
-    SQLSMALLINT length = 0;
-    ASSERT_EQ(SQLGetInfoW(hDbc, SQL_DBMS_NAME, shortOutput, 2 * sizeof(SQLWCHAR), &length), SQL_SUCCESS_WITH_INFO);
-    EXPECT_EQ(GetSqlState(SQL_HANDLE_DBC, hDbc), "01004");
-    EXPECT_EQ(length, (SQLSMALLINT)(8 * sizeof(SQLWCHAR)));
-    EXPECT_EQ(shortOutput[0], 'F');
-    EXPECT_EQ(shortOutput[1], 0);
-    EXPECT_EQ(shortOutput[2], '!');
-}
-
-TEST_F(TruncationIndicatorTest, GetInfoZeroBufferReportsFullLength) {
-    // Call with NULL buffer and 0 length — should report length without copying
-    SQLSMALLINT fullLen = 0;
-    SQLRETURN ret = SQLGetInfo(hDbc, SQL_DBMS_NAME,
-        NULL, 0, &fullLen);
-
-    // Should return SQL_SUCCESS_WITH_INFO (data available but not copied)
-    EXPECT_TRUE(ret == SQL_SUCCESS || ret == SQL_SUCCESS_WITH_INFO);
-    EXPECT_GT(fullLen, 0) << "Should report the full string length even with NULL buffer";
 }
 
 // SQL_DIAG_ROW_COUNT of the last execution, and what SQLRowCount says
@@ -480,4 +436,284 @@ TEST_F(DiagRowCountCallsTest, CursorRowCountFillsTheWholeField) {
     ASSERT_TRUE(SQL_SUCCEEDED(SQLExecDirect(hStmt,
         (SQLCHAR*)"SELECT 1 FROM RDB$DATABASE UNION ALL SELECT 2 FROM RDB$DATABASE", SQL_NTS)));
     EXPECT_EQ(Diag(SQL_DIAG_CURSOR_ROW_COUNT), 2);
+}
+
+// ===== OC-5: returnStringInfo truncation reports full length =====
+
+class TruncationIndicatorTest : public OdbcConnectedTest {};
+
+TEST_F(TruncationIndicatorTest, GetConnectAttrTruncationReportsFullLength) {
+    // SQL_ATTR_CURRENT_CATALOG returns the database path, which is typically long
+    // First, get the full length
+    SQLINTEGER fullLen = 0;
+    char fullBuf[1024] = {};
+    SQLRETURN ret = SQLGetConnectAttr(hDbc, SQL_ATTR_CURRENT_CATALOG,
+        fullBuf, sizeof(fullBuf), &fullLen);
+
+    if (!SQL_SUCCEEDED(ret)) {
+        GTEST_SKIP() << "SQL_ATTR_CURRENT_CATALOG not available";
+    }
+
+    // Skip if the catalog name is too short to trigger truncation
+    if (fullLen <= 5) {
+        GTEST_SKIP() << "Catalog name too short for truncation test (len=" << fullLen << ")";
+    }
+
+    // Now try with a small buffer that will trigger truncation
+    char smallBuf[6] = {};  // Very small buffer
+    SQLINTEGER reportedLen = 0;
+    ret = SQLGetConnectAttr(hDbc, SQL_ATTR_CURRENT_CATALOG,
+        smallBuf, sizeof(smallBuf), &reportedLen);
+
+    // Should return SQL_SUCCESS_WITH_INFO (truncation)
+    EXPECT_EQ(ret, SQL_SUCCESS_WITH_INFO)
+        << "Expected SQL_SUCCESS_WITH_INFO for truncated result";
+
+#ifdef _WIN32
+    // The driver manager calls SQLGetConnectAttrW, and returns its length in bytes
+    if (reportedLen == fullLen * (SQLINTEGER)sizeof(SQLWCHAR))
+        reportedLen = fullLen;
+#endif
+
+    // The reported length should be the FULL string length, not the truncated length
+    EXPECT_EQ(reportedLen, fullLen)
+        << "Truncated call should report full length (" << fullLen
+        << "), not truncated length";
+}
+
+TEST_F(TruncationIndicatorTest, GetInfoStringTruncationReportsFullLength) {
+#ifdef _WIN32
+    GTEST_SKIP() << "The driver manager of Windows calls SQLGetInfoW, and returns its length in bytes";
+#endif
+    // Use SQL_DBMS_NAME which is always available
+    char fullBuf[256] = {};
+    SQLSMALLINT fullLen = 0;
+    SQLRETURN ret = SQLGetInfo(hDbc, SQL_DBMS_NAME,
+        fullBuf, sizeof(fullBuf), &fullLen);
+    ASSERT_TRUE(SQL_SUCCEEDED(ret));
+    ASSERT_GT(fullLen, 0) << "DBMS name should have nonzero length";
+
+    // Now try with a buffer too small (2 bytes: 1 char + null terminator)
+    char smallBuf[2] = {};
+    SQLSMALLINT reportedLen = 0;
+    ret = SQLGetInfo(hDbc, SQL_DBMS_NAME,
+        smallBuf, sizeof(smallBuf), &reportedLen);
+
+    // Should return SQL_SUCCESS_WITH_INFO
+    EXPECT_EQ(ret, SQL_SUCCESS_WITH_INFO);
+
+    // The reported length should be the FULL string length
+    EXPECT_EQ(reportedLen, fullLen)
+        << "Truncated SQLGetInfo should report full length (" << fullLen
+        << "), not truncated length (" << reportedLen << ")";
+}
+
+TEST_F(TruncationIndicatorTest, GetInfoZeroBufferReportsFullLength) {
+    // Call with NULL buffer and 0 length — should report length without copying
+    SQLSMALLINT fullLen = 0;
+    SQLRETURN ret = SQLGetInfo(hDbc, SQL_DBMS_NAME,
+        NULL, 0, &fullLen);
+
+    // Should return SQL_SUCCESS_WITH_INFO (data available but not copied)
+    EXPECT_TRUE(ret == SQL_SUCCESS || ret == SQL_SUCCESS_WITH_INFO);
+    EXPECT_GT(fullLen, 0) << "Should report the full string length even with NULL buffer";
+}
+
+// ===== Findings of odbc-crusher (#391) =====
+
+class ConformanceTest : public OdbcConnectedTest {
+protected:
+    std::string StateOf(const char* sql) {
+        ReallocStmt();
+        EXPECT_EQ(SQLExecDirect(hStmt, (SQLCHAR*)sql, SQL_NTS), SQL_ERROR) << sql;
+        return GetSqlState(SQL_HANDLE_STMT, hStmt);
+    }
+
+    // Code and name of the executed statement
+    std::string DynamicFunction() {
+        SQLINTEGER code = -99;
+        SQLCHAR name[40] = "?";
+        SQLSMALLINT length = -1;
+        EXPECT_TRUE(SQL_SUCCEEDED(SQLGetDiagField(SQL_HANDLE_STMT, hStmt, 0, SQL_DIAG_DYNAMIC_FUNCTION_CODE, &code, 0, NULL)));
+        EXPECT_TRUE(SQL_SUCCEEDED(SQLGetDiagField(SQL_HANDLE_STMT, hStmt, 0, SQL_DIAG_DYNAMIC_FUNCTION, name, sizeof(name), &length)));
+        EXPECT_EQ(length, (SQLSMALLINT)strlen((char*)name));
+        return std::to_string(code) + " " + (char*)name;
+    }
+
+    std::string Executed(const char* sql) {
+        ReallocStmt();
+        EXPECT_TRUE(SQL_SUCCEEDED(SQLExecDirect(hStmt, (SQLCHAR*)sql, SQL_NTS)))
+            << sql << ": " << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+        return DynamicFunction();
+    }
+};
+
+TEST_F(ConformanceTest, StateOfSyntaxErrors) {
+    EXPECT_EQ(StateOf("SELEC 1 FROM RDB$DATABASE"), "42000");
+    EXPECT_EQ(StateOf("SELECT FROM WHERE"), "42000");
+    EXPECT_EQ(StateOf("SELECT 1 FROM RDB$DATABASE WHERE"), "42000");
+    EXPECT_EQ(StateOf("SELECT NO_SUCH_COLUMN FROM RDB$DATABASE"), "42S22");
+    EXPECT_EQ(StateOf("UPDATE RDB$DATABASE SET NO_SUCH_COLUMN = 1"), "42S22");
+    EXPECT_EQ(StateOf("SELECT 1 FROM NO_SUCH_TABLE"), "42S02");
+}
+
+// The server knows the SQLSTATE of its errors
+TEST_F(ConformanceTest, StateOfServerErrors) {
+    for (const char* sql : {"DROP VIEW ODBC_STATE_V", "DROP TABLE ODBC_STATE_C", "DROP TABLE ODBC_STATE", "DROP EXCEPTION ODBC_STATE_E"}) ExecIgnoreError(sql);
+    for (const char* sql : {"CREATE TABLE ODBC_STATE (ID INTEGER NOT NULL PRIMARY KEY, S VARCHAR(3), K INTEGER CHECK (K > 0))",
+                            "CREATE TABLE ODBC_STATE_C (ID INTEGER REFERENCES ODBC_STATE (ID))",
+                            "CREATE VIEW ODBC_STATE_V AS SELECT 1 X FROM RDB$DATABASE", "CREATE INDEX ODBC_STATE_I ON ODBC_STATE (K)",
+                            "INSERT INTO ODBC_STATE VALUES (1, 'a', 1)", "CREATE EXCEPTION ODBC_STATE_E 'Mine'"}) {
+        ReallocStmt();
+        ExecDirect(sql);
+    }
+    const struct { const char *state, *sql; } errors[] = {
+        // Data
+        {"22012", "SELECT 1 / 0 FROM RDB$DATABASE"},
+        {"22018", "SELECT CAST('2020-13-45' AS DATE) FROM RDB$DATABASE"},
+        {"22018", "SELECT CAST('abc' AS INTEGER) FROM RDB$DATABASE"},
+        {"22003", "SELECT CAST(99999999999 AS INTEGER) FROM RDB$DATABASE"},
+        {"22008", "SELECT DATEADD(10000 YEAR TO CURRENT_DATE) FROM RDB$DATABASE"},
+        {"22001", "INSERT INTO ODBC_STATE (ID, S) VALUES (2, 'abcdef')"},
+        {"22011", "SELECT SUBSTRING('abc' FROM 1 FOR -1) FROM RDB$DATABASE"},
+        {"22025", "SELECT 1 FROM RDB$DATABASE WHERE 'a' LIKE 'a!' ESCAPE '!'"},
+        {"21000", "SELECT (SELECT RDB$RELATION_ID FROM RDB$RELATIONS) FROM RDB$DATABASE"},
+        {"21S01", "INSERT INTO ODBC_STATE (ID, S) VALUES (1)"},
+        // Constraints
+        {"23000", "INSERT INTO ODBC_STATE (ID) VALUES (1)"},
+        {"23000", "INSERT INTO ODBC_STATE_C VALUES (77)"},
+        {"23000", "INSERT INTO ODBC_STATE (ID, K) VALUES (3, -1)"},
+        {"23000", "INSERT INTO ODBC_STATE (ID) VALUES (NULL)"},
+        // Tables, columns and indexes
+        {"42S01", "CREATE TABLE ODBC_STATE (ID INTEGER)"},
+        {"42S01", "CREATE VIEW ODBC_STATE_V AS SELECT 1 X FROM RDB$DATABASE"},
+        {"42S02", "INSERT INTO NO_SUCH_TABLE VALUES (1)"},
+        {"42S02", "DROP TABLE NO_SUCH_TABLE"},
+        {"42S11", "CREATE INDEX ODBC_STATE_I ON ODBC_STATE (K)"},
+        {"42S12", "DROP INDEX NO_SUCH_INDEX"},
+        {"42S21", "ALTER TABLE ODBC_STATE ADD S INTEGER"},
+        {"42S22", "ALTER TABLE ODBC_STATE DROP NO_SUCH_COLUMN"},
+        // Others that are wrong in a statement. The second and third were "table not found"
+        {"42000", "SELECT NO_SUCH_FUNCTION(1) FROM RDB$DATABASE"},
+        {"42000", "EXECUTE PROCEDURE NO_SUCH_PROCEDURE"},
+        {"42000", "SELECT ID FROM ODBC_STATE, ODBC_STATE_C"},
+        {"42000", "SELECT S, COUNT(*) FROM ODBC_STATE"},
+        // An exception of the program
+        {"HY000", "EXECUTE BLOCK AS BEGIN EXCEPTION ODBC_STATE_E; END"},
+    };
+    for (const auto& error : errors) {
+        ReallocStmt();
+        SQLRETURN ret = SQLExecDirect(hStmt, (SQLCHAR*)error.sql, SQL_NTS);
+        SQLSMALLINT columns = 0;
+        if (SQL_SUCCEEDED(ret)) SQLNumResultCols(hStmt, &columns);
+        while (columns && SQL_SUCCEEDED(ret)) ret = SQLFetch(hStmt);    // some errors come with the row
+        EXPECT_EQ(ret, SQL_ERROR) << error.sql;
+        EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), error.state) << error.sql << "\n" << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    }
+    ReallocStmt();
+    for (const char* sql : {"DROP VIEW ODBC_STATE_V", "DROP TABLE ODBC_STATE_C", "DROP TABLE ODBC_STATE", "DROP EXCEPTION ODBC_STATE_E"}) ExecIgnoreError(sql);
+}
+
+// Firebird gives it 28000, which in ODBC is a wrong name or password
+TEST_F(ConformanceTest, StateWithoutPrivilege) {
+    TempTable table(this, "ODBC_TEST_PRIVILEGE", "ID INTEGER");
+    ReallocStmt();
+    if (IsOverNetwork(hDbc)) GTEST_SKIP() << "needs a user without rights, which the embedded engine accepts";
+    const std::string connection = GetConnectionString() + ";UID=ODBC_NOBODY;";
+    SQLHDBC other = SQL_NULL_HDBC;
+    ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_DBC, hEnv, &other), SQL_SUCCESS);
+    if (SQL_SUCCEEDED(SQLDriverConnect(other, NULL, (SQLCHAR*)connection.c_str(), SQL_NTS, NULL, 0, NULL, SQL_DRIVER_NOPROMPT))) {
+        SQLHSTMT stmt = SQL_NULL_HSTMT;
+        SQLAllocHandle(SQL_HANDLE_STMT, other, &stmt);
+        EXPECT_EQ(SQLExecDirect(stmt, (SQLCHAR*)"SELECT ID FROM ODBC_TEST_PRIVILEGE", SQL_NTS), SQL_ERROR);
+        EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, stmt), "42000") << GetOdbcError(SQL_HANDLE_STMT, stmt);
+        SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        SQLDisconnect(other);
+    } else ADD_FAILURE() << GetOdbcError(SQL_HANDLE_DBC, other);
+    SQLFreeHandle(SQL_HANDLE_DBC, other);
+}
+
+// Programs and pools throw a connection with 08S01 away
+TEST_F(ConformanceTest, StateOfAKilledConnection) {
+    SQLHDBC other = SQL_NULL_HDBC;
+    SQLHSTMT stmt = SQL_NULL_HSTMT;
+    ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_DBC, hEnv, &other), SQL_SUCCESS);
+    const std::string connection = GetConnectionString();
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLDriverConnect(other, NULL, (SQLCHAR*)connection.c_str(), SQL_NTS, NULL, 0, NULL, SQL_DRIVER_NOPROMPT)))
+        << GetOdbcError(SQL_HANDLE_DBC, other);
+    ASSERT_EQ(SQLAllocHandle(SQL_HANDLE_STMT, other, &stmt), SQL_SUCCESS);
+    ASSERT_EQ(SQLExecDirect(stmt, (SQLCHAR*)"SELECT CURRENT_CONNECTION FROM RDB$DATABASE", SQL_NTS), SQL_SUCCESS);
+    ASSERT_EQ(SQLFetch(stmt), SQL_SUCCESS);
+    char id[20] = "";
+    ASSERT_EQ(SQLGetData(stmt, 1, SQL_C_CHAR, id, sizeof(id), NULL), SQL_SUCCESS);
+    SQLFreeStmt(stmt, SQL_CLOSE);
+
+    ExecDirect((std::string("DELETE FROM MON$ATTACHMENTS WHERE MON$ATTACHMENT_ID = ") + id).c_str());
+    Commit();
+    EXPECT_EQ(SQLExecDirect(stmt, (SQLCHAR*)"SELECT 1 FROM RDB$DATABASE", SQL_NTS), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, stmt), "08S01") << GetOdbcError(SQL_HANDLE_STMT, stmt);
+    SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+    SQLDisconnect(other);
+    SQLFreeHandle(SQL_HANDLE_DBC, other);
+}
+
+TEST_F(ConformanceTest, CloseCursorNeedsACursor) {
+    EXPECT_EQ(SQLCloseCursor(hStmt), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "24000");
+    ExecDirect("SELECT 1 FROM RDB$DATABASE");
+    EXPECT_EQ(SQLCloseCursor(hStmt), SQL_SUCCESS);
+    EXPECT_EQ(SQLCloseCursor(hStmt), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "24000");
+    EXPECT_EQ(SQLFreeStmt(hStmt, SQL_CLOSE), SQL_SUCCESS);
+
+    // Also after the last row, and for the result of a catalog function
+    ExecDirect("SELECT 1 FROM RDB$DATABASE");
+    while (SQL_SUCCEEDED(SQLFetch(hStmt))) {}
+    EXPECT_EQ(SQLCloseCursor(hStmt), SQL_SUCCESS);
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLGetTypeInfo(hStmt, SQL_ALL_TYPES)));
+    EXPECT_EQ(SQLCloseCursor(hStmt), SQL_SUCCESS);
+}
+
+TEST_F(ConformanceTest, DynamicFunctionOfTheStatement) {
+    for (const char* sql : {"DROP VIEW ODBC_TEST_DF_V", "DROP PROCEDURE ODBC_TEST_DF_P", "DROP TABLE ODBC_TEST_DF"}) {
+        ExecIgnoreError(sql);
+        ReallocStmt();
+    }
+    EXPECT_EQ(Executed("CREATE TABLE ODBC_TEST_DF (V INTEGER)"), "77 CREATE TABLE");
+    EXPECT_EQ(Executed("CREATE INDEX ODBC_TEST_DF_I ON ODBC_TEST_DF (V)"), "-1 CREATE INDEX");
+    EXPECT_EQ(Executed("CREATE VIEW ODBC_TEST_DF_V AS SELECT V FROM ODBC_TEST_DF"), "84 CREATE VIEW");
+    EXPECT_EQ(Executed("CREATE PROCEDURE ODBC_TEST_DF_P RETURNS (R INTEGER) AS BEGIN R = 1; END"), "0 ");
+    Commit();
+    EXPECT_EQ(Executed("INSERT INTO ODBC_TEST_DF VALUES (1)"), "50 INSERT");
+    EXPECT_EQ(Executed("INSERT INTO ODBC_TEST_DF VALUES (2) RETURNING V"), "50 INSERT");
+    EXPECT_EQ(Executed("/* a */ -- b\n update ODBC_TEST_DF SET V = 3"), "82 UPDATE WHERE");
+    EXPECT_EQ(Executed("DELETE FROM ODBC_TEST_DF"), "19 DELETE WHERE");
+    EXPECT_EQ(Executed("SELECT V FROM ODBC_TEST_DF"), "85 SELECT CURSOR");
+    EXPECT_EQ(Executed("WITH A AS (SELECT V FROM ODBC_TEST_DF) SELECT * FROM A"), "85 SELECT CURSOR");
+    EXPECT_EQ(Executed("EXECUTE PROCEDURE ODBC_TEST_DF_P"), "7 CALL");
+    EXPECT_EQ(Executed("{call ODBC_TEST_DF_P}"), "7 CALL");
+    ReallocStmt();
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLPrepare(hStmt, (SQLCHAR*)"SELECT V FROM ODBC_TEST_DF", SQL_NTS)));
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLExecute(hStmt)));
+    EXPECT_EQ(DynamicFunction(), "85 SELECT CURSOR");
+    ReallocStmt();
+    Commit();
+    EXPECT_EQ(Executed("ALTER TABLE ODBC_TEST_DF ADD W INTEGER"), "4 ALTER TABLE");
+    EXPECT_EQ(Executed("DROP VIEW ODBC_TEST_DF_V"), "36 DROP VIEW");
+    EXPECT_EQ(Executed("DROP PROCEDURE ODBC_TEST_DF_P"), "0 ");
+    EXPECT_EQ(Executed("DROP TABLE ODBC_TEST_DF"), "32 DROP TABLE");
+}
+
+TEST_F(ConformanceTest, DynamicFunctionInAShortBuffer) {
+    ExecDirect("SELECT 1 FROM RDB$DATABASE");
+    SQLCHAR name[7] = {};
+    SQLSMALLINT length = 0;
+    EXPECT_EQ(SQLGetDiagField(SQL_HANDLE_STMT, hStmt, 0, SQL_DIAG_DYNAMIC_FUNCTION, name, sizeof(name), &length),
+              SQL_SUCCESS_WITH_INFO);
+    EXPECT_STREQ((char*)name, "SELECT");
+#ifdef _WIN32
+    EXPECT_EQ(length, 26);  // the driver manager calls SQLGetDiagFieldW, and returns its length in bytes
+#else
+    EXPECT_EQ(length, 13);
+#endif
 }

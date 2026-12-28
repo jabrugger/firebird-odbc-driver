@@ -45,8 +45,6 @@ DescRecord::DescRecord()
 	isZeroColumn = false;
 	isLocalDataPtr = false;
 	localDataPtr = NULL;
-	localDataSize = 0;
-	pendingSurrogate = 0;
 	callType = 0;
 
 	isBlobOrArray = 0;
@@ -55,6 +53,7 @@ DescRecord::DescRecord()
 	sizeColumnExtendedFetch = 0;
 	dataOffset = 0;
 	currentFetched = 0;
+	getDataFetched = 0;
 	headSqlVarPtr = NULL;
 	dataBlobPtr = NULL;
 
@@ -81,13 +80,9 @@ DescRecord::DescRecord()
 	unNamed = SQL_NAMED;
 	dataPtr = NULL;
 	fnConv = NULL;
-#ifdef _WINDOWS
-	WcsToMbs = _WcsToMbs;
-	MbsToWcs = _MbsToWcs;
-#else
-	WcsToMbs = wcstombs;
-	MbsToWcs = mbstowcs;
-#endif
+	highSurrogate = 0;
+	hasHalfUnit = false;
+	halfUnit = 0;
 }
 
 DescRecord::~DescRecord()
@@ -130,25 +125,6 @@ void DescRecord::allocateLocalDataPtr(int length)
 		length = getBufferLength();
 
 	localDataPtr = (char*)malloc( length );
-	localDataSize = length;
-}
-
-// Like allocateLocalDataPtr, but keeps a buffer that is large enough
-void DescRecord::reserveLocalData(int size)
-{
-	if ( !size )
-		size = getBufferLength();
-	if ( !isLocalDataPtr || localDataSize < size )
-		allocateLocalDataPtr( size );
-}
-
-// The bytes of a text that the parameter has room for, in whole characters. Text
-// parameters are limited in characters, and octetLength is the most bytes they take.
-int DescRecord::bytesThatFit(const char *text, int size)
-{
-	const bool isText = type == SQL_CHAR || type == SQL_VARCHAR || type == SQL_WCHAR || type == SQL_WVARCHAR;
-	const int bytes = MAX( 0, MIN( size, (int)octetLength ) );
-	return isText ? headSqlVarPtr->bytesOfCharacters( text, bytes, length ) : bytes;
 }
 
 void DescRecord::freeLocalDataPtr()
@@ -235,11 +211,42 @@ void DescRecord::beginBlobDataTransfer()
 {
 	dataBlobPtr->clear();
 	startedTransfer = true;
+	highSurrogate = 0;
+	hasHalfUnit = false;
 }
 
 void DescRecord::putBlobSegmentData (int length, const void *bytes)
 {
 	dataBlobPtr->putLongSegment (length, (char*)bytes);
+}
+
+void DescRecord::joinPiece(const WideChar *text, size_t length, std::vector<WideChar> &piece)
+{
+	if ( !length )
+		return;
+	if ( highSurrogate )
+		piece.push_back( highSurrogate );
+	piece.insert( piece.end(), text, text + length );
+	highSurrogate = isHighSurrogate( piece.back() ) ? piece.back() : 0;
+	if ( highSurrogate )
+		piece.pop_back();
+}
+
+void DescRecord::joinBytes(void *&value, SQLLEN &size, std::vector<char> &bytes)
+{
+	if ( size <= 0 || !hasHalfUnit && size % sizeof(WideChar) == 0 )
+		return;
+	if ( hasHalfUnit )
+		bytes.push_back( halfUnit );
+	bytes.insert( bytes.end(), (char*)value, (char*)value + size );
+	hasHalfUnit = bytes.size() % sizeof(WideChar) != 0;
+	if ( hasHalfUnit )
+	{
+		halfUnit = bytes.back();
+		bytes.pop_back();
+	}
+	value = bytes.data();
+	size = (SQLLEN)bytes.size();
 }
 
 void DescRecord::endBlobDataTransfer()

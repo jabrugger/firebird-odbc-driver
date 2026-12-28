@@ -80,27 +80,27 @@ bool CServiceTabCtrl::OnInitDialog( HWND hDlg )
 
 	tabData.childTab[0] = backup.getObject();
 	backup.buildDlgChild( hWndTab );
-    tie.pszText = " Backup "; 
+    tie.pszText = (LPSTR)" Backup "; 
     TabCtrl_InsertItem( hWndTab, 0, &tie );
 
 	tabData.childTab[1] = restore.getObject();
 	restore.buildDlgChild( hWndTab );
-    tie.pszText = " Restore "; 
+    tie.pszText = (LPSTR)" Restore "; 
     TabCtrl_InsertItem( hWndTab, 1, &tie );
 
 	tabData.childTab[2] = statistic.getObject();
 	statistic.buildDlgChild( hWndTab );
-    tie.pszText = " Statistics "; 
+    tie.pszText = (LPSTR)" Statistics "; 
     TabCtrl_InsertItem( hWndTab, 2, &tie );
 
 	tabData.childTab[3] = repair.getObject();
 	repair.buildDlgChild( hWndTab );
-    tie.pszText = " Repair "; 
+    tie.pszText = (LPSTR)" Repair "; 
     TabCtrl_InsertItem( hWndTab, 3, &tie );
 
 	tabData.childTab[4] = users.getObject();
 	users.buildDlgChild( hWndTab );
-    tie.pszText = " Users "; 
+    tie.pszText = (LPSTR)" Users "; 
     TabCtrl_InsertItem( hWndTab, 4, &tie );
 
 	setExecutorForViewLogFile();
@@ -201,8 +201,8 @@ intptr_t CServiceTabCtrl::DoModal()
 	nchar = nCopyAnsiToWideChar( p, TEXT( _TR( IDS_DLG_TITLE_SETUP, "Firebird ODBC Service" ) ) );
 	p += nchar;
 
-	*p++ = 9;          // FontSize
-	nchar = nCopyAnsiToWideChar( p, TEXT("Segoe UI" ) );
+	*p++ = 8;          // FontSize
+	nchar = nCopyAnsiToWideChar( p, TEXT("MS Sans Serif" ) );
 	p += nchar;
 
     TMP_DEFPUSHBUTTON ( _TR( IDS_BUTTON_CLOSE, "Close" ), IDOK,144,216,60,14 )
@@ -269,15 +269,23 @@ bool CServiceTabCtrl::setExecutorForViewLogFile()
 			++pt;
 		}
 
-		executorViewLogFile.Format( "%.*s", pt - buffer, buffer );
+		*pt = '\0';
+
+		if ( bufferType == REG_EXPAND_SZ )
+		{
+			char expanded[1024];
+			DWORD length = ExpandEnvironmentStrings( (const char*)buffer, expanded, sizeof ( expanded ) );
+
+			if ( length > 0 && length <= sizeof ( expanded ) )
+				executorViewLogFile.setString( expanded );
+		}
+		else
+			executorViewLogFile.setString( (const char*)buffer );
 	}
-	else
-		executorViewLogFile.setString( NULL );
 
 	RegCloseKey( hKey );
 
-	return ERROR_SUCCESS == ret &&
-		( bufferType == REG_SZ || bufferType == REG_EXPAND_SZ );
+	return !executorViewLogFile.IsEmpty();
 }
 
 }; // end namespace OdbcJdbcSetupLibrary

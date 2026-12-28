@@ -24,7 +24,6 @@
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
-#include <string>
 #include "OdbcJdbcSetup.h"
 #include "../IscDbc/Connection.h"
 #include "CommonUtil.h"
@@ -67,27 +66,18 @@ bool CServiceTabChild::createTempLogFile()
 
 	deleteTempLogFile();
 
-	DWORD lengthDir = GetTempPath( MAX_PATH, bufferTmpDir );
-	if ( !lengthDir || lengthDir >= MAX_PATH )
-		return false;
+	GetTempPath( MAX_PATH, bufferTmpDir );
+	GetTempFileName( bufferTmpDir, "OFB", 0, bufferTmpFileName );
+	DeleteFile( bufferTmpFileName );
+	strcpy( strrchr( bufferTmpFileName, '.' ) + 1, "htm");
 
-	// CREATE_NEW never opens a file that somebody else has put there.
-	DWORD unique = GetTickCount();
-	int attempts = 100;
-	do
-	{
-		int length = snprintf( bufferTmpFileName, sizeof ( bufferTmpFileName ), "%sOFB%08lX.htm", bufferTmpDir, unique++ );
-		if ( length < 0 || length >= (int)sizeof ( bufferTmpFileName ) )
-			return false;
-
-		hTmpFile = CreateFile( bufferTmpFileName,
-							   GENERIC_READ | GENERIC_WRITE,
-							   FILE_SHARE_READ | FILE_SHARE_WRITE,
-							   &sa,
-							   CREATE_NEW,
-							   FILE_ATTRIBUTE_TEMPORARY,
-							   NULL );
-	} while ( hTmpFile == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_EXISTS && --attempts );
+	hTmpFile = CreateFile( bufferTmpFileName,
+                           GENERIC_READ | GENERIC_WRITE,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE,
+						   &sa,
+						   CREATE_ALWAYS,
+						   FILE_ATTRIBUTE_TEMPORARY,
+						   NULL );
 
 	if ( hTmpFile == INVALID_HANDLE_VALUE )
 	{
@@ -216,8 +206,7 @@ void CServiceTabChild::CheckRemotehost( char *fullPathFileName )
 		while( *ptCh && *ptCh != '\\' )
 			*ptStr++ = *ptCh++;
 
-		if ( *ptCh )	// "\\server" alone has nothing after the name
-			++ptCh;
+		*ptCh++; //		*ptCh == '\\' alwaus
 		*ptStr++ = ':';
 
 		// name disk
@@ -269,14 +258,14 @@ bool CServiceTabChild::OnFindFileDatabase()
 {
 	int offset;
 	BOOL bLocalhost;
-    OPENFILENAME ofn = { 0 };
-    char strFullPathFileName[1024];
+    OPENFILENAME ofn;
+    char strFullPathFileName[256];
     char achPathFileName[256];
-	char * szOpenFilter =	"Firebird Database Files (*.fdb;*.gdb)\0*.fdb;*.gdb\0"
+	const char * szOpenFilter =	"Firebird Database Files (*.fdb;*.gdb)\0*.fdb;*.gdb\0"
 							"All files (*.*)\0*.*\0"
 							"\0";
 
-	copyPath( strFullPathFileName, database );
+	strcpy( strFullPathFileName, (const char*)database );
 
 	if ( bLocalhost = IsLocalhost( strFullPathFileName, offset ), bLocalhost )
 	{
@@ -293,7 +282,7 @@ bool CServiceTabChild::OnFindFileDatabase()
     ofn.nMaxCustFilter = 0L;
     ofn.nFilterIndex = 1L;              // first filter pair in list
     ofn.lpstrFile = strFullPathFileName; // we need to get the full path to open
-    ofn.nMaxFile = sizeof ( strFullPathFileName ) - PATH_MARGIN;
+    ofn.nMaxFile = sizeof ( achPathFileName );
     ofn.lpstrFileTitle = achPathFileName;    // return final elem of name here
     ofn.nMaxFileTitle = sizeof ( achPathFileName );
     ofn.lpstrInitialDir = NULL;
@@ -324,13 +313,13 @@ bool CServiceTabChild::OnFindFileDatabase()
 	return true;
 }
 
-bool CServiceTabChild::OnFindFile( char *szCaption, char *szOpenFilter, char *szDefExt, JString &pathFile )
+bool CServiceTabChild::OnFindFile( const char *szCaption, const char *szOpenFilter, const char *szDefExt, JString &pathFile )
 {
-    OPENFILENAME ofn = { 0 };
-    char strFullPathFileName[1024];
+    OPENFILENAME ofn;
+    char strFullPathFileName[256];
     char achPathFileName[256];
 
-	copyPath( strFullPathFileName, pathFile );
+	strcpy( strFullPathFileName, (const char*)pathFile );
 
     ofn.lStructSize = sizeof ( OPENFILENAME );
     ofn.hwndOwner = NULL;
@@ -340,7 +329,7 @@ bool CServiceTabChild::OnFindFile( char *szCaption, char *szOpenFilter, char *sz
     ofn.nMaxCustFilter = 0L;
     ofn.nFilterIndex = 1L;              // first filter pair in list
     ofn.lpstrFile = strFullPathFileName; // we need to get the full path to open
-    ofn.nMaxFile = sizeof ( strFullPathFileName ) - PATH_MARGIN;
+    ofn.nMaxFile = sizeof ( achPathFileName );
     ofn.lpstrFileTitle = achPathFileName;    // return final elem of name here
     ofn.nMaxFileTitle = sizeof ( achPathFileName );
     ofn.lpstrInitialDir = NULL;
@@ -361,7 +350,7 @@ bool CServiceTabChild::OnFindFile( char *szCaption, char *szOpenFilter, char *sz
 	return true;
 }
 
-bool CServiceTabChild::setDefaultName( char *szDefExt, JString &pathFile )
+bool CServiceTabChild::setDefaultName( const char *szDefExt, JString &pathFile )
 {
 	if ( database.IsEmpty() )
 		return false;
@@ -435,14 +424,21 @@ bool CServiceTabChild::viewLogFile()
 {
 	if ( !logPathFile.IsEmpty() )
 	{
+		JString parameters;
 		SHELLEXECUTEINFO sh;
 		memset( &sh, 0, sizeof ( SHELLEXECUTEINFO ) );
 		sh.cbSize = sizeof ( SHELLEXECUTEINFO );
 		sh.fMask = SEE_MASK_NOCLOSEPROCESS;
 		sh.hwnd = parent;
 		sh.lpVerb = "open";
-		sh.lpParameters = (const char*)logPathFile;
-		sh.lpFile = (const char*)tabCtrl->executorViewLogFile;
+		if ( !tabCtrl->executorViewLogFile.IsEmpty() )
+		{
+			parameters.Format( "\"%s\"", (const char*)logPathFile );
+			sh.lpFile = (const char*)tabCtrl->executorViewLogFile;
+			sh.lpParameters = (const char*)parameters;
+		}
+		else	// no browser found, use the default application for the file
+			sh.lpFile = (const char*)logPathFile;
 		sh.lpDirectory = NULL;
 		sh.nShow = SW_SHOWNORMAL;
 
@@ -452,34 +448,11 @@ bool CServiceTabChild::viewLogFile()
 	return true;
 }
 
-void CServiceTabChild::writeToLogFile( const char *html )
-{
-	DWORD dwWritten;
-	WriteFile( hTmpFile, html, (DWORD)strlen( html ), &dwWritten, NULL );
-}
-
-// Text that comes from the server is shown as it is, never as HTML.
-void CServiceTabChild::writeTextToLogFile( const char *text )
-{
-	std::string html;
-
-	for ( ; *text; ++text )
-		switch ( *text )
-		{
-		case '&':	html += "&amp;";	break;
-		case '<':	html += "&lt;";		break;
-		case '>':	html += "&gt;";		break;
-		default:	html += *text;
-		}
-
-	writeToLogFile( html.c_str() );
-}
-
 void CServiceTabChild::writeHeadToLogFile()
 {
 	if ( hTmpFile )
 	{
-		char *head =
+		const char *head =
 			"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 3.2 Final//EN\">"
 			"<HTML>"
 			"<HEAD>"
@@ -497,7 +470,7 @@ void CServiceTabChild::writeFooterToLogFile()
 {
 	if ( hTmpFile )
 	{
-		char *footer = "</BODY></HTML>";
+		const char *footer = "</BODY></HTML>";
 		DWORD dwWritten = 0;
 		WriteFile( hTmpFile, footer, (DWORD)strlen( footer ), &dwWritten, NULL );
 		FlushFileBuffers( hTmpFile );

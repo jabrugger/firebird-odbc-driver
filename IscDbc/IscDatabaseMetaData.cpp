@@ -97,6 +97,16 @@ IscDatabaseMetaData::~IscDatabaseMetaData()
 {
 }
 
+void IscDatabaseMetaData::LockThread()
+{
+	connection->attachment->mutex.lock();
+}
+
+void IscDatabaseMetaData::UnLockThread()
+{
+	connection->attachment->mutex.release();
+}
+
 short IscDatabaseMetaData::getSqlStrPageSizeBd(const void * info_buffer, int bufferLength,short *lengthPtr)
 {
 	return getPageDatabase(connection, info_buffer,bufferLength,lengthPtr);
@@ -1115,7 +1125,7 @@ ResultSet* IscDatabaseMetaData::getCrossReference(
 	return resultSet;
 	}
 
-ResultSet* IscDatabaseMetaData::getTypeInfo(int dataType)
+ResultSet* IscDatabaseMetaData::getTypeInfo(int dataType, bool firebirdTypes)
 {
 	IscMetaDataResultSet resultSet(this);
 	int bytesPerCharacter = 1;
@@ -1130,7 +1140,7 @@ ResultSet* IscDatabaseMetaData::getTypeInfo(int dataType)
 		{
 			bytesPerCharacter = resultSet.sqlda->getShort(1);	
 		} 
-		return new TypesResultSet( dataType, connection->getUseAppOdbcVersion(), bytesPerCharacter, connection );
+		return new TypesResultSet( dataType, connection->getUseAppOdbcVersion(), bytesPerCharacter, connection, firebirdTypes );
 	}
 	catch (...)
 	{

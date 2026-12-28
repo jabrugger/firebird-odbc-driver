@@ -26,25 +26,10 @@
 #define _SQLDA_H_INCLUDED_
 
 #include <vector>
-#include <cstring>
 #include "IscArray.h"
 #include <sqltypes.h>
 
 namespace IscDbcLibrary {
-
-// Firebird row slots for BLOB and ARRAY identifiers can be only 4-byte
-// aligned. Static cursors reuse these slots for pointers on 64-bit hosts.
-inline void* loadCursorPointer(const void* slot)
-{
-	void* value;
-	std::memcpy(&value, slot, sizeof(value));
-	return value;
-}
-
-inline void storeCursorPointer(void* slot, void* value)
-{
-	std::memcpy(slot, &value, sizeof(value));
-}
 
 struct SqlProperties
 {
@@ -74,7 +59,7 @@ struct SqlProperties
 		sqllen{ 0 }
 	{}
 
-	inline bool operator==(const SqlProperties& other)
+	inline bool operator==(const SqlProperties& other) const
 	{
 		return
 			sqltype == other.sqltype &&
@@ -199,10 +184,10 @@ public:
 	int getScale(int index);
 	int getPrecision(int index);
 	int getNumPrecRadix(int index);
-	int getOctetLength(int index);
 	const char* getColumnLabel(int index);
 	const char* getColumnName(int index);
 	int getColumnDisplaySize(int index);
+	int getOctetLength(int index);
 	short getSubType(int index);
 	int getColumnType(int index, int& realSqlType);
 	const char* getColumnTypeName(int index);
@@ -229,9 +214,9 @@ public:
 	// An INPUT parameter is always described from the prepare-time snapshot: the
 	// conversion layer rewrites the live sqlvar to match whatever C type was last
 	// bound (OdbcConvert::setHeadSqlVar), so the live one tells us how the previous
-	// transfer was shaped, not what the statement was prepared with. Describing
+	// transfer was shaped, not what the statement was prepared with.  Describing
 	// from it makes a bind on an already-used parameter see that shape and keep it
-	// forever. OUTPUT columns are never rewritten, so they use the live sqlvar.
+	// forever.  OUTPUT columns are never rewritten, so they use the live sqlvar.
 	const SqlProperties* describedSqlProperties(int index)
 	{
 		return (SqldaDir == SQLDA_INPUT) ? orgVarSqlProperties(index) : Var(index);

@@ -45,9 +45,9 @@ public:
 	virtual int	  getSegment (int offset, int length, void* address);
 	virtual int	  getSegmentLength (int pos);
 	virtual void  writeBlob(char * sqldata) {};
-	virtual bool  writeStreamHexToBlob(char * sqldata) { return true; }
+	virtual void  writeStreamHexToBlob(char * sqldata) {};
 	virtual void  writeBlob(char * sqldata, char *data, int length) {};
-	virtual bool  writeStringHexToBlob(char * sqldata, char *data, int length) { return true; }
+	virtual void  writeStringHexToBlob(char * sqldata, char *data, int length) {};
 	virtual void  directCreateBlob( char * sqldata ) {};
 	virtual void  directOpenBlob(char * sqldata ) {};
 	virtual bool  directFetchBlob(char *data, int length, int &lengthRead) { return false; }

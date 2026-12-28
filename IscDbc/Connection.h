@@ -39,6 +39,7 @@
 #if !defined(_CONNECTION_H_)
 #define _CONNECTION_H_
 
+#include "WideCodec.h"
 #include "BinaryBlob.h"
 #include "Properties.h"
 #include "SQLException.h"
@@ -72,9 +73,6 @@ typedef unsigned __int64			UQUAD;
 #define OPEN_SHARE_LIBLARY(sharedLibrary)           LoadLibrary( sharedLibrary )
 #define GET_ENTRY_POINT(libraryHandle,nameProc)     GetProcAddress( libraryHandle, nameProc )
 #define CLOSE_SHARE_LIBLARY(libraryHandle)          FreeLibrary( libraryHandle )
-
-size_t _MbsToWcs( wchar_t *wcstr, const char *mbstr, size_t count );
-size_t _WcsToMbs( char *mbstr,  const wchar_t *wcstr, size_t count );
 
 #elif defined (__APPLE__)
 
@@ -128,11 +126,8 @@ enum tra_flags_vals {
 };
 
 typedef void (*callbackEvent)( void *interfaseUserEvents, short length, char *updated );
-// Output capacity that getNativeSql requires for a statement of the given length.
-inline size_t nativeSqlCapacity( size_t length ) { return length * 4 + 4096; }
 
-typedef size_t (*WCSTOMBS)( char *mbstr,  const wchar_t *wcstr, size_t count );
-typedef size_t (*MBSTOWCS)( wchar_t *wcstr, const char *mbstr, size_t count );
+#include <vector>
 
 namespace IscDbcLibrary {
 
@@ -196,12 +191,6 @@ class EnvironmentShare
 public:
 	virtual int			getCountConnection () = 0;
 	virtual void		sqlEndTran(int operation) = 0;
-	// Lock/unlock the common mutex that serializes the shared transaction's
-	// lifecycle. Operations on a connection that joined the shared transaction
-	// take this lock (connection -> EnvShare) so a member cannot execute while
-	// another member (or SQLEndTran) ends the shared ITransaction.
-	virtual void		lockShare() = 0;
-	virtual void		unlockShare() = 0;
 };
 
 class Connection  
@@ -230,6 +219,8 @@ public:
 //}}} specification jdbc
 
 	virtual bool		isConnected() = 0;
+	virtual bool		cancelOperation() = 0;	// may be called from any thread; false: not now
+	virtual void		absorbCancel() = 0;		// a cancel that came too late stops nothing else
 	virtual void		prepareTransaction() = 0;
 	virtual void		commitAuto() = 0;
 	virtual void		rollbackAuto() = 0;
@@ -256,15 +247,12 @@ public:
 	virtual EnvironmentShare* getEnvironmentShare() = 0;
 	virtual void		connectionToEnvShare() = 0;
 	virtual void		connectionFromEnvShare() = 0;
-	// True while this connection participates in the shared transaction
-	// (SQL_ATTR_HANDLE_DBC_SHARE). Its operations then also take the common
-	// EnvironmentShare lock.
-	virtual bool		isSharedTransaction() = 0;
+	virtual void		resetSession() = 0;
+	virtual void		executeSettings( const char * sql ) = 0;
+	virtual void		resetTransactions( int isolation, int optTpb ) = 0;
 	virtual int			getUseAppOdbcVersion () = 0;
 	virtual void		setUseAppOdbcVersion ( int appOdbcVersion ) = 0;
 	virtual int			getConnectionCharsetCode() = 0;
-	virtual WCSTOMBS	getConnectionWcsToMbs() = 0;
-	virtual MBSTOWCS	getConnectionMbsToWcs() = 0;
 
 	virtual void		addRef() = 0;
 	virtual int			release() = 0;
@@ -337,7 +325,7 @@ public:
 	virtual ResultSet* getTables (const char *catalog, const char *schemaPattern, const char *tableNamePattern, int typeCount, const char **types) = 0;
 	virtual ResultSet* getTableTypes() = 0;
 	virtual const char* getTimeDateFunctions() = 0;
-	virtual ResultSet* getTypeInfo(int dataType) = 0;
+	virtual ResultSet* getTypeInfo(int dataType, bool firebirdTypes) = 0;
 	virtual const char* getURL() = 0;
 	virtual const char* getUserName() = 0;
 	virtual ResultSet* getVersionColumns(const char* catalog, const char* schema, const char* table) = 0;
@@ -441,6 +429,8 @@ public:
 	virtual bool supportsBatchUpdates() = 0;
 	virtual ResultSet* getUDTs(const char* catalog, const char* schemaPattern, const char* typeNamePattern, int* types) = 0;
 	virtual bool supportsStatementMetaData() = 0;
+	virtual void LockThread() = 0;
+	virtual void UnLockThread() = 0;
 
 	virtual int		objectVersion() = 0;
 };
@@ -535,12 +525,10 @@ public:
 	//virtual void		setSqlSubType ( short subtype ) = 0;
 	virtual void		setSqlLen ( short len ) = 0;
 	virtual short		getSqlMultiple () = 0;
-	// The bytes that the first characters of a text take in the charset of this column
-	virtual int			bytesOfCharacters ( const char *text, int length, int characters ) = 0;
 
 	// True for Firebird BINARY(n) / VARBINARY(n), i.e. CHAR(n) / VARCHAR(n)
 	// CHARACTER SET OCTETS at the wire layer (the FB4+ standard-compliant
-	// aliases).  Implemented in IscHeadSqlVar.h.
+	// aliases).  Implementation in IscHeadSqlVar.h.
 	virtual bool		isBinary () = 0;
 	virtual bool		isVarBinary () = 0;
 
@@ -565,7 +553,6 @@ public:
 	virtual int			getColumnType (int index, int &realSqlType) = 0;
 	virtual int			getPrecision(int index) = 0;
 	virtual int			getNumPrecRadix(int index) = 0;
-	virtual int			getOctetLength(int index) = 0;	// bytes in the default C type
 	virtual int			getScale(int index) = 0;
 	virtual bool		isNullable (int index) = 0;
 	virtual int			getColumnDisplaySize(int index) = 0;
@@ -591,8 +578,8 @@ public:
 public:
 	virtual void		getSqlData(int index, Blob *& ptDataBlob, HeadSqlVar *& ptHeadSqlVar) = 0;
 	virtual void		createBlobDataTransfer(int index, Blob *& ptDataBlob) = 0;
-	virtual WCSTOMBS	getAdressWcsToMbs( int index ) = 0;
-	virtual MBSTOWCS	getAdressMbsToWcs( int index ) = 0;
+	virtual WideCodec	getCodec( int index ) = 0;
+	virtual int			getOctetLength( int index ) = 0;
 
 	virtual int			objectVersion() = 0;
 };
@@ -787,7 +774,6 @@ public:
 	virtual int			getColumnCount() = 0;
 	virtual int			getPrecision(int index) = 0;
 	virtual int			getNumPrecRadix(int index) = 0;
-	virtual int			getOctetLength(int index) = 0;	// bytes in the default C type
 	virtual int			getScale(int index) = 0;
 	virtual bool		isNullable (int index) = 0;
 	virtual int			objectVersion() = 0;
@@ -861,6 +847,13 @@ public:
 	virtual bool		executeProcedure() = 0;
 	virtual void		commitAutoProcedure() = 0;
 	virtual void		rollbackAutoProcedure() = 0;
+	// Many sets of input values for one INSERT, UPDATE or DELETE, sent together.
+	virtual bool		canBatch() = 0;
+	virtual bool		addBatchSet() = 0;		// false: execute the collected sets first
+	virtual void		executeBatch() = 0;		// stops at the first set that fails
+	virtual const std::vector<int>&
+						getBatchCounts() = 0;	// the records changed by each finished set
+	virtual void		clearBatch() = 0;
 	virtual void		rollbackLocal() = 0;
 	virtual void		commitLocal() = 0;
 	virtual StatementMetaData*	

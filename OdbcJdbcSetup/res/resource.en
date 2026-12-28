@@ -7,10 +7,10 @@ IDS_BUTTON_FIND_FILE, // "Browse"
 	"Browse"
 ,
 IDS_CHECK_READ, // "read (default write)"
-	"Read only"
+	"read (default write)"
 ,
 IDS_CHECK_NOWAIT, // "nowait (default wait)"
-	"Do not wait for locks"
+	"nowait (default wait)"
 ,
 IDS_BUTTON_OK, // "OK"
 	"OK"
@@ -19,7 +19,7 @@ IDS_BUTTON_CANCEL, // "Cancel"
 	"Cancel"
 ,
 IDS_STATIC_DSN, // "Data Source Name (DSN)"
-	"Data source name (DSN)"
+	"Data Source Name (DSN)"
 ,
 IDS_STATIC_DESCRIPTION, // "Description"
 	"Description"
@@ -28,7 +28,7 @@ IDS_STATIC_DATABASE, // "Database"
 	"Database"
 ,
 IDS_STATIC_ACCOUNT, // "Database Account"
-	"User"
+	"Database Account"
 ,
 IDS_STATIC_PASSWORD, // "Password"
 	"Password"
@@ -40,31 +40,31 @@ IDS_STATIC_ROLE, // "Role"
 	"Role"
 ,
 IDS_STATIC_CHARSET, // "Character Set"
-	"Character set"
+	"Character Set"
 ,
 IDS_GROUPBOX_OPTIONS, // "Options"
 	"Options"
 ,
 IDS_GROUPBOX_INIT_TRANSACTION, // "Transaction"
-	"Transactions"
+	"Transaction"
 ,
 IDS_STATIC_CLIENT, // "Client"
-	"Client library (optional)"
+	"Client"
 ,
 IDS_GROUPBOX_DIALECT, // "Dialect"
 	"Dialect"
 ,
 IDS_GROUPBOX_EXT_PROPERTY, // "Extended identifier properties"
-	"Identifiers"
+	"Extended identifier properties"
 ,
 IDS_CHECK_QUOTED, // "quoted identifiers"
-	"Allow quoted identifiers"
+	"quoted identifiers"
 ,
 IDS_CHECK_SENSITIVE, // "sensitive identifier"
-	"Case sensitive"
+	"sensitive identifier"
 ,
 IDS_CHECK_AUTOQUOTED, // "autoquoted identifier"
-	"Add quotes automatically"
+	"autoquoted identifier"
 ,
 IDS_BUTTON_TEST_CONNECTION, // "Test connection"
 	"Test connection"
@@ -129,6 +129,9 @@ IDS_ERROR_MESSAGE_14, // "%s (%s) failed with %d\n%s\n"
 IDS_ERROR_MESSAGE_15, // "CopyFile"
 	"CopyFile"
 ,
+IDS_ERROR_MESSAGE_16, // "Disk full"
+	"Disk full"
+,
 IDS_ERROR_MESSAGE_17, // "Config DSN"
 	"Config DSN"
 ,
@@ -145,29 +148,26 @@ IDS_BUTTON_SERVICES, // "Services"
 	"Services"
 ,
 IDS_USESCHEMA_NULL, // "Set null field SCHEMA"
-	"Leave the schema empty"
+	"Set null field SCHEMA"
 ,
 IDS_USESCHEMA_DEL, // "Remove SCHEMA from SQL query"
-	"Remove the schema from the SQL"
+	"Remove SCHEMA from SQL query"
 ,
 IDS_USESCHEMA_FULL, // "Use full SCHEMA"
-	"Use the schema"
+	"Use full SCHEMA"
 ,
 IDS_STATIC_LOCKTIMEOUT, // "lock timeout"
-	"Lock timeout, in seconds"
+	"lock timeout"
 ,
 IDS_CHECK_SFTHREAD, // "safe thread"
-	"Safe with threads (recommended)"
+	"Thread-Safe"
 ,
 IDS_BUTTON_CLOSE,
 	""
 ,
 IDS_CHECK_COMPAT_MODE,
-	"Firebird 4+ types compatibility"
+	"Enable FB4+ compatibility mode"
 ,
 IDS_CHECK_WIRE_COMPRESSION,
-	"Compress network traffic"
-,
-IDS_CHECK_COMPAT_ON, // "Enabled"
-	"Enabled"
+	"Enable Compression"
 }
