@@ -232,6 +232,7 @@ public:
 	JString				sqlPrepareString;
 	bool				setPreCursorName;
 	bool				preparedByProgram = false;	// with SQLPrepare, not by SQLExecDirect
+	bool				hasPreparedText = false;	// by SQLPrepare or SQLExecDirect, not a catalog function
 	bool				isResultSetFromSystemCatalog;
 	bool				isFetchStaticCursor;
 	bool				schemaFetchData;

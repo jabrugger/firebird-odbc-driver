@@ -921,12 +921,14 @@ SQLRETURN OdbcStatement::sqlPrepare(SQLCHAR * sql, int sqlLength)
 	}
 
 	preparedByProgram = true;
+	hasPreparedText = true;
 	return sqlSuccess();
 }
 
 void OdbcStatement::releaseStatement()
 {
 	preparedByProgram = false;
+	hasPreparedText = false;
 	eof = false;
 	cancel = false;
 	numberColumns = 0;
@@ -2171,6 +2173,9 @@ SQLRETURN OdbcStatement::sqlFreeStmt(int option)
 		case SQL_DROP:
 			statement->release();
 			break;
+
+		default:
+			return sqlReturn (SQL_ERROR, "HY092", "Invalid attribute/option identifier");
 		}
 	}
 	catch (const SQLException &ex)
@@ -2340,6 +2345,9 @@ SQLRETURN OdbcStatement::sqlNumResultCols(SWORD * columns)
 SQLRETURN OdbcStatement::sqlNumParams(SWORD * params)
 {
 	clearErrors();
+
+	if ( !hasPreparedText )
+		return sqlReturn (SQL_ERROR, "HY010", "Function sequence error");
 	
 	if ( statement->isActive() )
 		try
@@ -2705,6 +2713,9 @@ SQLRETURN OdbcStatement::sqlExecute()
 	clearErrors();
 	int retcode;
 
+	if ( !hasPreparedText )
+		return sqlReturn (SQL_ERROR, "HY010", "Function sequence error");
+
 	try
 	{
 		enFetch = NoneFetch;
@@ -2849,6 +2860,8 @@ SQLRETURN OdbcStatement::sqlDescribeParam(int parameter, SWORD * sqlType, SQLULE
 		if ( parameter > ipd->metaDataOut->getColumnCount() )
 			return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
 	}
+	else if ( parameter > paramCount )
+		return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
 
 	try
 	{
@@ -2890,7 +2903,7 @@ SQLRETURN OdbcStatement::sqlBindParameter(int parameter, int type, int cType,
 	clearErrors();
 
 	if (parameter <= 0)
-		return sqlReturn (SQL_ERROR, "S1093", "Invalid parameter number");
+		return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
 
 	switch ( type )
 	{
@@ -2904,6 +2917,9 @@ SQLRETURN OdbcStatement::sqlBindParameter(int parameter, int type, int cType,
 	default:
 		return sqlReturn (SQL_ERROR, "HY105", "Invalid parameter type");
 	}
+
+	if ( bufferLength < 0 && bufferLength != SQL_NTS && bufferLength != SQL_SETPARAM_VALUE_MAX )	// SQLBindParam
+		return sqlReturn (SQL_ERROR, "HY090", "Invalid string or buffer length");
 
 	int parametersNeeded = parameter;
 
@@ -3067,7 +3083,7 @@ SQLRETURN OdbcStatement::sqlBindParameter(int parameter, int type, int cType,
 			break;
 
 		default:
-			return sqlReturn (SQL_ERROR, "S1C00", "Driver not capable");
+			return sqlReturn (SQL_ERROR, "HY003", "Invalid application buffer type");
 		}
 
 		DescRecord *record = applicationParamDescriptor->getDescRecord (parameter);
@@ -5118,7 +5134,10 @@ SQLRETURN OdbcStatement::sqlSetStmtAttr(int attribute, SQLPOINTER ptr, int lengt
 			return useDescriptor( applicationParamDescriptor, saveApplicationParamDescriptor, (OdbcDesc*)ptr );
 
 		default:
-			return sqlReturn (SQL_ERROR, "HYC00", "Optional feature not implemented");
+			// The attributes of ODBC that the driver does not have, and those that do not exist
+			if ( ( attribute >= -2 && attribute <= 27 ) || ( attribute >= 10010 && attribute <= 10014 ) )
+				return sqlReturn (SQL_ERROR, "HYC00", "Optional feature not implemented");
+			return sqlReturn (SQL_ERROR, "HY092", "Invalid attribute/option identifier");
 		}
 	}
 	catch (const SQLException &ex)
@@ -5185,6 +5204,10 @@ SQLRETURN OdbcStatement::sqlColAttribute( int column, int fieldId, SQLPOINTER at
 	try
 	{
 		StatementMetaData *metaData = getStatementMetaDataIRD();
+		if ( fieldId != SQL_DESC_COUNT && fieldId != SQL_COLUMN_COUNT
+			&& ( column < 0 || column > metaData->getColumnCount() ) )
+			return sqlReturn (SQL_ERROR, "07009", "Invalid descriptor index");
+
 		switch (fieldId)
 		{
 		case SQL_DESC_LABEL:

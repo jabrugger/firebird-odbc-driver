@@ -1401,6 +1401,9 @@ SQLRETURN OdbcConnection::sqlGetFunctions(SQLUSMALLINT functionId, SQLUSMALLINT 
 		return sqlReturn (SQL_ERROR, "HY095", "Function type out of range");
 	***/
 
+	if (functionId >= SQL_API_ODBC3_ALL_FUNCTIONS_SIZE * 16)
+		return sqlReturn (SQL_ERROR, "HY095", "Function type out of range");
+
 	*supportedPtr = (SQL_FUNC_EXISTS (functionsBitmap, functionId)) ? SQL_TRUE : SQL_FALSE;
 
 	return sqlSuccess();
@@ -1513,6 +1516,21 @@ SQLRETURN OdbcConnection::sqlGetInfo( SQLUSMALLINT type, SQLPOINTER ptr, SQLSMAL
 			return sqlReturn( SQL_ERROR, "HY009", "Invalid use of null pointer" );
 		break;
 	}
+
+	// Handles have the size of a pointer
+	if ( type == SQL_DRIVER_HDBC || type == SQL_DRIVER_HENV )
+	{
+		if (ptr)
+			*(SQLHANDLE*) ptr = type == SQL_DRIVER_HDBC ? (SQLHANDLE) this : (SQLHANDLE) env;
+		if (actualLength)
+			*actualLength = sizeof (SQLHANDLE);
+		return sqlSuccess();
+	}
+
+	// The length is optional
+	SQLSMALLINT unused = 0;
+	if ( !actualLength && ( type == SQL_FBGETPAGEDB || type == SQL_FBGETWALDB || type == SQL_FBGETSTATINFODB ) )
+		actualLength = &unused;
 
 	switch (type)
 	{
@@ -2546,11 +2564,16 @@ SQLRETURN OdbcConnection::sqlGetConnectAttr(int attribute, SQLPOINTER ptr, int b
 	if (string)
 		return returnStringInfo (ptr, bufferLength, lengthPtr, string);
 
-	if (ptr)
+	// These two are SQLULEN, the others SQLUINTEGER
+	const bool isLong = attribute == SQL_ATTR_ASYNC_ENABLE || attribute == SQL_ATTR_ODBC_CURSORS;
+
+	if (ptr && isLong)
+		*(SQLULEN*) ptr = (SQLULEN) value;
+	else if (ptr)
 		*(int*) ptr = value;
 
 	if (lengthPtr)
-		*lengthPtr = sizeof (int);
+		*lengthPtr = isLong ? sizeof (SQLULEN) : sizeof (int);
 
 	return sqlSuccess();
 }

@@ -95,7 +95,8 @@ TEST_F(Rc1BlockersTest, WideParameterRoundTrip) {
 // ===== #39: text to number =====
 
 TEST_F(Rc1BlockersTest, InvalidTextIsNotConvertedToNumber) {
-    const char* invalid[] = { "12abc", "abc", "", "1.2.3", "1-2", "1,5", "--1", "1e", "." };
+    // Blank text is zero, as in the driver of 3.x: see NumberFromTextTest
+    const char* invalid[] = { "12abc", "abc", "1.2.3", "1-2", "1,5", "--1", "1e", "." };
     for (const char* value : invalid) {
         SQLFreeStmt(hStmt, SQL_CLOSE);
         std::string sql = std::string("SELECT CAST('") + value + "' AS VARCHAR(10)) FROM RDB$DATABASE";

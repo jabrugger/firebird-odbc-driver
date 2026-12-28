@@ -985,6 +985,10 @@ SQLRETURN OdbcDesc::sqlSetDescField(int recNumber, int fieldId, SQLPOINTER value
 	clearErrors();
 	DescRecord *record = NULL;
 
+	if ( headType == odtImplementationRow
+		&& fieldId != SQL_DESC_ARRAY_STATUS_PTR && fieldId != SQL_DESC_ROWS_PROCESSED_PTR )
+		return sqlReturn( SQL_ERROR, "HY016", "Cannot modify an implementation row descriptor" );
+
 	if (recNumber)
 		record = getDescRecord (recNumber);
 
