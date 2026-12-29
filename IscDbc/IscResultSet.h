@@ -178,8 +178,8 @@ public:
 	virtual bool		nextFetch();
 	virtual void		setCloseAtEnd( bool close )		{ closeAtEnd = close; }
 	virtual size_t		getRowLength()					{ return sqlda->buffer.size(); }
-	virtual void		saveRow( char *to )				{ memcpy( to, sqlda->buffer.data(), sqlda->buffer.size() ); }
-	virtual void		restoreRow( const char *from )	{ memcpy( sqlda->buffer.data(), from, sqlda->buffer.size() ); }
+	virtual void		saveRow( char *to )				{ std::copy_n( sqlda->buffer.data(), sqlda->buffer.size(), to ); }	// may be empty
+	virtual void		restoreRow( const char *from )	{ std::copy_n( from, sqlda->buffer.size(), sqlda->buffer.data() ); }
 	virtual bool		setCurrentRowInBufferStaticCursor(int nRow);
 	virtual void		copyNextSqldaInBufferStaticCursor();
 	virtual void		copyNextSqldaFromBufferStaticCursor();

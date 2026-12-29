@@ -192,6 +192,7 @@ OdbcStatement::OdbcStatement(OdbcConnection *connect, int statementNumber)
 	maxRows = 0;
 	forwardRowsFetched = 0;
 	forwardRow = 0;
+	rowChosen = false;
 	closeCursorAtEnd = false;
 	maxLength = 0;
 	callDepth = 0;
