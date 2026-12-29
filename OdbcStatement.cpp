@@ -191,6 +191,11 @@ OdbcStatement::OdbcStatement(OdbcConnection *connect, int statementNumber)
 	waitingForData = false;
 	maxRows = 0;
 	forwardRowsFetched = 0;
+	forwardRow = 0;
+	rowsInRowset = 0;
+	rowInRowset = 0;
+	rowChosen = false;
+	closeCursorAtEnd = false;
 	maxLength = 0;
 	callDepth = 0;
 	callNumber = 0;
@@ -968,6 +973,9 @@ void OdbcStatement::releaseResultSet()
 	lastRowsetSize = 0;
 	rowsInRowset = 0;
 	rowInRowset = 0;
+	forwardRow = 0;
+	std::vector<char>().swap( keptRows );
+	closeCursorAtEnd = false;
 	countFetched = 0;
 	isResultSetFromSystemCatalog = false;
 
@@ -1013,6 +1021,9 @@ void OdbcStatement::setResultSet(ResultSet * results, bool fromSystemCatalog)
 	countFetched = 0;
 	rowNumber = 0;
 	forwardRowsFetched = 0;
+	forwardRow = 0;
+	keptRows.clear();
+	closeCursorAtEnd = false;
 	indicatorRowNumber = 0;
 	lastRowsetSize = 0;
 	rowsInRowset = 0;
@@ -1197,6 +1208,23 @@ void OdbcStatement::setZeroColumn(int column)
 		convert->setZeroColumn(bindCol->appRecord, column);
 }
 
+// Whether the program has to read a column of the result with SQLGetData
+bool OdbcStatement::hasUnboundColumn( bool blob )
+{
+	for ( int column = 1; column <= numberColumns; ++column )
+	{
+		if ( column <= applicationRowDescriptor->headCount )
+		{
+			const DescRecord *record = applicationRowDescriptor->getDescRecord( column );
+			if ( record->isDefined && record->dataPtr )
+				continue;
+		}
+		if ( !blob || metaData->isBlobOrArray( column ) )
+			return true;
+	}
+	return false;
+}
+
 inline
 // Sets the status of a fetched row to what its conversions reported
 static void rowFetched( SQLUSMALLINT *statuses, int row, SQLRETURN ret, int &failedRows )
@@ -1229,10 +1257,30 @@ SQLRETURN OdbcStatement::fetchData( int nCountRow )
 
 	rowsInRowset = 0;
 	int failedRows = 0;
+	rowNumber = forwardRowsFetched;		// SQLSetPos may have moved it
+	forwardRow = 0;
+	rowChosen = false;
+	keptRows.clear();
 
 	try
 	{
 		int nRow = 0;
+
+		// The server has only sent the program on to the last row of the rowset. The others
+		// are kept for SQLSetPos and SQLGetData, but not if every column is bound.
+		const bool keepRows = !eof && nCountRow > 1 && hasUnboundColumn( false );
+		const size_t rowLength = keepRows ? resultSet->getRowLength() : 0;
+		auto keepRow = [&]()
+		{
+			if ( !keepRows )
+				return;
+			keptRows.resize( keptRows.size() + rowLength );
+			resultSet->saveRow( keptRows.data() + keptRows.size() - rowLength );
+		};
+
+		if ( !eof )
+			// In autocommit mode closing the cursor commits, and some blobs end with the transaction
+			resultSet->setCloseAtEnd( !( keepRows && hasUnboundColumn( true ) ) );
 
 		if ( !eof )
 		{
@@ -1253,6 +1301,7 @@ SQLRETURN OdbcStatement::fetchData( int nCountRow )
 					++countFetched;
 					++rowNumber; // Should stand only here!!!
 					++forwardRowsFetched;
+					keepRow();
 
 					rowFetched( statusPtr, nRow, fetchRetData == SQL_RD_ON ? returnData() : SQL_SUCCESS, failedRows );
 					
@@ -1271,6 +1320,7 @@ SQLRETURN OdbcStatement::fetchData( int nCountRow )
 					++countFetched;
 					++rowNumber; // Should stand only here!!!
 					++forwardRowsFetched;
+					keepRow();
 
 					rowFetched( statusPtr, nRow, fetchRetData == SQL_RD_ON
 								? returnDataFromExtendedFetch( nRow, bindOffset ) : SQL_SUCCESS, failedRows );
@@ -1287,6 +1337,13 @@ SQLRETURN OdbcStatement::fetchData( int nCountRow )
 			if( !nRow || nRow < nCountRow )
 			{
 				eof = true;
+				if ( keepRows && nRow < nRowLimit )		// nextFetch may have left it open
+				{
+					if ( nRow )
+						closeCursorAtEnd = true;
+					else
+						resultSet->close();
+				}
 				if( nRow && statusPtr )
 				{
 					SQLUSMALLINT * pt = statusPtr + nRow;
@@ -1304,6 +1361,11 @@ SQLRETURN OdbcStatement::fetchData( int nCountRow )
 		else
 		{
 			*rowCountPt = 0;
+			if ( closeCursorAtEnd )
+			{
+				closeCursorAtEnd = false;
+				resultSet->close();
+			}
 			return SQL_NO_DATA;
 		}
 	}
@@ -1789,8 +1851,15 @@ SQLRETURN OdbcStatement::sqlSetPos (SQLUSMALLINT row, SQLUSMALLINT operation, SQ
 			resultSet->setPosRowInSet( firstRow + row - 1 );
 			rowNumber = firstRow + row;
 		}
-		else if( row != rowsInRowset )	// only the row that was fetched last is still there
-			return sqlReturn( SQL_ERROR, "HY109", "Invalid cursor position: the cursor is forward-only" );
+		else
+		{
+			// Without kept rows, SQLGetData refuses all but the last one
+			if ( !keptRows.empty() )
+				resultSet->restoreRow( keptRows.data() + keptRows.size() / rowsInRowset * ( row - 1 ) );
+			forwardRow = row == rowsInRowset ? 0 : row;
+			rowChosen = true;
+			rowNumber = forwardRowsFetched - rowsInRowset + row;
+		}
 
 		++countFetched;		// SQLGetData begins again
 		break;
@@ -2540,6 +2609,9 @@ SQLRETURN OdbcStatement::sqlGetData(int column, int cType, PTR pointer, SQLLEN b
 		column = streamedParams[currentStream].column;
 		convert->setBindOffsetPtrFrom( NULL, NULL );
 	}
+
+	if ( forwardRow && keptRows.empty() )
+		return sqlReturn( SQL_ERROR, "HY109", "Invalid cursor position: the cursor is forward-only, and every column is bound" );
 
 	if( !implementationGetDataDescriptor )
 	{
@@ -4489,10 +4561,52 @@ SQLRETURN OdbcStatement::executeRollback()
 	return connection->sqlEndTran( SQL_ROLLBACK );
 }
 
+// UPDATE and DELETE ... WHERE CURRENT OF change the row that the server has sent last. If
+// SQLSetPos has moved the cursor to another row of the rowset, that would be the wrong one.
+bool OdbcStatement::changesOtherRow()
+{
+	auto word = []( const char *text, const char *expected )
+	{
+		const size_t length = strlen( expected );
+		const unsigned char after = strncasecmp( text, expected, length ) ? 'x' : text[length];
+		return isalnum( after ) || after == '_' || after == '$' ? (const char*)NULL : text + length;
+	};
+	auto skipSpace = []( const char *text )
+	{
+		while ( isspace( (unsigned char)*text ) )
+			++text;
+		return text;
+	};
+
+	for ( OdbcStatement *other = connection->statements; other; other = (OdbcStatement*)other->next )
+	{
+		// Until SQLSetPos chooses a row, the current row of a block is its first one
+		if ( !other->forwardRow
+			&& !(other->rowsInRowset > 1 && !other->rowChosen && !other->isStaticCursor()) )
+			continue;
+
+		for ( const char *text = sqlPrepareString; *text; ++text )
+		{
+			const char *next = word( text, "CURRENT" );
+			if ( next )
+				next = word( skipSpace( next ), "OF" );
+			if ( !next )
+				continue;
+			next = skipSpace( next );
+			if ( word( *next == '"' ? next + 1 : next, other->cursorName ) )
+				return true;
+		}
+	}
+	return false;
+}
+
 // Runs a statement that takes one set of parameters and reports that set in
 // SQL_ATTR_PARAMS_PROCESSED_PTR and SQL_ATTR_PARAM_STATUS_PTR.
 SQLRETURN OdbcStatement::executeParamSet()
 {
+	if ( changesOtherRow() )
+		return sqlReturn( SQL_ERROR, "HY109", "Invalid cursor position: only the row that was fetched last can be changed" );
+
 	// an array of sets does its own reporting; a query runs with the first set only
 	if ( execute == &OdbcStatement::executeStatementParamArray
 		|| ( applicationParamDescriptor->headArraySize > 1

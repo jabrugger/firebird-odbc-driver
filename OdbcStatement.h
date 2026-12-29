@@ -174,9 +174,10 @@ public:
 	OdbcStatement(OdbcConnection *connect, int statementNumber);
 	~OdbcStatement();
 	void close();
-	// Whether the row of the application is the row of the cursor in the server.
-	// The rows of a static cursor and of a rowset are read ahead.
-	bool isServerCursorPositioned(){ return !isStaticCursor() && applicationRowDescriptor->headArraySize <= 1; }
+	// A static cursor has read all the rows, so the cursor of the server is on the last one
+	bool isServerCursorPositioned(){ return !isStaticCursor(); }
+	bool hasUnboundColumn( bool blob );
+	bool changesOtherRow();
 	bool isStaticCursor(){ return cursorType != SQL_CURSOR_FORWARD_ONLY && cursorScrollable == SQL_SCROLLABLE || isResultSetFromSystemCatalog; }
 	int getCurrentFetched(){ return countFetched; }
 	bool getSchemaFetchData(){ return applicationRowDescriptor->headBindType != SQL_BIND_BY_COLUMN; }
@@ -258,6 +259,10 @@ public:
 	int					lastRowsetSize;
 	int					rowsInRowset;		// how many rows the last fetch has returned
 	int					rowInRowset;		// where SQLSetPos has put the cursor, from 1; 0 is nowhere
+	int					forwardRow;			// the same for a forward-only cursor; 0 is the row that was fetched last
+	bool				rowChosen;			// SQLSetPos has chosen a row of the block
+	std::vector<char>	keptRows;			// the rowset of a forward-only cursor, if SQLGetData can need it
+	bool				closeCursorAtEnd;	// the last row has blobs to read, so the next fetch closes the cursor
 	SQLLEN				indicatorRowNumber;
 	int					maxRows;
 	int					forwardRowsFetched;	// rows read from a forward-only cursor, for maxRows
