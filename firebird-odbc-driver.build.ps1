@@ -21,6 +21,10 @@
 	Also run the tests in tests/python. They need Python 3 and install pyodbc from
 	PyPI into an environment of their own in the build directory.
 
+.Parameter DotNet
+	Also run the tests in tests/dotnet. They need the .NET SDK 10 and get
+	System.Data.Odbc from NuGet.
+
 .Parameter Crusher
 	Also check the driver with odbc-crusher, https://github.com/fdcastel/odbc-crusher,
 	which is downloaded into the build directory. For x64 Windows and Linux.
@@ -39,6 +43,8 @@ param(
 	[switch]$Server,
 
 	[switch]$Python,
+
+	[switch]$DotNet,
 
 	[switch]$Crusher
 )
@@ -425,8 +431,12 @@ task test build, build-test-databases, install, {
 	# slower, there the other character sets only run the suites that depend on them.
 	$otherFilter = if ($Sanitizer -eq 'Valgrind') { $charsetFilter } else { '*' }
 
+	# CTest starts a process for each test. With Firebird 3 on Windows, starting one sometimes
+	# takes 5 seconds longer, and the 970 tests don't end in time. There all run in one process.
+	$mainFilter = if ($IsWindowsOS -and $FirebirdVersion -like '3.*') { '*' } else { $null }
+
 	$testConfigs = @(
-		@{ Database = "$TestRoot/TEST.FB50.FDB";     Charset = 'UTF8';      Label = 'UTF8 database, UTF8 charset';          Filter = $null }
+		@{ Database = "$TestRoot/TEST.FB50.FDB";     Charset = 'UTF8';      Label = 'UTF8 database, UTF8 charset';          Filter = $mainFilter }
 		@{ Database = "$TestRoot/TEST-ISO.FB50.FDB"; Charset = 'ISO8859_1'; Label = 'ISO8859_1 database, ISO8859_1 charset'; Filter = $otherFilter }
 		@{ Database = "$TestRoot/TEST-ISO-UTF8.FB50.FDB"; Charset = 'UTF8';      Label = 'ISO8859_1 database, UTF8 charset';      Filter = $charsetFilter }
 		@{ Database = "$TestRoot/TEST-WIN1252.FB50.FDB"; Charset = 'WIN1252'; Label = 'WIN1252 database, WIN1252 charset'; Filter = $otherFilter }
@@ -544,6 +554,14 @@ task test build, build-test-databases, install, {
 		$venvPython = if ($IsWindowsOS) { Join-Path $venv 'Scripts/python.exe' } else { Join-Path $venv 'bin/python' }
 		exec { & $venvPython -m pip install --quiet --disable-pip-version-check --only-binary ':all:' -r (Join-Path $BuildRoot 'tests/python/requirements.txt') }
 		exec { & $venvPython (Join-Path $BuildRoot 'tests/python/test_pyodbc.py') }
+	}
+
+	if ($DotNet) {
+		$env:FIREBIRD_ODBC_CONNECTION = "Driver={$DriverName};Database=$DatabaseHost$TestRoot/TEST.FB50.FDB;UID=SYSDBA;PWD=masterkey;CHARSET=UTF8;CLIENT=$script:ClientPath"
+		print Cyan '--- Test run: .NET ---'
+		$output = Join-Path $BuildDir 'dotnet'
+		exec { dotnet build (Join-Path $BuildRoot 'tests/dotnet') --configuration Release --artifacts-path $output --nologo }
+		exec { dotnet (Join-Path $output 'bin/dotnet-tests/release/dotnet-tests.dll') }
 	}
 
 	if ($Crusher) {

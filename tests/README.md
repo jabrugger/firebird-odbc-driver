@@ -1,5 +1,3 @@
-**English** | [Español](README.es.md)
-
 # Firebird ODBC Driver — Test Suite
 
 Google Test-based test suite for the Firebird ODBC driver. Tests the driver through the **standard ODBC API** via the Driver Manager, connecting to a real Firebird database.
@@ -9,12 +7,12 @@ Google Test-based test suite for the Firebird ODBC driver. Tests the driver thro
 1. **Firebird Server** — a running Firebird 3.0+ instance with a test database  
 2. **Firebird ODBC Driver** — pre-built and registered as an ODBC data source (or referenced via a `Driver=` connection string)  
 3. **CMake** ≥ 3.14  
-4. **C++17 compiler** (MSVC 2022, GCC 9+, Clang 10+)
-5. **Google Test** — installed or available via the CMake FetchContent fallback
+4. **C++20 compiler** (Visual Studio 2022, GCC 11+, Clang 14+)
+5. **Google Test** — installed and discoverable via `find_package(GTest CONFIG REQUIRED)`
 
 ### Windows-specific
 
-- For manual runs without the isolated runner, register the driver DLL. Use `Invoke-Build install` to register, or manually via `odbcconf`.
+- The driver DLL (built via `Invoke-Build install`) must be registered as an ODBC driver. Use `Invoke-Build install` to register, or manually via `odbcconf`.
 - Google Test can be installed via [vcpkg](https://vcpkg.io/): `vcpkg install gtest:x64-windows`, then pass `-DCMAKE_TOOLCHAIN_FILE=.../vcpkg/scripts/buildsystems/vcpkg.cmake` to CMake. Or build from source and pass `-DCMAKE_PREFIX_PATH=<gtest-install-dir>`.
 
 ### Linux-specific
@@ -25,7 +23,7 @@ Google Test-based test suite for the Firebird ODBC driver. Tests the driver thro
 
 ## Building the tests
 
-For the isolated runner, build the root project with BUILD_TESTING=ON. To build only the tests against an existing driver, use the standalone project.
+The test suite is a standalone CMake project. Google Test and ODBC are found via `find_package()`.
 
 ```bash
 # From the repository root:
@@ -34,48 +32,6 @@ cmake --build build-tests --config Release
 ```
 
 ## Running the tests
-
-On Windows, an already-built driver and installed Firebird 3+ can be tested in
-isolation without a permanent driver registration:
-
-```powershell
-python tests/run_isolated_audit.py --firebird-home 'C:\Program Files\Firebird\Firebird_3_0' --build-dir build-audit --ctest 'C:\path\to\ctest.exe'
-```
-
-The runner creates a fresh UTF8 embedded database and a temporary per-user DSN,
-executes CTest with a per-test timeout and removes only its own DSN on exit.
-The database, logs, JUnit and summary remain under build-audit/audit-runs.
-It propagates CTest's exit code, including 8 when contract tests fail.
-
-For the [supported Firebird test matrix](../docs/firebird-matrix.md), extract
-each official x64 ZIP into its own directory. Verify the release digest before use.
-Keep the matching archive in build-audit. The optional --auth-zip flag executes
-the server and isql from a temporary extraction, with a separate security database,
-a random 48-character password and a loopback port. The runner stops that server on exit. Use each package's matching
-`isql.exe` and `fbclient.dll`. Run the same built DLL against each engine.
-
-```powershell
-foreach ($version in '3.0.15', '4.0.8', '5.0.5') {
-    $archive = (Get-Item "build-audit/Firebird-$version.*x64.zip").FullName
-    python tests/run_isolated_audit.py --build-dir build-audit --firebird-home "build-audit/v$version" --auth-zip $archive --single-process
-    if ($LASTEXITCODE) { throw "Firebird $version validation failed" }
-}
-```
-
-For Windows Firewall, the disposable server has a repeatable path under
-`<build-dir>/audit-runs/login-fb<major>/firebird.exe`. It listens on
-`127.0.0.1` only. A local inbound block rule can be scoped to each exact
-executable path. Keep the same build directory to reuse those rules.
-The runner removes the extraction on exit and refuses to reuse an existing
-directory. Run one login test per major per build directory at a time.
-
-`--single-process` runs GoogleTest directly with a five-minute limit and writes
-`gtest.xml` and `gtest.log`. Omit it for CTest isolation per test. Both modes
-record the engine reported by isql in `summary.json`. The full suite checks
-that value through ODBC in `ServerVersionTest.EngineVersionFromSQL`. The runner
-sets `FIREBIRD_ODBC_TEST_DLL` so direct export tests load the built DLL.
-Treat a missing XML report, zero passed tests or an unexpected skip as a
-reason to investigate before accepting a run.
 
 Set the `FIREBIRD_ODBC_CONNECTION` environment variable with a valid ODBC connection string, then run with CTest:
 
@@ -105,6 +61,91 @@ ctest --test-dir build-tests --output-on-failure
 ```bash
 ./build-tests/firebird_odbc_tests --gtest_output=xml:test-results.xml
 ```
+
+### Against a server
+
+Most tests don't care where the database is. With a server in the connection string, such as `Database=localhost:/path/to/test.fdb`, the tests in `test_network.cpp` run too: lost connections, failed logins, and cancels that arrive together with an execution. `Invoke-Build test -Server` starts a server on port 3055 and runs everything against it.
+
+### Python
+
+`tests/python/test_pyodbc.py` uses the driver as Python programs do, through [pyodbc](https://github.com/mkleehammer/pyodbc). It needs `CHARSET=UTF8` in `FIREBIRD_ODBC_CONNECTION`:
+
+```bash
+pip install -r tests/python/requirements.txt
+python tests/python/test_pyodbc.py
+```
+
+`Invoke-Build test -Python` runs it after the other tests.
+
+### .NET
+
+`tests/dotnet` uses the driver as .NET programs do, through `System.Data.Odbc`. It needs the .NET SDK 10, and `CHARSET=UTF8` in `FIREBIRD_ODBC_CONNECTION`:
+
+```bash
+dotnet run --project tests/dotnet
+```
+
+An argument such as `-- Isolation` runs only the tests with that in their name. For another SDK add `-p:TestFramework=net8.0`. `Invoke-Build test -DotNet` runs them after the other tests.
+
+### Several threads
+
+`test_threads.cpp` uses the driver in several threads at once. `Invoke-Build test -Configuration Debug -Sanitizer Tsan` runs it with ThreadSanitizer, which also finds accesses without a lock that did no harm this time (Linux only).
+
+### odbc-crusher
+
+`Invoke-Build test -Crusher` also checks the driver with [odbc-crusher](https://github.com/fdcastel/odbc-crusher), a tool that compares ODBC drivers with the specification. It needs Windows or Linux on x64 (glibc 2.38 or later).
+
+The checks that fail and are accepted are in `odbc-crusher/known-failures.txt`, each with its reason. The run fails if another check fails, or if one of these passes. To use a new version of the tool, change the version and the two hashes in `firebird-odbc-driver.build.ps1`.
+
+## Test categories
+
+Tests are organized into two categories, by what is expected of the driver in master:
+
+### Category A — Pass (~166 tests)
+
+Standard ODBC functionality that the current driver supports. These tests are expected to **pass**.
+
+| File | Tests | Description |
+|------|-------|-------------|
+| `test_data_types.cpp` | ~18 | SMALLINT, INTEGER, BIGINT, FLOAT, DOUBLE, NUMERIC, VARCHAR, DATE, TIME, TIMESTAMP |
+| `test_result_conversions.cpp` | ~35 | SQLGetData type conversions |
+| `test_param_conversions.cpp` | ~18 | SQLBindParameter type conversions |
+| `test_prepare.cpp` | ~10 | SQLPrepare / SQLExecute lifecycle |
+| `test_cursors.cpp` | ~7 | Cursor behavior, commit/rollback, close/re-execute |
+| `test_cursor_commit.cpp` | ~6 | Cursor behavior across transactions |
+| `test_cursor_name.cpp` | ~9 | SQLSetCursorName / SQLGetCursorName |
+| `test_data_at_execution.cpp` | ~6 | SQL_DATA_AT_EXEC / SQLPutData |
+| `test_array_binding.cpp` | ~17 | Column-wise + row-wise parameter arrays |
+| `test_bindcol.cpp` | ~5 | Dynamic unbind/rebind mid-fetch |
+| `test_descrec.cpp` | ~10 | SQLGetDescRec for all column types |
+| `test_blob.cpp` | ~3 | Small/large/null BLOB read/write |
+| `test_multi_statement.cpp` | ~4 | Multiple statement handles on one connection |
+| `test_stmthandles.cpp` | ~4 | 100+ simultaneous statement handles |
+| `test_wchar.cpp` | ~8 | SQL_C_WCHAR bind/fetch, truncation |
+| `test_escape_sequences.cpp` | ~6 | Escape sequences, and every function that SQLGetInfo reports |
+
+### Skipped tests
+
+No test waits for something that the driver doesn't have yet. Tests are skipped only where they can't run: with an older version of Firebird, or because the driver manager of Windows or unixODBC does the work itself. New tests for behaviour that is still missing belong into the pull request that adds it.
+
+### Excluded
+
+| File | Reason |
+|------|--------|
+| `bench_fetch.cpp` | Benchmark, not a test — deferred to performance work |
+
+## Expected output
+
+You should see output like:
+
+```
+[==========] N tests from M test suites ran.
+[  PASSED  ] ~<pass_count> tests.
+[  SKIPPED ] ~<skip_count> tests.
+[  FAILED  ] 0 tests.
+```
+
+**Zero failures** are expected.
 
 ## Contract and interpretation of results
 
@@ -200,5 +241,5 @@ The `FIREBIRD_ODBC_CONNECTION` environment variable should contain a standard OD
 
 - Tests link against the **ODBC Driver Manager** (`odbc32`/`odbccp32` on Windows, `libodbc` on Linux) via `find_package(ODBC REQUIRED)`
 - They do **not** link against the driver DLL directly (except `test_null_handles.cpp` which uses `LoadLibrary`)
-- The isolated Windows runner creates its own temporary DSN pointing to the built DLL
-- Google Test is located with `find_package` or downloaded by FetchContent
+- The driver must be registered as an ODBC driver for the connection string to work
+- Google Test is found via `find_package(GTest CONFIG REQUIRED)` — must be pre-installed

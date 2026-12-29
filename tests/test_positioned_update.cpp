@@ -97,10 +97,22 @@ TEST_F(PositionedUpdateTest, StaticCursorIsRefused) {
     }
 }
 
-TEST_F(PositionedUpdateTest, RowsetIsRefused) {
+// The current row of a block is the first one, and the server is on the last one.
+TEST_F(PositionedUpdateTest, BlockNeedsItsLastRow) {
     SQLSetStmtAttr(hStmt, SQL_ATTR_ROW_ARRAY_SIZE, (SQLPOINTER)3, 0);
     OpenAndFetch(1, "SELECT ID, V FROM ODBC_TEST_POSUPD FOR UPDATE");
-    ExpectRefused();
+    EXPECT_EQ(SQL_ERROR, UpdateCurrent());
+    EXPECT_EQ("HY109", GetSqlState(SQL_HANDLE_STMT, update_)) << GetOdbcError(SQL_HANDLE_STMT, update_);
+
+    ASSERT_EQ(SQL_SUCCESS, SQLSetPos(hStmt, 3, SQL_POSITION, SQL_LOCK_NO_CHANGE));
+    EXPECT_EQ(SQL_SUCCESS, UpdateCurrent()) << GetOdbcError(SQL_HANDLE_STMT, update_);
+    ReallocStmt();
+    ExecDirect("SELECT LIST(ID) FROM ODBC_TEST_POSUPD WHERE V = 'X'");
+    ASSERT_EQ(SQL_SUCCESS, SQLFetch(hStmt));
+    char ids[50] = "";
+    SQLLEN length = 0;
+    SQLGetData(hStmt, 1, SQL_C_CHAR, ids, sizeof(ids), &length);
+    EXPECT_STREQ("3", ids);
 }
 
 TEST_F(PositionedUpdateTest, SqlGetInfoTellsWhichCursorsAllowIt) {

@@ -47,7 +47,7 @@ Transacciones, hilos, cursores, procedimientos, arrays y Clarion están en [Uso 
 | Parámetro | Alias | Descripción | Valores | Por defecto |
 |-----------|-------|-------------|---------|-------------|
 | **DSN** | - | Nombre del origen de datos | Cualquier DSN válido | (ninguno) |
-| **CHARSET** | - | Juego de caracteres de la conexión | `UTF8`, `WIN1252`, `ISO8859_1`, etc. | `UTF8` |
+| **CHARSET** | - | Juego de caracteres de la conexión | `UTF8`, `WIN1252`, `ISO8859_1`, `NONE`, etc. | `NONE` |
 | **CLIENT** | - | Ruta a la biblioteca cliente de Firebird | Ruta absoluta, ruta relativa (primero desde la carpeta de la aplicación) o nombre de la biblioteca. Con Firebird embebido conviene indicarlo | (autodetectada) |
 | **DIALECT** | - | Dialecto SQL | `1` o `3` | `3` |
 | **READONLY** | - | Transacciones de solo lectura | `Y` o `N` | `N` |
@@ -82,11 +82,11 @@ conexión ni DSN de archivo de origen no confiable.
 
 #### CHARSET
 Define la codificación de caracteres de la conexión. Valores habituales:
-- `UTF8` - Unicode (recomendado)
+- `UTF8` - Unicode (recomendado para programas nuevos)
 - `WIN1252` - Europa occidental (Windows)
 - `WIN1251` - Cirílico
 - `ISO8859_1` - Latin-1
-- `NONE` - Sin traducción de caracteres
+- `NONE` - Sin traducción de caracteres (por defecto)
 
 #### DIALECT
 El dialecto SQL controla el comportamiento del parser:
