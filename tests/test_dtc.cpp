@@ -4,6 +4,7 @@
 // start services of the computer.
 
 #include "test_helpers.h"
+#include <string>
 
 #ifdef _WIN32
 
@@ -116,6 +117,36 @@ protected:
         return count;
     }
 
+    static SQLINTEGER ConnectionId(SQLHDBC dbc) {
+        SQLHSTMT stmt = SQL_NULL_HSTMT;
+        SQLINTEGER id = 0;
+        SQLAllocHandle(SQL_HANDLE_STMT, dbc, &stmt);
+        SQLExecDirect(stmt, (SQLCHAR*)"SELECT CURRENT_CONNECTION FROM RDB$DATABASE", SQL_NTS);
+        SQLFetch(stmt);
+        SQLGetData(stmt, 1, SQL_C_SLONG, &id, 0, nullptr);
+        SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        return id;
+    }
+
+    // The server ends the connection, as an administrator or a network failure would.
+    void Kill(SQLHDBC dbc, SQLINTEGER id) {
+        SQLHDBC killer = Connect();
+        SQLHSTMT stmt = SQL_NULL_HSTMT;
+        SQLAllocHandle(SQL_HANDLE_STMT, killer, &stmt);
+        const std::string sql = "DELETE FROM MON$ATTACHMENTS WHERE MON$ATTACHMENT_ID = " + std::to_string(id);
+        EXPECT_TRUE(SQL_SUCCEEDED(SQLExecDirect(stmt, (SQLCHAR*)sql.c_str(), SQL_NTS)))
+            << GetOdbcError(SQL_HANDLE_STMT, stmt);
+        SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        Close(killer);
+
+        SQLINTEGER dead = SQL_CD_FALSE;
+        for (int i = 0; i < 100 && dead != SQL_CD_TRUE; ++i) {
+            Sleep(50);
+            SQLGetConnectAttr(dbc, SQL_ATTR_CONNECTION_DEAD, &dead, 0, nullptr);
+        }
+        ASSERT_EQ(dead, SQL_CD_TRUE);
+    }
+
     int WaitForCommittedRows(int expected) {
         int count = CommittedRows();
         for (int i = 0; i < 100 && count != expected; ++i) {
@@ -166,11 +197,50 @@ TEST_F(DtcTest, ConnectionFreedBeforeTheTransactionEnds) {
         ASSERT_TRUE(SQL_SUCCEEDED(Enlist(other, transaction))) << GetOdbcError(SQL_HANDLE_DBC, other);
         Close(other);
         // The driver must not touch the freed connection.
+        // It did no work, so it does not keep the others from committing.
         if (commit)
-            CommitDtc();
+            EXPECT_EQ(CommitDtc(), S_OK);
         else
             transaction->Abort(nullptr, FALSE, FALSE);
     }
+}
+
+// The work of a lost connection is gone. If the driver still agreed to commit, the
+// other databases of the transaction would keep their part of it. These run alone when
+// the tests use a server: see $killingTests in firebird-odbc-driver.build.ps1.
+TEST_F(DtcTest, LostWorkPreventsTheCommitOfTheOthers) {
+    SQLHDBC other = Connect();
+    const SQLINTEGER id = ConnectionId(other);
+    Begin();
+    ASSERT_TRUE(SQL_SUCCEEDED(Enlist(hDbc, transaction))) << GetOdbcError(SQL_HANDLE_DBC, hDbc);
+    ASSERT_TRUE(SQL_SUCCEEDED(Enlist(other, transaction))) << GetOdbcError(SQL_HANDLE_DBC, other);
+    ASSERT_TRUE(SQL_SUCCEEDED(Insert(hDbc)));
+    ASSERT_TRUE(SQL_SUCCEEDED(Insert(other)));
+
+    ASSERT_NO_FATAL_FAILURE(Kill(other, id));
+    EXPECT_TRUE(SQL_SUCCEEDED(SQLDisconnect(other))) << GetOdbcError(SQL_HANDLE_DBC, other);
+    SQLFreeHandle(SQL_HANDLE_DBC, other);
+
+    const HRESULT result = CommitDtc();
+    EXPECT_TRUE(FAILED(result)) << "the coordinator was told that the lost work is committed";
+    Sleep(1000);    // a wrong commit of the other connection may come a little later
+    EXPECT_EQ(CommittedRows(), 0);
+}
+
+// With a single participant the coordinator leaves the decision to the driver.
+TEST_F(DtcTest, LostWorkOfTheOnlyConnection) {
+    SQLHDBC other = Connect();
+    const SQLINTEGER id = ConnectionId(other);
+    Begin();
+    ASSERT_TRUE(SQL_SUCCEEDED(Enlist(other, transaction))) << GetOdbcError(SQL_HANDLE_DBC, other);
+    ASSERT_TRUE(SQL_SUCCEEDED(Insert(other)));
+
+    ASSERT_NO_FATAL_FAILURE(Kill(other, id));
+    EXPECT_TRUE(SQL_SUCCEEDED(SQLDisconnect(other))) << GetOdbcError(SQL_HANDLE_DBC, other);
+    SQLFreeHandle(SQL_HANDLE_DBC, other);
+
+    EXPECT_TRUE(FAILED(CommitDtc()));
+    EXPECT_EQ(CommittedRows(), 0);
 }
 
 #endif // _WIN32

@@ -484,6 +484,107 @@ TEST_F(CatalogFunctionsTest, GetInfoMaxTableNameLen) {
     EXPECT_GT(maxLen, 0u) << "Max table name length should be > 0";
 }
 
+TEST_F(CatalogFunctionsTest, ApostrophesInMetadataValues) {
+    TempTable table(this, "\"ODBC'CAT\"", "\"ID'KEY\" INTEGER NOT NULL PRIMARY KEY");
+    SQLCHAR catalog[] = "O'Brien";
+    SQLCHAR name[] = "ODBC'CAT";
+    SQLCHAR field[] = "ID'KEY";
+    SQLCHAR text[128] = {};
+    SQLLEN length = 0;
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLTables(hStmt, catalog, SQL_NTS, nullptr, 0,
+        name, SQL_NTS, (SQLCHAR*)"TABLE", SQL_NTS))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+    EXPECT_STREQ((char*)text, "O'Brien");
+    ASSERT_EQ(SQLGetData(hStmt, 3, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+    EXPECT_STREQ((char*)text, "ODBC'CAT");
+    EXPECT_EQ(SQLFetch(hStmt), SQL_NO_DATA);
+    ReallocStmt();
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLColumns(hStmt, catalog, SQL_NTS, nullptr, 0,
+        name, SQL_NTS, field, SQL_NTS))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    ASSERT_EQ(SQLGetData(hStmt, 4, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+    EXPECT_STREQ((char*)text, "ID'KEY");
+    EXPECT_EQ(SQLFetch(hStmt), SQL_NO_DATA);
+    ReallocStmt();
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLPrimaryKeys(hStmt, nullptr, 0, nullptr, 0, name, SQL_NTS)));
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    ASSERT_EQ(SQLGetData(hStmt, 4, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+    EXPECT_STREQ((char*)text, "ID'KEY");
+    EXPECT_EQ(SQLFetch(hStmt), SQL_NO_DATA);
+    ReallocStmt();
+}
+
+TEST_F(CatalogFunctionsTest, SearchPatternsVersusExactKeys) {
+    TempTable peer(this, "ODBCXCATYPK", "ID INTEGER NOT NULL PRIMARY KEY");
+    for (const char* pattern : {"ODBC_CAT_PK", "ODBC\\_CAT\\_PK"}) {
+        ASSERT_TRUE(SQL_SUCCEEDED(SQLTables(hStmt, nullptr, 0, nullptr, 0,
+            (SQLCHAR*)pattern, SQL_NTS, (SQLCHAR*)"TABLE", SQL_NTS)));
+        std::set<std::string> names;
+        SQLRETURN rc;
+        while ((rc = SQLFetch(hStmt)) == SQL_SUCCESS) {
+            SQLCHAR text[128] = {};
+            SQLLEN length = 0;
+            ASSERT_EQ(SQLGetData(hStmt, 3, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+            names.emplace((char*)text);
+        }
+        EXPECT_EQ(rc, SQL_NO_DATA);
+        EXPECT_EQ(names.count("ODBC_CAT_PK"), 1u);
+        EXPECT_EQ(names.count("ODBCXCATYPK"), strchr(pattern, '\\') ? 0u : 1u);
+        ReallocStmt();
+    }
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLPrimaryKeys(hStmt, nullptr, 0, nullptr, 0,
+        (SQLCHAR*)"ODBC_CAT_PK", SQL_NTS)));
+    EXPECT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    EXPECT_EQ(SQLFetch(hStmt), SQL_NO_DATA);
+    ReallocStmt();
+}
+
+TEST_F(CatalogFunctionsTest, ExplicitLongPatternAndTypeList) {
+    std::vector<SQLCHAR> name(1400, 'Z');
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLColumns(hStmt, nullptr, 0, nullptr, 0,
+        name.data(), (SQLSMALLINT)name.size(), nullptr, 0))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_EQ(SQLFetch(hStmt), SQL_NO_DATA);
+    ReallocStmt();
+    std::string types = "TABLE," + std::string(1400, 'X');
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLTables(hStmt, nullptr, 0, nullptr, 0,
+        (SQLCHAR*)"ODBC_CAT_PK", SQL_NTS, (SQLCHAR*)types.data(), (SQLSMALLINT)types.size())));
+    EXPECT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    EXPECT_EQ(SQLFetch(hStmt), SQL_NO_DATA);
+}
+
+TEST_F(CatalogFunctionsTest, WideColumnsExplicitSpan) {
+    SQLWCHAR table[] = {'O','D','B','C','_','C','A','T','_','P','K','X'};
+    SQLWCHAR field[] = {'N','A','M','E'};
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLColumnsW(hStmt, nullptr, 0, nullptr, 0, table, 11, field, 4)));
+    EXPECT_EQ(table[11], 'X');
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    SQLCHAR text[128] = {};
+    SQLLEN length = 0;
+    ASSERT_EQ(SQLGetData(hStmt, 4, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+    EXPECT_STREQ((char*)text, "NAME");
+    EXPECT_EQ(SQLFetch(hStmt), SQL_NO_DATA);
+}
+
+// The name of the type was built in a buffer of 80 bytes.
+TEST_F(CatalogFunctionsTest, TypeNameOfAnArrayWithManyDimensions) {
+    std::string bounds;
+    for (int i = 0; i < 16; ++i) bounds += i ? ",-10001:-10000" : "-10001:-10000";
+    TempTable table(this, "ODBC_TEST_ARRAY_DIMS", ("ID INTEGER, A INTEGER [" + bounds + "]").c_str());
+
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLColumns(hStmt, nullptr, 0, nullptr, 0,
+        (SQLCHAR*)"ODBC_TEST_ARRAY_DIMS", SQL_NTS, (SQLCHAR*)"A", SQL_NTS)))
+        << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLFetch(hStmt))) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    char name[512] = {};
+    SQLLEN length = 0;
+    ASSERT_EQ(SQLGetData(hStmt, 6, SQL_C_CHAR, name, sizeof(name), &length), SQL_SUCCESS);
+    const std::string expected = "INTEGER[" + bounds + "]";
+    // The column of the catalog may be shorter than the name.
+    EXPECT_GE(length, 63);
+    EXPECT_EQ(expected.substr(0, strlen(name)), name);
+}
+
 // ===== SQLGetTypeInfo tests (from Phase 11) =====
 
 class TypeInfoTest : public OdbcConnectedTest {};
@@ -732,5 +833,29 @@ TEST_F(TypeInfoTest, OdbcVersionsDoNotMix) {
     for (int i = 0; i < 3; ++i) {
         EXPECT_TRUE(found[i][0]) << expected[i].version;
         EXPECT_TRUE(found[i][1]) << expected[i].version;
+    }
+}
+
+// Compare the entire sequence with filtered queries, including aliases.
+TEST_F(TypeInfoTest, FilteredBinaryTypesMatchAllTypes) {
+    for (SQLSMALLINT code : {SQL_BINARY, SQL_VARBINARY, SQL_LONGVARBINARY}) {
+        std::vector<std::string> expected;
+        for (SQLSMALLINT filter : {SQL_ALL_TYPES, (int)code}) {
+            ReallocStmt();
+            ASSERT_EQ(SQLGetTypeInfo(hStmt, filter), SQL_SUCCESS);
+            std::vector<std::string> names;
+            SQLRETURN rc;
+            while ((rc = SQLFetch(hStmt)) != SQL_NO_DATA) {
+                ASSERT_TRUE(SQL_SUCCEEDED(rc));
+                SQLCHAR name[128] = {};
+                SQLSMALLINT type = 0;
+                ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_CHAR, name, sizeof(name), nullptr), SQL_SUCCESS);
+                ASSERT_EQ(SQLGetData(hStmt, 2, SQL_C_SSHORT, &type, sizeof(type), nullptr), SQL_SUCCESS);
+                if (filter != SQL_ALL_TYPES) EXPECT_EQ(type, code);
+                if (type == code) names.emplace_back((char*)name);
+            }
+            if (filter == SQL_ALL_TYPES) expected = names;
+            else EXPECT_EQ(names, expected);
+        }
     }
 }

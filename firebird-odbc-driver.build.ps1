@@ -191,6 +191,14 @@ task build-test-databases {
 	New-FirebirdDatabase -Database $dbPathUtf8 -Environment $fb -Force
 	print Green "UTF8 database created: $dbPathUtf8"
 
+	if ($Sanitizer -eq 'Valgrind') {
+		# For the other parts of the UTF8 configuration, see the task 'test'
+		foreach ($part in 2, 3) {
+			New-FirebirdDatabase -Database "$TestRoot/TEST-PART$part.FB50.FDB" -Environment $fb -Force
+			print Green "UTF8 database created: $TestRoot/TEST-PART$part.FB50.FDB"
+		}
+	}
+
 	New-FirebirdDatabase -Database $dbPathIso -Environment $fb -Charset ISO8859_1 -Force
 	print Green "ISO8859_1 database created: $dbPathIso"
 
@@ -443,6 +451,16 @@ task test build, build-test-databases, install, {
 		@{ Database = "$TestRoot/TEST-NONE.FB50.FDB"; Charset = 'NONE';     Label = 'NONE database, NONE charset';          Filter = $otherFilter }
 	)
 
+	# The full suite takes most of the time limit under Valgrind. GoogleTest splits it in
+	# three parts, which run at the same time, each on a database of its own.
+	if ($Sanitizer -eq 'Valgrind') {
+		$testConfigs = @(
+			@{ Database = "$TestRoot/TEST.FB50.FDB";       Charset = 'UTF8'; Label = 'UTF8 database, UTF8 charset, part 1 of 3'; Shard = 0 }
+			@{ Database = "$TestRoot/TEST-PART2.FB50.FDB"; Charset = 'UTF8'; Label = 'UTF8 database, UTF8 charset, part 2 of 3'; Shard = 1 }
+			@{ Database = "$TestRoot/TEST-PART3.FB50.FDB"; Charset = 'UTF8'; Label = 'UTF8 database, UTF8 charset, part 3 of 3'; Shard = 2 }
+		) + @($testConfigs | Select-Object -Skip 1)
+	}
+
 	$testExe = if ($IsWindowsOS) {
 		Join-Path $BuildDir 'tests' $Configuration 'firebird_odbc_tests.exe'
 	} else {
@@ -456,7 +474,7 @@ task test build, build-test-databases, install, {
 	}
 
 	# These tests disturb the others when all use the same server. There they run alone, after them.
-	$killingTests = 'CommitFirst/LostConnectionTest'
+	$killingTests = @('CommitFirst/LostConnectionTest.', 'DtcTest.LostWork')
 	$aloneConfigs = @()
 	if ($DatabaseHost -and $Sanitizer -ne 'Tsan') {
 		$aloneConfigs = @($testConfigs | Where-Object { -not $_.Filter -or $_.Filter -eq '*' })
@@ -485,20 +503,23 @@ task test build, build-test-databases, install, {
 			# In one process, which is much faster than CTest with a process for each test
 			$command = $testExe
 			# The tests of distributed transactions don't depend on the character set, and
-			# hang when they share a process: the UTF8 configuration runs them with CTest.
+			# hang when they share a process: only the UTF8 configuration runs them, with CTest.
 			$excluded = @()
 			if ($cfg.Filter -eq '*') { $excluded += 'DtcTest.*' }
-			if ($aloneConfigs -contains $cfg) { $excluded += "$killingTests.*" }
+			if ($aloneConfigs -contains $cfg) { $excluded += $killingTests | ForEach-Object { "$_*" } }
 			$without = if ($excluded) { '-' + ($excluded -join ':') } else { '' }
 			$arguments = @("--gtest_filter=$($cfg.Filter)$without")
 		} else {
 			# The primary (UTF8) configuration
 			$command = 'ctest'
 			$arguments = @('--test-dir', $BuildDir, '-C', $Configuration, '--output-on-failure')
-			if ($aloneConfigs) { $arguments += @('-E', $killingTests) }
+			if ($aloneConfigs) { $arguments += @('-E', (($killingTests | ForEach-Object { [regex]::Escape($_) }) -join '|')) }
 		}
 
 		$env:FIREBIRD_ODBC_CONNECTION = "Driver={$DriverName};Database=$DatabaseHost$($cfg.Database);UID=SYSDBA;PWD=masterkey;CHARSET=$($cfg.Charset);CLIENT=$script:ClientPath"
+		# $null removes them
+		$env:GTEST_TOTAL_SHARDS = if ($null -ne $cfg.Shard) { '3' } else { $null }
+		$env:GTEST_SHARD_INDEX = if ($null -ne $cfg.Shard) { "$($cfg.Shard)" } else { $null }
 		$output = New-TemporaryFile
 		$errors = New-TemporaryFile
 		# Some tests look for the driver relative to the working directory.
@@ -509,6 +530,9 @@ task test build, build-test-databases, install, {
 		$null = $process.Handle	# or Windows forgets the exit code
 		@{ Label = $cfg.Label; Connection = $env:FIREBIRD_ODBC_CONNECTION; Started = $started; Process = $process; Output = $output; Errors = $errors }
 	}
+
+	$env:GTEST_TOTAL_SHARDS = $null
+	$env:GTEST_SHARD_INDEX = $null
 
 	# Before the time limit of the CI job, which would discard the output
 	$deadline = (Get-Date).AddMinutes(15)
@@ -536,11 +560,18 @@ task test build, build-test-databases, install, {
 			print Green "Passed in $([int]($run.Process.ExitTime - $run.Started).TotalSeconds) s: $($run.Label)"
 		}
 	}
-	foreach ($cfg in $aloneConfigs) {
-		print Cyan "--- Tests that kill a connection: $($cfg.Label) ---"
+	foreach ($cfg in $testConfigs) {
+		$aloneTests = @()
+		if ($aloneConfigs -contains $cfg) { $aloneTests += $killingTests }
+		# Those that the UTF8 configuration left out because it ran in one process
+		if ($mainFilter -and $cfg -eq $testConfigs[0]) { $aloneTests += 'DtcTest.', 'benchmark_check' }
+		if (-not $aloneTests) { continue }
+		print Cyan "--- Tests that run alone: $($cfg.Label) ---"
 		$env:FIREBIRD_ODBC_CONNECTION = "Driver={$DriverName};Database=$DatabaseHost$($cfg.Database);UID=SYSDBA;PWD=masterkey;CHARSET=$($cfg.Charset);CLIENT=$script:ClientPath"
-		& $testExe "--gtest_filter=$killingTests.*" | Out-Host
-		if ($LASTEXITCODE -ne 0) { $failed += "$($cfg.Label), tests that kill a connection" }
+		# CTest starts a process for each test. The tests of distributed transactions hang without it.
+		$pattern = ($aloneTests | ForEach-Object { [regex]::Escape($_) }) -join '|'
+		& ctest --test-dir $BuildDir -C $Configuration --output-on-failure --timeout 120 --no-tests=error -R $pattern | Out-Host
+		if ($LASTEXITCODE -ne 0) { $failed += "$($cfg.Label), tests that run alone" }
 	}
 	assert (-not $failed) "Failed test runs: $($failed -join '; ')"
 

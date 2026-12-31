@@ -3,7 +3,10 @@
 // Tests SQLConnect, SQLDriverConnect, attribute persistence, and transaction behavior.
 
 #include "test_helpers.h"
+#include "../SecurityPassword.h"
 #include <cctype>
+#include <fstream>
+#include <iterator>
 #include <set>
 #include <thread>
 #include <chrono>
@@ -62,6 +65,37 @@ TEST_F(ConnectOptionsTest, BasicDriverConnect) {
     AllocEnvAndDbc();
     Connect();
     // If we got here, connection succeeded
+}
+
+// Builds with DEBUG write what the driver does to the standard output, and once wrote every
+// connection string to a file that all users can read. The CI runs a Debug build for this.
+TEST_F(ConnectOptionsTest, PasswordIsNotLogged) {
+    const std::string secret = "S3cretOfTheLog";
+#ifdef _WIN32
+    const char* logFile = "c:\\odbcjdbc.log";
+#else
+    const char* logFile = "/tmp/odbcjdbc.log";
+#endif
+    const auto wide = [](const std::string& text) { return ToSqlWchar(text.c_str()); };
+    std::string connStr = GetConnectionString();
+    const std::string old = "PWD=" + ConnectionValue("PWD");
+    const size_t at = connStr.find(old);
+    ASSERT_NE(at, std::string::npos);
+    connStr.replace(at, old.size(), "PWD=" + secret);
+
+    // Whether the server accepts the password makes no difference here
+    testing::internal::CaptureStdout();
+    AllocEnvAndDbc();
+    SQLDriverConnect(hDbc, NULL, (SQLCHAR*)connStr.c_str(), SQL_NTS, nullptr, 0, nullptr, SQL_DRIVER_NOPROMPT);
+    SQLDisconnect(hDbc);
+    SQLDriverConnectW(hDbc, NULL, wide(connStr).data(), SQL_NTS, nullptr, 0, nullptr, SQL_DRIVER_NOPROMPT);
+    SQLDisconnect(hDbc);
+    const std::string output = testing::internal::GetCapturedStdout();
+
+    std::ifstream file(logFile, std::ios::binary);
+    const std::string log((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    EXPECT_EQ(output.find(secret), std::string::npos) << "the password is in the standard output";
+    EXPECT_EQ(log.find(secret), std::string::npos) << "the password is in " << logFile;
 }
 
 // An attribute that nobody defines is refused, and changes nothing else
@@ -539,6 +573,24 @@ TEST_F(QueryTimeoutTest, ZeroTimeoutDoesNotCancel) {
     SQLLEN ind = 0;
     SQLGetData(hStmt, 1, SQL_C_SLONG, &val, 0, &ind);
     EXPECT_EQ(val, 1);
+}
+
+TEST_F(QueryTimeoutTest, CancelDuringExecution) {
+    SQLCHAR sql[] = "EXECUTE BLOCK AS DECLARE VARIABLE I INTEGER; BEGIN "
+                    "I = 0; WHILE (I < 20000000) DO I = I + 1; END";
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLPrepare(hStmt, sql, SQL_NTS)));
+    SQLRETURN cancelled = SQL_ERROR;
+    std::thread worker([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        cancelled = SQLCancel(hStmt);
+    });
+    const auto rc = SQLExecute(hStmt);
+    worker.join();
+    EXPECT_EQ(cancelled, SQL_SUCCESS);
+    ASSERT_EQ(rc, SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "HY008") << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLExecDirect(hStmt, (SQLCHAR*)"SELECT 1 FROM RDB$DATABASE", SQL_NTS)));
+    EXPECT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
 }
 
 // ===== SQL_ATTR_RESET_CONNECTION tests =====
@@ -1247,6 +1299,32 @@ TEST_F(ConnectOptionsTest, NonexistentDatabaseReturnsValidDiagRec) {
     EXPECT_GT(strlen((char*)msg), 1u)
         << "Message must contain more than a single byte; got '"
         << (char*)msg << "'";
+}
+
+// Earlier versions returned the password encoded in the completed connection
+// string. A string saved back then must still connect.
+TEST_F(ConnectOptionsTest, EncodedPasswordFromEarlierVersionsConnects) {
+    const char* login = std::getenv("FIREBIRD_ODBC_AUTH_CONNECTION");
+    if (!login && std::getenv("FIREBIRD_ODBC_EMBEDDED"))
+        GTEST_SKIP() << "Embedded login does not validate passwords. Pass --auth-zip.";
+    AllocEnvAndDbc();
+    const std::string conn = login ? login : GetConnectionString();
+    const size_t begin = conn.find("PWD=");
+    ASSERT_NE(begin, std::string::npos) << "Expected a PWD field";
+    const std::string plain = conn.substr(begin + 4, conn.find(';', begin) - begin - 4);
+
+    char encoded[512] = {};
+    classSecurityPassword::CSecurityPassword security;
+    ASSERT_TRUE(security.encode(plain.c_str(), encoded, (int)sizeof(encoded)));
+
+    for (const char* key : {"PWD", "Password"}) {
+        std::string old = conn;
+        old.replace(begin, 4 + plain.size(), std::string(key) + "=" + encoded);
+        EXPECT_TRUE(SQL_SUCCEEDED(SQLDriverConnect(hDbc, nullptr, (SQLCHAR*)old.c_str(),
+            SQL_NTS, nullptr, 0, nullptr, SQL_DRIVER_NOPROMPT)))
+            << key << ": " << GetOdbcError(SQL_HANDLE_DBC, hDbc);
+        SQLDisconnect(hDbc);
+    }
 }
 
 // ===== Connection strings with long values =====

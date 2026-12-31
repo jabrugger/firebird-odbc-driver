@@ -15,7 +15,7 @@
 
 #define DriverName "Firebird ODBC Driver"
 #define DllName "FirebirdODBC.dll"
-; UpgradeCodes of the MSI packages published for 3.5.0, which this installer replaces.
+; UpgradeCodes of the MSI packages published since 3.5.0, which this installer replaces.
 #define MsiX64 "{A7F3E2B1-4C5D-6E7F-8A9B-0C1D2E3F4A5B}"
 #define MsiX86 "{D1A2B3C4-5E6F-7A8B-9C0D-1E2F3A4B5C6D}"
 #define MsiArm64 "{E2B3C4D5-6F7A-8B9C-0D1E-2F3A4B5C6D7E}"
@@ -75,7 +75,7 @@ Root: {#View}; Subkey: "SOFTWARE\ODBC\ODBCINST.INI\{#DriverName}"; Flags: uninsd
 Root: {#View}; Subkey: "SOFTWARE\ODBC\ODBCINST.INI\{#DriverName}"; ValueType: string; ValueName: "Setup"; ValueData: "{#Folder}\{#DllName}"
 Root: {#View}; Subkey: "SOFTWARE\ODBC\ODBCINST.INI\{#DriverName}"; ValueType: string; ValueName: "APILevel"; ValueData: "1"
 Root: {#View}; Subkey: "SOFTWARE\ODBC\ODBCINST.INI\{#DriverName}"; ValueType: string; ValueName: "ConnectFunctions"; ValueData: "YYY"
-Root: {#View}; Subkey: "SOFTWARE\ODBC\ODBCINST.INI\{#DriverName}"; ValueType: string; ValueName: "DriverODBCVer"; ValueData: "03.51"
+Root: {#View}; Subkey: "SOFTWARE\ODBC\ODBCINST.INI\{#DriverName}"; ValueType: string; ValueName: "DriverODBCVer"; ValueData: "03.80"
 Root: {#View}; Subkey: "SOFTWARE\ODBC\ODBCINST.INI\{#DriverName}"; ValueType: string; ValueName: "FileUsage"; ValueData: "0"
 Root: {#View}; Subkey: "SOFTWARE\ODBC\ODBCINST.INI\{#DriverName}"; ValueType: string; ValueName: "SQLLevel"; ValueData: "1"
 Root: {#View}; Subkey: "SOFTWARE\ODBC\ODBCINST.INI\ODBC Drivers"; ValueType: string; ValueName: "{#DriverName}"; ValueData: "Installed"; Flags: uninsdeletevalue
@@ -103,19 +103,46 @@ end;
 
 function RemoveMsi(UpgradeCode: String; var NeedsRestart: Boolean): String;
 var
-  ProductCode: String;
+  ProductCode, Previous: String;
   Code: Integer;
 begin
   Result := '';
-  if not FindMsi(UpgradeCode, ProductCode) then exit;
-  Log('Removing MSI product ' + ProductCode);
-  if not Exec(ExpandConstant('{sys}\msiexec.exe'), '/x ' + ProductCode + ' /qn /norestart', '',
-              SW_HIDE, ewWaitUntilTerminated, Code) then
-    Result := FmtMessage(CustomMessage('MsiRemovalFailed'), [IntToStr(Code)])
-  else if Code = 3010 then
-    NeedsRestart := True
-  else if Code <> 0 then
-    Result := FmtMessage(CustomMessage('MsiRemovalFailed'), [IntToStr(Code)]);
+  Previous := '';
+  // The candidates of 3.5.0 have the same version number, so several can be installed at once
+  while (Result = '') and FindMsi(UpgradeCode, ProductCode) do
+  begin
+    Log('Removing MSI product ' + ProductCode);
+    Code := 0;
+    if (ProductCode = Previous)
+       or not Exec(ExpandConstant('{sys}\msiexec.exe'), '/x ' + ProductCode + ' /qn /norestart', '',
+                   SW_HIDE, ewWaitUntilTerminated, Code)
+       or ((Code <> 0) and (Code <> 3010)) then
+      Result := FmtMessage(CustomMessage('MsiRemovalFailed'), [IntToStr(Code)])
+    else if Code = 3010 then
+      NeedsRestart := True;
+    Previous := ProductCode;
+  end;
+end;
+
+// CPTimeout turns on connection pooling. The user sets it, and removing an old version deletes it.
+#define DriverKey "SOFTWARE\ODBC\ODBCINST.INI\" + DriverName
+var
+  CPTimeout64, CPTimeout32: String;
+
+procedure SaveCPTimeout;
+begin
+  if IsWin64 then RegQueryStringValue(HKLM64, '{#DriverKey}', 'CPTimeout', CPTimeout64);
+  RegQueryStringValue(HKLM32, '{#DriverKey}', 'CPTimeout', CPTimeout32);
+end;
+
+// Only where this setup has registered the driver
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep <> ssPostInstall then exit;
+  if (CPTimeout64 <> '') and RegKeyExists(HKLM64, '{#DriverKey}') then
+    RegWriteStringValue(HKLM64, '{#DriverKey}', 'CPTimeout', CPTimeout64);
+  if (CPTimeout32 <> '') and RegKeyExists(HKLM32, '{#DriverKey}') then
+    RegWriteStringValue(HKLM32, '{#DriverKey}', 'CPTimeout', CPTimeout32);
 end;
 
 #define OldEntry "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Firebird ODBC Driver 3_is1"
@@ -161,6 +188,7 @@ var
 begin
   Result := NewerInstalled;
   if Result <> '' then exit;
+  SaveCPTimeout;
 #if Arch == "x64"
   Result := RemoveMsi('{#MsiX64}', NeedsRestart);
   if Result = '' then Result := RemoveMsi('{#MsiX86}', NeedsRestart);

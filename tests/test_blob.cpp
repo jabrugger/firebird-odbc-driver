@@ -188,6 +188,30 @@ TEST_F(ValueToTextBlobTest, Rebind) {
     EXPECT_STREQ(all, "text;42;text");
 }
 
+// The other types that have a text form.
+TEST_F(ValueToTextBlobTest, OtherTypes) {
+    SQL_TIMESTAMP_STRUCT stamp = {2024, 3, 9, 13, 5, 7, 0};
+    EXPECT_EQ(Store(SQL_C_TYPE_TIMESTAMP, SQL_TYPE_TIMESTAMP, stamp), "2024-03-09 13:05:07");
+    SQL_NUMERIC_STRUCT number = {};
+    number.precision = 9;
+    number.sign = 1;
+    number.val[0] = 42;
+    EXPECT_EQ(Store(SQL_C_NUMERIC, SQL_NUMERIC, number), "42");
+    EXPECT_EQ(Store(SQL_C_BIT, SQL_BIT, (SQLCHAR)1), "1");
+    EXPECT_EQ(Store(SQL_C_FLOAT, SQL_REAL, 2.5f), "2.5");
+}
+
+// A number has no meaning for a binary BLOB: an error, and never a wrong BLOB id.
+TEST_F(ValueToTextBlobTest, NumberInABinaryBlobIsRefused) {
+    TempTable table(this, "ODBC_TEST_BINBLOB", "B BLOB SUB_TYPE BINARY");
+    ReallocStmt();
+    SQLINTEGER number = 42;
+    SQLLEN ind = 0;
+    SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, &number, 0, &ind);
+    EXPECT_EQ(SQLExecDirect(hStmt, (SQLCHAR*)"INSERT INTO ODBC_TEST_BINBLOB VALUES (?)", SQL_NTS), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "07006") << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+}
+
 // ===== Empty values (#386) =====
 
 class EmptyBlobTest : public BlobTest {

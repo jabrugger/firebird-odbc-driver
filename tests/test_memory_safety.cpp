@@ -60,7 +60,7 @@ TEST(DirectInfoRangeTest, FunctionIdBeyondTheBitmapIsRejected) {
     auto freeHandle = (FreeHandle)LoadDriverFunction("SQLFreeHandle");
     auto getFunctions = (GetFunctions)LoadDriverFunction("SQLGetFunctions");
     if (!allocHandle || !freeHandle || !getFunctions)
-        GTEST_SKIP() << "the driver library cannot be loaded directly";
+        FAIL() << "the driver library cannot be loaded directly";
 
     SQLHANDLE env = nullptr, dbc = nullptr;
     ASSERT_TRUE(SQL_SUCCEEDED(allocHandle(SQL_HANDLE_ENV, nullptr, &env)));

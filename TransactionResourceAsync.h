@@ -67,7 +67,9 @@ private:
 	XACTUOW unitOfWork;
 	LONG isoLevel;
 	OdbcConnection	*odbcConnection;
+	bool workLost;		// the connection ended with work that nobody committed
 
+	void checkWork( void );
 	void rollback( void );
 	void finish( TRSTATE enState );
 

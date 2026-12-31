@@ -51,8 +51,10 @@ protected:
         driverConnect = DriverFunction<decltype(driverConnect)>("SQLDriverConnect");
         disconnect = DriverFunction<decltype(disconnect)>("SQLDisconnect");
         getDiagRec = DriverFunction<decltype(getDiagRec)>("SQLGetDiagRec");
-        if (connection.empty() || !allocHandle || !freeHandle || !driverConnect || !disconnect || !getDiagRec)
-            GTEST_SKIP() << "no connection string, or the driver library cannot be loaded directly";
+        if (connection.empty())
+            GTEST_SKIP() << "no connection string";
+        ASSERT_TRUE(allocHandle && freeHandle && driverConnect && disconnect && getDiagRec)
+            << "the driver library cannot be loaded directly";
 
         ASSERT_TRUE(SQL_SUCCEEDED(allocHandle(SQL_HANDLE_ENV, nullptr, &env)));
         ASSERT_TRUE(SQL_SUCCEEDED(allocHandle(SQL_HANDLE_DBC, env, &dbc)));

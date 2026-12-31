@@ -381,9 +381,67 @@ TEST_F(GuidTest, TypeInfoCoversAllBaseTypes) {
     EXPECT_TRUE(hasGuid) << "SQL_GUID should be in type list";
 }
 
+TEST_F(GuidTest, GuidFilterAgreesWithAllTypes) {
+    bool advertised = false;
+    ASSERT_EQ(SQLGetTypeInfo(hStmt, SQL_ALL_TYPES), SQL_SUCCESS);
+    SQLRETURN rc;
+    while ((rc = SQLFetch(hStmt)) != SQL_NO_DATA) {
+        ASSERT_TRUE(SQL_SUCCEEDED(rc)) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+        SQLSMALLINT type = 0;
+        ASSERT_EQ(SQLGetData(hStmt, 2, SQL_C_SSHORT, &type, sizeof(type), nullptr), SQL_SUCCESS);
+        if (type == SQL_GUID) advertised = true;
+    }
+    ReallocStmt();
+    ASSERT_EQ(SQLGetTypeInfo(hStmt, SQL_GUID), SQL_SUCCESS);
+    rc = SQLFetch(hStmt);
+    if (!advertised) {
+        EXPECT_EQ(rc, SQL_NO_DATA);
+        return;
+    }
+    ASSERT_EQ(rc, SQL_SUCCESS);
+    SQLSMALLINT type = 0;
+    ASSERT_EQ(SQLGetData(hStmt, 2, SQL_C_SSHORT, &type, sizeof(type), nullptr), SQL_SUCCESS);
+    EXPECT_EQ(type, SQL_GUID);
+}
+
+// SQLGetData must report a failed conversion as an error, not as a warning.
+// Requesting SQL_C_GUID for the OCTETS column is not a supported conversion.
+TEST_F(GuidTest, GetDataConversionErrorIsReported) {
+    REQUIRE_FIREBIRD_CONNECTION();
+
+    TempTable table(this, "TEST_GETDATA_ERR",
+        "ID CHAR(16) CHARACTER SET OCTETS NOT NULL");
+    ExecDirect("INSERT INTO TEST_GETDATA_ERR (ID) VALUES "
+               "(CHAR_TO_UUID('A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11'))");
+    Commit();
+    ReallocStmt();
+
+    ExecDirect("SELECT ID FROM TEST_GETDATA_ERR");
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLFetch(hStmt)));
+
+    SQLGUID guid = {};
+    SQLLEN ind = 0;
+    SQLRETURN ret = SQLGetData(hStmt, 1, SQL_C_GUID, &guid, sizeof(guid), &ind);
+    if (ret == SQL_SUCCESS) return;  // a driver that converts GUIDs has nothing to report
+    EXPECT_EQ(ret, SQL_ERROR) << "an unsupported conversion must not be SQL_SUCCESS_WITH_INFO";
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "07006");
+}
+
 // ============================================================
 // Firebird 4.0+ specific tests (skip if server version < 4)
 // ============================================================
+
+static void ExpectScalar(SQLHSTMT stmt, const char* sql, const char* expected) {
+    ASSERT_EQ(SQLExecDirect(stmt, (SQLCHAR*)sql, SQL_NTS), SQL_SUCCESS)
+        << GetOdbcError(SQL_HANDLE_STMT, stmt);
+    ASSERT_EQ(SQLFetch(stmt), SQL_SUCCESS);
+    SQLCHAR text[128] = {};
+    SQLLEN length = -1;
+    ASSERT_EQ(SQLGetData(stmt, 1, SQL_C_CHAR, text, sizeof(text), &length), SQL_SUCCESS);
+    EXPECT_EQ(length, (SQLLEN)std::strlen(expected));
+    EXPECT_STREQ((char*)text, expected);
+    EXPECT_EQ(SQLFetch(stmt), SQL_NO_DATA);
+}
 
 class Fb4PlusTest : public OdbcConnectedTest {
 protected:
@@ -804,6 +862,51 @@ TEST_F(GuidParamBindingTest, BindGuidAfterString) {
     ReallocStmt();
 }
 
+// Bind SQL_C_GUID to a narrow (single-byte) text target: a CHAR(36) column in
+// a non-UTF8 charset. This exercises the narrow text path (SQL_C_CHAR target),
+// complementing the UTF8/wide path above. On the old code the 36th character
+// was dropped (snprintf truncation on Windows), so the value read back was
+// one hex digit short.
+TEST_F(GuidParamBindingTest, BindGuidToIso8859_1Text) {
+    REQUIRE_FIREBIRD_CONNECTION();
+
+    TempTable table(this, "TEST_PB_GUID_ISO",
+        "ID INTEGER NOT NULL PRIMARY KEY, "
+        "VAL CHAR(36) CHARACTER SET ISO8859_1");
+
+    SQLGUID guid = makeKnownGuid();
+    SQLLEN guidInd = sizeof(guid);
+    SQLINTEGER id = 1;
+    SQLLEN idInd = sizeof(id);
+
+    SQLRETURN ret = SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT,
+        SQL_C_SLONG, SQL_INTEGER, 0, 0, &id, sizeof(id), &idInd);
+    ASSERT_TRUE(SQL_SUCCEEDED(ret));
+    ret = SQLBindParameter(hStmt, 2, SQL_PARAM_INPUT,
+        SQL_C_GUID, SQL_GUID, 16, 0, &guid, sizeof(guid), &guidInd);
+    ASSERT_TRUE(SQL_SUCCEEDED(ret)) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+
+    ret = SQLExecDirect(hStmt,
+        (SQLCHAR*)"INSERT INTO TEST_PB_GUID_ISO (ID, VAL) VALUES (?, ?)", SQL_NTS);
+    ASSERT_TRUE(SQL_SUCCEEDED(ret)) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    Commit();
+    ReallocStmt();
+
+    ExecDirect("SELECT VAL FROM TEST_PB_GUID_ISO WHERE ID = 1");
+    ret = SQLFetch(hStmt);
+    ASSERT_TRUE(SQL_SUCCEEDED(ret)) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+
+    SQLCHAR buf[64] = {};
+    SQLLEN ind = 0;
+    ret = SQLGetData(hStmt, 1, SQL_C_CHAR, buf, sizeof(buf), &ind);
+    ASSERT_TRUE(SQL_SUCCEEDED(ret));
+
+    std::string text((char*)buf);
+    while (!text.empty() && text.back() == ' ') text.pop_back();
+    EXPECT_EQ(text, kCanonicalText)
+        << "SQL_C_GUID → CHAR(36) ISO8859_1 round-trip failed. Got: '" << text << "'";
+}
+
 // Test: DECFLOAT column insertion and retrieval on Firebird 4+
 TEST_F(Fb4PlusTest, DecfloatInsertAndRetrieve) {
     REQUIRE_FIREBIRD_CONNECTION();
@@ -827,6 +930,69 @@ TEST_F(Fb4PlusTest, DecfloatInsertAndRetrieve) {
     ret = SQLGetData(hStmt, 1, SQL_C_DOUBLE, &val, sizeof(val), &ind);
     ASSERT_TRUE(SQL_SUCCEEDED(ret));
     EXPECT_NEAR(val, 3.14159265358979, 0.00001);
+}
+
+TEST_F(Fb4PlusTest, Int128BeyondBigintAsText) {
+    RequireFb4Plus();
+    if (IsSkipped()) return;
+    ExpectScalar(hStmt, "SELECT CAST(CAST('9223372036854775808' AS INT128) AS VARCHAR(40)) FROM RDB$DATABASE",
+                 "9223372036854775808");
+}
+
+TEST_F(Fb4PlusTest, DecfloatExactArithmetic) {
+    RequireFb4Plus();
+    if (IsSkipped()) return;
+    ExpectScalar(hStmt, "SELECT IIF(CAST('0.1' AS DECFLOAT(34)) + CAST('0.2' AS DECFLOAT(34)) = 0.3, 1, 0) FROM RDB$DATABASE", "1");
+}
+
+TEST_F(Fb4PlusTest, TimeWithZoneOffset) {
+    RequireFb4Plus();
+    if (IsSkipped()) return;
+    ExpectScalar(hStmt, "SELECT EXTRACT(TIMEZONE_HOUR FROM CAST('12:34:56 +02:00' AS TIME WITH TIME ZONE)) FROM RDB$DATABASE", "2");
+}
+
+TEST_F(Fb4PlusTest, TimestampWithZoneOffset) {
+    RequireFb4Plus();
+    if (IsSkipped()) return;
+    ExpectScalar(hStmt, "SELECT EXTRACT(TIMEZONE_HOUR FROM CAST('2024-02-29 12:34:56 -03:00' AS TIMESTAMP WITH TIME ZONE)) FROM RDB$DATABASE", "-3");
+}
+
+TEST_F(Fb4PlusTest, VarbinaryPreservesEmbeddedZero) {
+    RequireFb4Plus();
+    if (IsSkipped()) return;
+    ExecDirect("SELECT CAST(x'410042' AS VARBINARY(5)) FROM RDB$DATABASE");
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    unsigned char data[5] = {};
+    SQLLEN length = -1;
+    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_BINARY, data, sizeof(data), &length), SQL_SUCCESS);
+    EXPECT_EQ(length, 3);
+    EXPECT_EQ(std::memcmp(data, "A\0B", 3), 0);
+}
+
+TEST_F(Fb4PlusTest, Binary16PreservesBytes) {
+    RequireFb4Plus();
+    if (IsSkipped()) return;
+    REQUIRE_FIREBIRD_CONNECTION();
+
+    TempTable table(this, "TEST_BINARY16",
+        "ID BINARY(16) NOT NULL, "
+        "NAME VARCHAR(50)");
+
+    ExecDirect("INSERT INTO TEST_BINARY16 (ID, NAME) VALUES (x'000102030405060708090A0B0C0D0E0F', 'binary_test')");
+    Commit();
+    ReallocStmt();
+
+    ExecDirect("SELECT ID FROM TEST_BINARY16");
+
+    SQLRETURN ret = SQLFetch(hStmt);
+    ASSERT_TRUE(SQL_SUCCEEDED(ret));
+
+    unsigned char data[16] = {};
+    SQLLEN ind = 0;
+    ret = SQLGetData(hStmt, 1, SQL_C_BINARY, data, sizeof(data), &ind);
+    ASSERT_TRUE(SQL_SUCCEEDED(ret));
+    EXPECT_EQ(ind, 16);
+    for (int i = 0; i < 16; ++i) EXPECT_EQ(data[i], i);
 }
 
 // BINARY(n) and VARBINARY(n), which are CHAR(n) and VARCHAR(n) CHARACTER SET OCTETS

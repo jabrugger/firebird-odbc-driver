@@ -208,11 +208,7 @@ failures inspect the failed step in the Actions log.
 ## Reading output
 
 The [matrix](../docs/firebird-matrix.md) has the results and the tests that are skipped on each system.
-The runner supplies a unique path for
-DirectDriverTest.CreateDatabaseWithQuotedPath via FIREBIRD_ODBC_CREATE_TEST.
-It leaves the additional UTF8 database alongside the main database under the
-run UUID. Outside this harness the creation case skips if that variable is absent.
-The test uses the direct DLL and does not need a registered driver.
+`--charset` runs the tests with another character set than UTF8.
 DirectDriverTest creates a temporary file DSN,
 checks removal of dummy credentials, then deletes the file. Completed strings omit
 passwords. Reconnect with a separately supplied literal credential.

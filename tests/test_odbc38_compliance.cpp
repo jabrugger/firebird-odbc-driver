@@ -213,6 +213,24 @@ TEST_F(Odbc38ConnectedTest, OdbcInterfaceConformance) {
     EXPECT_GE(conformance, (SQLUINTEGER)SQL_OIC_LEVEL1);
 }
 
+#ifdef _WIN32
+// Pool reset is reserved for the Driver Manager. Applications cannot request it.
+// unixODBC passes the request on: see ConnSettingsTest.
+TEST_F(Odbc38ConnectedTest, ApplicationResetRejectedWithoutStateChange) {
+    ASSERT_EQ(SQLSetConnectAttr(hDbc, SQL_ATTR_AUTOCOMMIT,
+                                (SQLPOINTER)SQL_AUTOCOMMIT_OFF, 0), SQL_SUCCESS);
+    ASSERT_EQ(SQLSetConnectAttr(hDbc, SQL_ATTR_RESET_CONNECTION,
+                                (SQLPOINTER)SQL_RESET_CONNECTION_YES, SQL_IS_UINTEGER), SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_DBC, hDbc), "HY092");
+    SQLUINTEGER mode = SQL_AUTOCOMMIT_ON;
+    ASSERT_EQ(SQLGetConnectAttr(hDbc, SQL_ATTR_AUTOCOMMIT, &mode, 0, nullptr), SQL_SUCCESS);
+    EXPECT_EQ(mode, (SQLUINTEGER)SQL_AUTOCOMMIT_OFF);
+    ExecDirect("SELECT 1 FROM RDB$DATABASE");
+    EXPECT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    Rollback();
+}
+#endif
+
 // The driver manager of ODBC 3.8 lets programs give up a connection that was lost in a transaction.
 // SQLDisconnect must then release everything, the transaction is gone anyway.
 class LostConnectionTest : public OdbcConnectedTest, public ::testing::WithParamInterface<bool> {

@@ -69,7 +69,7 @@ With `SAFETHREAD=Y`, the default, connections and statements can be used from se
 
 Forward-only and static cursors are available. A keyset or dynamic cursor behaves as a static one: it does not show changes made after it was opened. A static cursor keeps its rows in memory, so forward-only is the best choice for large results.
 
-`SQLSetPos` cannot insert, update, delete or refresh rows (`HYC00`). Use SQL statements.
+`SQLSetPos` cannot insert, update or delete rows (`HYC00`). Use SQL statements. With a static cursor, `SQL_REFRESH` writes the rows to the bound columns again, without reading changes from the database.
 
 Reading several rows per call (`SQL_ATTR_ROW_ARRAY_SIZE`) and sending several parameter sets per call (`SQL_ATTR_PARAMSET_SIZE`) are both faster than going one by one.
 

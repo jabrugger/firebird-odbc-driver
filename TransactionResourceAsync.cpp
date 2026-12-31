@@ -41,6 +41,7 @@ extern CComModule _Module;
 #include "OdbcConnection.h"
 #include "TransactionResourceAsync.h"
 #include "ResourceManagerSink.h"
+#include <stdexcept>
 
 CComModule _Module;
 
@@ -227,6 +228,7 @@ TransactionResourceAsync::TransactionResourceAsync( void )
 	enlist = NULL;
 	resourceManager = NULL;
 	odbcConnection = NULL;
+	workLost = false;
 	isoLevel = 0;
 	memset( &unitOfWork, 0, sizeof( unitOfWork ) );
 }
@@ -269,6 +271,11 @@ bool TransactionResourceAsync::enlistIn( ITransaction *transaction, IResourceMan
 void TransactionResourceAsync::detachConnection( void )
 {
 	std::lock_guard<std::recursive_mutex> guard( mutex );
+
+	// SQLDisconnect refuses to end a transaction that has work, unless the connection was lost
+	if ( odbcConnection && odbcConnection->connection && odbcConnection->connection->getTransactionPending() )
+		workLost = true;
+
 	finish( enTrState );
 }
 
@@ -301,6 +308,13 @@ void TransactionResourceAsync::finish( TRSTATE enState )
 		odbcConnection = NULL;
 	}
 	ended.notify_all();
+}
+
+// Without this the other databases would commit their part of a transaction that is incomplete.
+void TransactionResourceAsync::checkWork( void )
+{
+	if ( workLost )
+		throw std::runtime_error( "The connection ended before its work was committed" );
 }
 
 void TransactionResourceAsync::rollback( void )
@@ -341,6 +355,7 @@ STDMETHODIMP TransactionResourceAsync::PrepareRequest( BOOL fRetaining,
 	{
 		try
 		{
+			checkWork();
 			if ( odbcConnection )
 				odbcConnection->connection->commitAuto();
 		}
@@ -367,6 +382,7 @@ STDMETHODIMP TransactionResourceAsync::PrepareRequest( BOOL fRetaining,
 
 	try
 	{
+		checkWork();
 		if ( odbcConnection )
 			odbcConnection->connection->prepareTransaction();
 	}
@@ -410,6 +426,7 @@ STDMETHODIMP TransactionResourceAsync::CommitRequest( DWORD grfRM, XACTUOW *pNew
 
 	try
 	{
+		checkWork();
 		if ( odbcConnection )
 			odbcConnection->connection->commitAuto();
 	}

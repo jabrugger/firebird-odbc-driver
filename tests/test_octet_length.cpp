@@ -241,3 +241,44 @@ TEST_F(OctetLengthTest, OtherMultibyteCharacterSets) {
                           Times(10, c.utf8));
             }
 }
+
+// Without SQLGetData there is no way to read the rest, so the text ends with a character
+TEST_F(OctetLengthTest, BoundTextIsCutAtCharacters) {
+    for (const char* type : {"CHAR(4)", "VARCHAR(4)"}) {
+        SCOPED_TRACE(type);
+        ReallocStmt();
+        char text[8] = "";
+        SQLLEN ind = 0;
+        ASSERT_EQ(SQLBindCol(hStmt, 1, SQL_C_CHAR, text, sizeof(text), &ind), SQL_SUCCESS);
+        ExecDirect((std::string("SELECT CAST(_UTF8 x'") + Times(4, "E282AC") + "' AS " + type + " CHARACTER SET UTF8) FROM RDB$DATABASE").c_str());
+        EXPECT_EQ(SQLFetch(hStmt), SQL_SUCCESS_WITH_INFO);
+        EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "01004");
+        EXPECT_EQ(std::string(text), Times(2, EURO));
+        EXPECT_EQ(ind, 12);
+    }
+}
+
+// A buffer smaller than a character must not keep the application reading for ever
+TEST_F(OctetLengthTest, PiecesSmallerThanACharacter) {
+    ExecDirect(("SELECT CAST(_UTF8 x'" + Times(2, "F09F9880") + "' AS CHAR(2) CHARACTER SET UTF8) FROM RDB$DATABASE").c_str());
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    std::string all;
+    char text[3];
+    SQLLEN ind = 0;
+    for (int call = 0; call < 10 && SQL_SUCCEEDED(SQLGetData(hStmt, 1, SQL_C_CHAR, text, sizeof(text), &ind)); ++call) all += text;
+    EXPECT_EQ(all, Times(2, EMOJI));
+}
+
+// The names of the catalog follow the same rules as any other text
+TEST_F(OctetLengthTest, CatalogNamesInPieces) {
+    ASSERT_EQ(SQLTables(hStmt, nullptr, 0, nullptr, 0, (SQLCHAR*)"RDB$DATABASE", SQL_NTS, nullptr, 0), SQL_SUCCESS);
+    ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
+    char text[8] = "";
+    SQLLEN ind = 0;
+    EXPECT_EQ(SQLGetData(hStmt, 3, SQL_C_CHAR, text, sizeof(text), &ind), SQL_SUCCESS_WITH_INFO);
+    EXPECT_STREQ(text, "RDB$DAT");
+    EXPECT_EQ(ind, 12);
+    EXPECT_EQ(SQLGetData(hStmt, 3, SQL_C_CHAR, text, sizeof(text), &ind), SQL_SUCCESS);
+    EXPECT_STREQ(text, "ABASE");
+    EXPECT_EQ(SQLGetData(hStmt, 3, SQL_C_CHAR, text, sizeof(text), &ind), SQL_NO_DATA);
+}

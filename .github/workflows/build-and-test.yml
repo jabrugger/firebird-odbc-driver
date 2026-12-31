@@ -29,7 +29,7 @@ jobs:
     if: inputs.platforms != 'macos'
     name: &name >-
       ${{ matrix.os }}${{ matrix.arch && format(' {0}', matrix.arch) }},
-      Firebird ${{ matrix.firebird-version || matrix.firebird-branch }}${{ matrix.sanitizer && format(', {0}', matrix.sanitizer) }}${{ matrix.server && ', TCP' || '' }}
+      Firebird ${{ matrix.firebird-version || matrix.firebird-branch }}${{ matrix.sanitizer && format(', {0}', matrix.sanitizer) }}${{ matrix.configuration && format(', {0}', matrix.configuration) }}${{ matrix.server && ', TCP' || '' }}
     timeout-minutes: ${{ matrix.sanitizer == 'Valgrind' && 90 || 30 }}
     strategy:
       fail-fast: false
@@ -79,7 +79,7 @@ jobs:
           - os: ubuntu-22.04
             firebird-version: '4.0.8'
           - os: ubuntu-22.04
-            firebird-version: '3.0.14'
+            firebird-version: '3.0.15'
             python: true
             dotnet: true
           - os: windows-2022
@@ -102,11 +102,17 @@ jobs:
             firebird-version: '5.0.5'
             server: true
           - os: ubuntu-22.04
-            firebird-version: '3.0.14'
+            firebird-version: '3.0.15'
             server: true
           - os: windows-2022
             firebird-version: '5.0.5'
             server: true
+
+          # ── Linux x64 Debug ─────────────────────────────────────────────────
+          # Without a sanitizer it defines DEBUG, which compiles code of its own.
+          - os: ubuntu-26.04
+            configuration: Debug
+            firebird-version: '5.0.5'
 
           # ── Linux x64 sanitizers (Debug, Firebird 5.0.5) ─────────────────────
           - os: ubuntu-26.04
@@ -197,7 +203,7 @@ jobs:
           if ('${{ matrix.arch }}') { $archArgs['Architecture'] = '${{ matrix.arch }}' }
           $sanitizerArgs = @{}
           if ('${{ matrix.sanitizer }}') { $sanitizerArgs['Sanitizer'] = '${{ matrix.sanitizer }}' }
-          $config = if ('${{ matrix.sanitizer }}') { 'Debug' } else { 'Release' }
+          $config = if ('${{ matrix.sanitizer || matrix.configuration }}') { 'Debug' } else { 'Release' }
           $serverArgs = @{}
           if ('${{ matrix.server }}') { $serverArgs['Server'] = $true }
           $pythonArgs = @{}
@@ -252,3 +258,14 @@ jobs:
 
     runs-on: ${{ matrix.os }}
     steps: *steps
+
+  # The protection of master requires this check: the names of the others change with
+  # the versions of Firebird. It leaves out macOS, whose runner is often not available.
+  tests-passed:
+    if: always() && github.event_name == 'pull_request'
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - run: '[ "$RESULT" = success ]'
+        env:
+          RESULT: ${{ needs.build-and-test.result }}

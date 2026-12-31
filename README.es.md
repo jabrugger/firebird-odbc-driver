@@ -20,8 +20,9 @@ El último release se descarga desde la página de [GitHub Releases](https://git
 
 | Plataforma | Archivos |
 |------------|----------|
-| Windows x64 | instalador `.exe` (también actualiza instalaciones 3.0.x y 3.5.0), archivo `.zip` |
-| Linux x64 | archivo `.tar.gz` |
+| Windows x64, x86, ARM64 | instalador `.exe` (también actualiza 3.0.x, 3.5.0 y 3.6.0), archivo `.zip` |
+| Linux x64, ARM64 | archivo `.tar.gz` |
+| macOS ARM64 (Apple silicon) | archivo `.tar.gz` |
 
 ## Parámetros de la cadena de conexión
 
@@ -87,6 +88,14 @@ Define la codificación de caracteres de la conexión. Valores habituales:
 - `WIN1251` - Cirílico
 - `ISO8859_1` - Latin-1
 - `NONE` - Sin traducción de caracteres (por defecto)
+
+En `odbc.ini` este parámetro se llama `CharacterSet`; ahí `CHARSET` se ignora.
+
+Sin `CHARSET`, el servidor pasa el texto tal como está guardado en cada columna, y los programas que usan las funciones sin `W` o `SQL_C_CHAR` reciben y envían esos mismos bytes. Para `SQL_C_WCHAR`, el driver usa el juego de caracteres de cada columna `CHAR` o `VARCHAR` y, en Linux y macOS, el de cada BLOB de texto. En Windows solo lo hace con las columnas `UTF8` y `UNICODE_FSS`; para las demás y para los BLOB usa la página de códigos del sistema.
+
+En Linux y macOS, la versión 3.6.0 y las anteriores guardaban y leían el texto `SQL_C_WCHAR` de un BLOB de texto como UTF-8, sin importar el juego de caracteres del BLOB. Ese texto, si está en un BLOB con otro juego de caracteres como `WIN1252`, ahora se lee como `Ã©` en vez de `é`. Repará esas filas una sola vez, después de un backup, y solo las afectadas: `UPDATE t SET b = CAST(CAST(b AS VARCHAR(8191) CHARACTER SET OCTETS) AS VARCHAR(8191) CHARACTER SET UTF8)`. Con textos de más de 8191 bytes da error; esos los tiene que convertir un programa.
+
+Antes de poner `CHARSET=UTF8` en un programa que usaba `NONE`, revisá la lista de la [versión en inglés](README.md#charset).
 
 #### DIALECT
 El dialecto SQL controla el comportamiento del parser:
