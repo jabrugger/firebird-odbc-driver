@@ -95,9 +95,9 @@ Leave *Safe with threads* checked: Clarion applications use several threads.
 
 ## Languages of the dialogs
 
-The setup, connect and About windows, and the messages of the setup, are in the language of the regional format of Windows: English, Spanish, Italian, Russian, Ukrainian, German, French, Portuguese (of Brazil), Indonesian, Chinese (simplified), Japanese, Hindi, Bengali, Arabic and Urdu. Arabic and Urdu are laid out from right to left. For other languages they are in English, as are the windows of *Services* and the messages of Firebird.
+The setup, connect and About windows, and the messages of the setup, are in the language of the regional format of Windows: English, Spanish, Italian, Russian, Ukrainian, German, French, Portuguese (of Brazil), Japanese, Czech and Turkish. For other languages they are in English, as are the windows of *Services* and the messages of Firebird.
 
-German, French, Portuguese, Indonesian, Chinese, Japanese, Hindi, Bengali, Arabic and Urdu were translated with an AI assistant (Claude), and **no native speaker has reviewed them**. Corrections are welcome, as an issue or a pull request: the texts of the setup and About windows are in [OdbcJdbcSetup/res](../OdbcJdbcSetup/res), those of the connect window in [Res](../Res), one file per language.
+German, French, Portuguese, Japanese, Czech and Turkish were translated with an AI assistant (Claude), and **no native speaker has reviewed them**. Corrections are welcome, as an issue or a pull request: the texts of the setup and About windows are in [OdbcJdbcSetup/res](../OdbcJdbcSetup/res), those of the connect window in [Res](../Res), one file per language.
 
 ---
 

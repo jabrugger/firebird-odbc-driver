@@ -82,20 +82,13 @@ void addItem( std::vector<WORD> &data, WORD controlClass, const std::wstring &st
 void openPage( HWND hDlg, const wchar_t *page )
 {
 	if ( (INT_PTR)ShellExecuteW( hDlg, L"open", page, NULL, NULL, SW_SHOWNORMAL ) <= 32 )
-		showMessage( hDlg, page, _TR( IDS_BUTTON_ABOUT, "About" ), MB_ICONINFORMATION | MB_OK, rightToLeft() );
+		MessageBoxW( hDlg, page, _TR( IDS_BUTTON_ABOUT, "About" ), MB_ICONINFORMATION | MB_OK );
 }
 
 INT_PTR CALLBACK aboutProc( HWND hDlg, UINT message, WPARAM wParam, LPARAM )
 {
 	if ( message == WM_INITDIALOG )
-	{
-		if ( rightToLeft() )	// an address is not read from right to left
-		{
-			keepLeftToRight( GetDlgItem( hDlg, IDC_ABOUT_PROJECT ) );
-			keepLeftToRight( GetDlgItem( hDlg, IDC_ABOUT_PAGE ) );
-		}
 		return TRUE;
-	}
 
 	if ( message != WM_COMMAND )
 		return FALSE;
@@ -132,7 +125,7 @@ void showAboutDialog( HWND hDlgParent )
 	std::vector<WORD> data;
 
 	addDword( data, DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU );
-	addDword( data, rightToLeft() ? WS_EX_LAYOUTRTL : 0 );
+	addDword( data, 0 );	// extended style
 	data.push_back( 0 );	// number of items
 	data.push_back( 0 );	// x
 	data.push_back( 0 );	// y
@@ -165,7 +158,7 @@ void showAboutDialog( HWND hDlgParent )
 			 (WORD)IDC_STATIC, 8, 137, 224, 10, SS_NOPREFIX );
 	addItem( data, buttonClass, forkPage, IDC_ABOUT_PAGE, 8, 149, 224, 15, BS_PUSHBUTTON | WS_TABSTOP );
 	addItem( data, buttonClass, text( IDS_BUTTON_CREDITS, "Credits (CREDITS.md)" ),
-			 IDC_ABOUT_CREDITS, 8, 174, 100, 15, BS_PUSHBUTTON | WS_TABSTOP );
+			 IDC_ABOUT_CREDITS, 8, 174, 120, 15, BS_PUSHBUTTON | WS_TABSTOP );
 	addItem( data, buttonClass, text( IDS_BUTTON_CLOSE, "Close" ),
 			 IDOK, 182, 174, 50, 15, BS_DEFPUSHBUTTON | WS_TABSTOP );
 

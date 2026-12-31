@@ -34,9 +34,7 @@ inline int translationLCID( int userLCID )
 
 	switch ( language )
 	{
-	case 0x01:	return 0x0401;	// Arabic
-	case 0x04:	// Chinese: only the simplified script is translated
-		return locale == 0x0804 || locale == 0x1004 || locale == 0x0004 ? 0x0804 : locale;
+	case 0x05:	return 0x0405;	// Czech
 	case 0x07:	return 0x0407;	// German
 	case 0x0a:	return 0x040a;	// Spanish
 	case 0x0c:	return 0x040c;	// French
@@ -44,20 +42,11 @@ inline int translationLCID( int userLCID )
 	case 0x11:	return 0x0411;	// Japanese
 	case 0x16:	return 0x0416;	// Portuguese, with the texts of Brazil
 	case 0x19:	return 0x0419;	// Russian
-	case 0x20:	return 0x0420;	// Urdu
-	case 0x21:	return 0x0421;	// Indonesian
+	case 0x1f:	return 0x041f;	// Turkish
 	case 0x22:	return 0x0422;	// Ukrainian
-	case 0x39:	return 0x0439;	// Hindi
-	case 0x45:	return 0x0445;	// Bengali
 	}
 
 	return locale;
-}
-
-inline bool isRightToLeftLanguage( int lcid )
-{
-	const int language = lcid & 0x3ff;
-	return language == 0x01 || language == 0x20;	// Arabic, Urdu
 }
 
 #endif

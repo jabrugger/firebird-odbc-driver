@@ -1,17 +1,17 @@
 // Added by Jorge Andrés Brugger, 2026-12-31. Translation written with an AI assistant
 // (Claude) and not yet reviewed by a native speaker: corrections are welcome.
- 0x0804 ,
+ 0x041f ,
 {
 IDS_DLG_TITLE_CONNECT,
-	"Firebird ODBC 连接",
+	"Firebird ODBC Bağlantısı",
 IDS_BUTTON_OK,
-	"确定",
+	"Tamam",
 IDS_BUTTON_CANCEL,
-	"取消",
+	"İptal",
 IDS_STATIC_ACCOUNT,
-	"用户",
+	"Kullanıcı",
 IDS_STATIC_PASSWORD,
-	"密码",
+	"Parola",
 IDS_STATIC_ROLE,
-	"角色"
+	"Rol"
 }

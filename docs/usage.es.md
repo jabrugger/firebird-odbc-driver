@@ -95,9 +95,9 @@ Dejá marcada la opción *Seguro con hilos*: las aplicaciones Clarion usan vario
 
 ## Idiomas de las ventanas
 
-Las ventanas de configuración, de conexión y «Acerca de», y los mensajes de la configuración, salen en el idioma del formato regional de Windows: inglés, español, italiano, ruso, ucraniano, alemán, francés, portugués (de Brasil), indonesio, chino (simplificado), japonés, hindi, bengalí, árabe y urdu. El árabe y el urdu se disponen de derecha a izquierda. En otros idiomas salen en inglés, igual que las ventanas de *Servicios* y los mensajes de Firebird.
+Las ventanas de configuración, de conexión y «Acerca de», y los mensajes de la configuración, salen en el idioma del formato regional de Windows: inglés, español, italiano, ruso, ucraniano, alemán, francés, portugués (de Brasil), japonés, checo y turco. En otros idiomas salen en inglés, igual que las ventanas de *Servicios* y los mensajes de Firebird.
 
-El alemán, francés, portugués, indonesio, chino, japonés, hindi, bengalí, árabe y urdu se tradujeron con un asistente de IA (Claude) y **ningún hablante nativo los revisó**. Las correcciones son bienvenidas, como issue o pull request: los textos de la configuración y de «Acerca de» están en [OdbcJdbcSetup/res](../OdbcJdbcSetup/res), y los de la ventana de conexión en [Res](../Res), un archivo por idioma.
+El alemán, francés, portugués, japonés, checo y turco se tradujeron con un asistente de IA (Claude) y **ningún hablante nativo los revisó**. Las correcciones son bienvenidas, como issue o pull request: los textos de la configuración y de «Acerca de» están en [OdbcJdbcSetup/res](../OdbcJdbcSetup/res), y los de la ventana de conexión en [Res](../Res), un archivo por idioma.
 
 ---
 

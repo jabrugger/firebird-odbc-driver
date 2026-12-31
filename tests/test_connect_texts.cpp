@@ -35,19 +35,11 @@ const Table languages[] =
 ,
 #include "../Res/resource.pt"
 ,
-#include "../Res/resource.id"
-,
-#include "../Res/resource.zh"
-,
 #include "../Res/resource.ja"
 ,
-#include "../Res/resource.hi"
+#include "../Res/resource.cs"
 ,
-#include "../Res/resource.bn"
-,
-#include "../Res/resource.ar"
-,
-#include "../Res/resource.ur"
+#include "../Res/resource.tr"
 };
 
 // The "%s" and "%d" of a text, in their order.
@@ -60,7 +52,7 @@ std::string placeholders(const char *text)
     return result;
 }
 
-void checkTables(const Table (&tables)[15], int last)
+void checkTables(const Table (&tables)[11], int last)
 {
     for (const Table &language : tables)
     {

@@ -1,17 +1,17 @@
 // Added by Jorge Andrés Brugger, 2026-12-31. Translation written with an AI assistant
 // (Claude) and not yet reviewed by a native speaker: corrections are welcome.
- 0x0420 ,
+ 0x0405 ,
 {
 IDS_DLG_TITLE_CONNECT,
-	"Firebird ODBC کنکشن",
+	"Připojení ODBC Firebird",
 IDS_BUTTON_OK,
-	"ٹھیک ہے",
+	"OK",
 IDS_BUTTON_CANCEL,
-	"منسوخ",
+	"Zrušit",
 IDS_STATIC_ACCOUNT,
-	"صارف",
+	"Uživatel",
 IDS_STATIC_PASSWORD,
-	"پاس ورڈ",
+	"Heslo",
 IDS_STATIC_ROLE,
-	"کردار"
+	"Role"
 }

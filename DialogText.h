@@ -12,7 +12,7 @@
  *
  *
  *  Modified by Jorge Andrés Brugger, 2026-12-31: the texts are Unicode, so that
- *  every language is shown with any ANSI code page; right-to-left languages.
+ *  every language is shown with any ANSI code page.
  */
 
 #if !defined(_DIALOGTEXT_H_)
@@ -74,26 +74,6 @@ inline std::wstring formatText( const wchar_t *format, std::initializer_list<std
 			result += *c;
 
 	return result;
-}
-
-inline int showMessage( HWND window, const wchar_t *text, const wchar_t *title, UINT flags, bool rightToLeft )
-{
-	if ( rightToLeft )
-		flags |= MB_RTLREADING | MB_RIGHT;
-
-	return MessageBoxW( window, text, title, flags );
-}
-
-// In a mirrored dialog, what is not written from right to left keeps its own
-// direction: paths, names, numbers and addresses.
-inline void keepLeftToRight( HWND control )
-{
-	if ( !control )
-		return;
-
-	const LONG_PTR style = GetWindowLongPtrW( control, GWL_EXSTYLE );
-	SetWindowLongPtrW( control, GWL_EXSTYLE, style & ~(LONG_PTR)WS_EX_LAYOUTRTL );
-	InvalidateRect( control, NULL, TRUE );
 }
 
 #endif

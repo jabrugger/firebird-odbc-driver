@@ -17,8 +17,8 @@
  *  Copyright (c) 1999, 2000, 2001 James A. Starkey
  *  All Rights Reserved.
  *
- *  Modified by Jorge Andrés Brugger, 2026-12-31: About button; more languages, Unicode
- *  texts and right-to-left layout.
+ *  Modified by Jorge Andrés Brugger, 2026-12-31: About button; more languages and
+ *  Unicode texts.
  */
 //
 // DsnDialog.cpp : implementation file
@@ -57,19 +57,11 @@ TranslateString translate[] =
 ,
 	#include "res/resource.pt"
 ,
-	#include "res/resource.id"
-,
-	#include "res/resource.zh"
-,
 	#include "res/resource.ja"
 ,
-	#include "res/resource.hi"
+	#include "res/resource.cs"
 ,
-	#include "res/resource.bn"
-,
-	#include "res/resource.ar"
-,
-	#include "res/resource.ur"
+	#include "res/resource.tr"
 };
 
 void initCodePageTranslate( int userLCID )
@@ -556,26 +548,11 @@ void CDsnDialog::ShowHelp( HWND hDlg )
 
 	// Without a browser, show where the guide is.
 	if ( (INT_PTR)ShellExecuteA( hDlg, "open", page, NULL, NULL, SW_SHOWNORMAL ) <= 32 )
-		showMessage( hDlg, wideAnsi( page ).c_str(), _TR( IDS_BUTTON_HELP_ODBC, "Help" ),
-					 MB_ICONINFORMATION | MB_OK, rightToLeft() );
+		MessageBoxW( hDlg, wideAnsi( page ).c_str(), _TR( IDS_BUTTON_HELP_ODBC, "Help" ),
+					 MB_ICONINFORMATION | MB_OK );
 }
 
 #endif
-
-// The fields and the texts that are not translated.
-static void keepDataLeftToRight( HWND hDlg )
-{
-	const int controls[] = { IDC_NAME, IDC_DESCRIPTION, IDC_DATABASE, IDC_CLIENT, IDC_USER,
-							 IDC_PASSWORD, IDC_ROLE, IDC_CHARSET, IDC_LOCKTIMEOUT,
-							 IDC_COMPAT_BINDINGS, IDC_STATIC_COMPAT_BIND_LBL };
-
-	for ( int id : controls )
-	{
-		HWND control = GetDlgItem( hDlg, id );
-		keepLeftToRight( control );
-		keepLeftToRight( GetWindow( control, GW_CHILD ) );	// the field of a combo box
-	}
-}
 
 BOOL CALLBACK wndprocDsnDialog( HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam )
 {
@@ -589,8 +566,6 @@ BOOL CALLBACK wndprocDsnDialog( HWND hDlg, UINT message, WPARAM wParam, LPARAM l
 		if ( !((CDsnDialog*)lParam)->OnInitDialog( hDlg ) )
 			return FALSE;
 		((CDsnDialog*)lParam)->UpdateData( hDlg, FALSE );
-		if ( rightToLeft() )
-			keepDataLeftToRight( hDlg );
 		return TRUE;
 
 	case WM_COMMAND:
@@ -742,22 +717,9 @@ void CDsnDialog::OnTestConnection( HWND hDlg )
 		char buffer[4096 + 512];
 		sprintf(buffer, "%.4095s", text);
 		removeNameFileDBfromMessage(buffer);
-		std::wstring message = std::wstring( _TR(IDS_MESSAGE_02, "Connection failed!") )
-							   + L"\n" + wideAnsi( buffer );
-		std::wstring title = strHeadDlg;
-		UINT flags = MB_ICONERROR | MB_OK;
-
-		if ( rightToLeft() )
-		{
-			// Firebird's messages are in English, with paths: reading them from
-			// right to left moves their punctuation. So the box reads from left to
-			// right, and only the translated line and the title are marked.
-			message = L"\u200F" + message.insert( message.find( L'\n' ), L"\u200F" );
-			title = L"\u202B" + title + L"\u202C";
-			flags |= MB_RIGHT;
-		}
-
-		MessageBoxW( hDlg, message.c_str(), title.c_str(), flags );
+		const std::wstring message = std::wstring( _TR(IDS_MESSAGE_02, "Connection failed!") )
+									 + L"\n" + wideAnsi( buffer );
+		MessageBoxW( hDlg, message.c_str(), strHeadDlg, MB_ICONERROR | MB_OK );
 	};
 
 	try
@@ -771,7 +733,7 @@ void CDsnDialog::OnTestConnection( HWND hDlg )
 			const std::wstring text = formatText(
 				_TR( IDS_ERROR_MESSAGE_01, "Unable to connect to data source: library '%s' failed to load" ),
 				{ wideAnsi( m_driver ) } );
-			showMessage( hDlg, text.c_str(), strHeadDlg, MB_ICONERROR | MB_OK, rightToLeft() );
+			MessageBoxW( hDlg, text.c_str(), strHeadDlg, MB_ICONERROR | MB_OK );
 			return;
 		}
 
@@ -780,8 +742,8 @@ void CDsnDialog::OnTestConnection( HWND hDlg )
 			const std::wstring text = formatText(
 				_TR( IDS_ERROR_MESSAGE_03, " Unable to load %s Library : can't find ver. %s " ),
 				{ wideAnsi( m_driver ), wideAnsi( DRIVER_VERSION ) } );
-			showMessage( hDlg, text.c_str(), _TR( IDS_MESSAGE_02, "Connection failed!" ),
-						 MB_ICONINFORMATION | MB_OK, rightToLeft() );
+			MessageBoxW( hDlg, text.c_str(), _TR( IDS_MESSAGE_02, "Connection failed!" ),
+						 MB_ICONINFORMATION | MB_OK );
 			return;
 		}
 
@@ -807,8 +769,8 @@ void CDsnDialog::OnTestConnection( HWND hDlg )
 
 		services.openDatabase();
 
-		showMessage( hDlg, _TR( IDS_MESSAGE_01, "Connection successful!" ), strHeadDlg,
-					 MB_ICONINFORMATION | MB_OK, rightToLeft() );
+		MessageBoxW( hDlg, _TR( IDS_MESSAGE_01, "Connection successful!" ), strHeadDlg,
+					 MB_ICONINFORMATION | MB_OK );
 	}
 	catch (const SQLException &ex)
 	{
@@ -862,8 +824,8 @@ void ProcessCDError(DWORD dwErrorCode, HWND hWnd)
 		stringID="Unknown error.";
 	}
 
-	showMessage( hWnd, wideAnsi( stringID ).c_str(), _TR( IDS_DLG_TITLE_SETUP, "Firebird ODBC Setup" ),
-				 MB_OK, rightToLeft() );
+	MessageBoxW( hWnd, wideAnsi( stringID ).c_str(), _TR( IDS_DLG_TITLE_SETUP, "Firebird ODBC Setup" ),
+				 MB_OK );
 }
 
 intptr_t CDsnDialog::DoModal()
@@ -877,9 +839,8 @@ intptr_t CDsnDialog::DoModal()
 
 	*p++ = LOWORD (lStyle);
 	*p++ = HIWORD (lStyle);
-	const DWORD exStyle = rightToLeft() ? WS_EX_LAYOUTRTL : 0;
-	*p++ = LOWORD (exStyle);
-	*p++ = HIWORD (exStyle);
+	*p++ = 0;          // LOWORD (lExtendedStyle)
+	*p++ = 0;          // HIWORD (lExtendedStyle)
 
 	WORD *numberOfItems = p++;
 

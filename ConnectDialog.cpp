@@ -18,7 +18,7 @@
  *  All Rights Reserved.
  *
  *  Modified by Jorge Andrés Brugger, 2026-12-31: more languages, Unicode texts,
- *  right-to-left layout, a wider dialog for longer texts.
+ *  a wider dialog for longer texts.
  */
 //
 // ConnectDialog.cpp : implementation file
@@ -67,25 +67,12 @@ TranslateString translate[] =
 ,
 	#include "Res/resource.pt"
 ,
-	#include "Res/resource.id"
-,
-	#include "Res/resource.zh"
-,
 	#include "Res/resource.ja"
 ,
-	#include "Res/resource.hi"
+	#include "Res/resource.cs"
 ,
-	#include "Res/resource.bn"
-,
-	#include "Res/resource.ar"
-,
-	#include "Res/resource.ur"
+	#include "Res/resource.tr"
 };
-
-static bool rightToLeft()
-{
-	return currentCP != -1 && isRightToLeftLanguage( translate[currentCP].userLCID );
-}
 
 void initCodePageTranslate( int userLCID )
 {
@@ -162,13 +149,6 @@ BOOL CALLBACK wndprocConnectDialog(HWND hDlg, UINT message, WPARAM wParam, LPARA
 			return FALSE;
 
 		m_ptConnectDialog->UpdateData(hDlg, FALSE);
-
-		if ( rightToLeft() )	// what is typed is not translated
-		{
-			keepLeftToRight( GetDlgItem( hDlg, IDC_USER ) );
-			keepLeftToRight( GetDlgItem( hDlg, IDC_PASSWORD ) );
-			keepLeftToRight( GetDlgItem( hDlg, IDC_ROLE ) );
-		}
 
 		return TRUE;
 
@@ -281,9 +261,8 @@ intptr_t DialogBoxDynamicConnect()
 
 	*p++ = LOWORD (lStyle);
 	*p++ = HIWORD (lStyle);
-	const DWORD exStyle = rightToLeft() ? WS_EX_LAYOUTRTL : 0;
-	*p++ = LOWORD (exStyle);
-	*p++ = HIWORD (exStyle);
+	*p++ = 0;          // LOWORD (lExtendedStyle)
+	*p++ = 0;          // HIWORD (lExtendedStyle)
 
 	*p++ = 8;          // NumberOfItems
 

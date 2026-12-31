@@ -48,11 +48,6 @@ struct TranslateString
 extern int currentCP;
 extern TranslateString translate[];
 
-inline bool rightToLeft()
-{
-	return currentCP != -1 && isRightToLeftLanguage( translate[currentCP].userLCID );
-}
-
 /////////////////////////////////////////////////////////////////////////////
 // CDsnDialog dialog
 class CServiceTabCtrl;

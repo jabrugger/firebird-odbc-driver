@@ -479,16 +479,16 @@ void MessageBoxError(const wchar_t * stageExecuted, char * pathFile)
 	if (!FormatMessage(FORMAT_MESSAGE_FROM_SYSTEM, NULL, messageId,
 			0, temp, sizeof(temp), NULL))
 	{
-		showMessage( NULL, formatText( _TR( IDS_ERROR_MESSAGE_12, "Format message failed %d\n" ),
+		MessageBoxW( NULL, formatText( _TR( IDS_ERROR_MESSAGE_12, "Format message failed %d\n" ),
 							{ std::to_wstring( GetLastError() ) } ).c_str(),
-					 wideAnsi( DRIVER_NAME ).c_str(), MB_ICONSTOP | MB_OK, rightToLeft() );
+					 wideAnsi( DRIVER_NAME ).c_str(), MB_ICONSTOP | MB_OK );
 		return;
 	}
 
 	const std::wstring msg = formatText( _TR( IDS_ERROR_MESSAGE_13, "%s (%s, %s) failed with %d\n%s\n" ),
 		{ stageExecuted, wideAnsi( DRIVER_FULL_NAME ), wideAnsi( pathFile ),
 		  std::to_wstring( messageId ), wideAnsi( temp ) } );
-	showMessage( NULL, msg.c_str(), wideAnsi( DRIVER_NAME ).c_str(), MB_ICONSTOP | MB_OK, rightToLeft() );
+	MessageBoxW( NULL, msg.c_str(), wideAnsi( DRIVER_NAME ).c_str(), MB_ICONSTOP | MB_OK );
 }
 
 bool MessageBoxInstallerError(const wchar_t * stageExecuted, char * pathOut)
@@ -522,7 +522,7 @@ bool MessageBoxInstallerError(const wchar_t * stageExecuted, char * pathOut)
 			msg = formatText( _TR( IDS_ERROR_MESSAGE_14, "%s (%s) failed with %d\n%s\n" ),
 				{ stageExecuted, wideAnsi( DRIVER_FULL_NAME ), std::to_wstring( errCodeOut ),
 				  wideAnsi( msgTemp ) } );
-		showMessage( NULL, msg.c_str(), wideAnsi( DRIVER_NAME ).c_str(), MB_ICONSTOP | MB_OK, rightToLeft() );
+		MessageBoxW( NULL, msg.c_str(), wideAnsi( DRIVER_NAME ).c_str(), MB_ICONSTOP | MB_OK );
 		return true;
 	}
 
@@ -1412,9 +1412,9 @@ bool Setup::configureDialog()
 
 		if ( !MessageBoxInstallerError( _TR( IDS_ERROR_MESSAGE_17, "Config DSN" ), NULL ) )
 		{
-			showMessage( NULL, _TR( IDS_ERROR_MESSAGE_18,
+			MessageBoxW( NULL, _TR( IDS_ERROR_MESSAGE_18,
 							"Invalid characters are included in the data source name: []{}(),;?*=!@\\" ),
-						 wideAnsi( DRIVER_NAME ).c_str(), MB_ICONSTOP | MB_OK, rightToLeft() );
+						 wideAnsi( DRIVER_NAME ).c_str(), MB_ICONSTOP | MB_OK );
 		}
 
 	} while ( true );
