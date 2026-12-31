@@ -145,9 +145,10 @@ $origins = [ordered]@{
     '3.0.1 Win32 (Inno Setup)' = { Install-OldInno 'v3-0-1-release' 'Win32' }
     '3.5.0-rc1 x64 (MSI)'      = { Install-OldMsi 'v3.5.0-rc1' 'x64' }
     '3.5.0-rc1 x86 (MSI)'      = { Install-OldMsi 'v3.5.0-rc1' 'x86' }
-    '3.5.0-rc1 and rc2 x64 (MSI)' = {
-        Install-OldMsi 'v3.5.0-rc1' 'x64'
+    # rc1 does not replace a package of the same version, and all of 3.5.0 have the same
+    '3.5.0-rc2 and rc1 x64 (MSI)' = {
         Install-OldMsi 'v3.5.0-rc2' 'x64'
+        Install-OldMsi 'v3.5.0-rc1' 'x64'
         if (@(Get-Entries).Count -ne 2) { throw 'The two old packages are not installed side by side, so this tests nothing' }
     }
     '3.5.0 x64 (MSI)'          = { Install-OldMsi 'v3.5.0' 'x64' }
