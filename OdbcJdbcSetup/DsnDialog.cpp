@@ -16,6 +16,8 @@
  *
  *  Copyright (c) 1999, 2000, 2001 James A. Starkey
  *  All Rights Reserved.
+ *
+ *  Modified by Jorge Andrés Brugger, 2026-12-31: About button.
  */
 //
 // DsnDialog.cpp : implementation file

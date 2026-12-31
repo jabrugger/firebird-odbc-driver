@@ -13,7 +13,7 @@ struct Table
     {
         int id;
         const char *string;
-    } table[64];
+    } table[128];
 };
 
 const Table languages[] =
@@ -35,7 +35,7 @@ TEST(DialogTextsTest, EveryTextIsAtThePositionOfItsId)
 {
     for (const Table &language : languages)
     {
-        for (int id = 0; id <= IDS_BUTTON_CREDITS; ++id)
+        for (int id = 0; id <= IDS_ABOUT_FORK_PAGE; ++id)
         {
             SCOPED_TRACE(testing::Message() << "language " << std::hex << language.userLCID
                                             << std::dec << ", id " << id);
@@ -43,6 +43,6 @@ TEST(DialogTextsTest, EveryTextIsAtThePositionOfItsId)
             ASSERT_NE(language.table[id].string, nullptr);
             EXPECT_STRNE(language.table[id].string, "");
         }
-        EXPECT_EQ(language.table[IDS_BUTTON_CREDITS + 1].string, nullptr);
+        EXPECT_EQ(language.table[IDS_ABOUT_FORK_PAGE + 1].string, nullptr);
     }
 }

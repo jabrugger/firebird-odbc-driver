@@ -18,6 +18,8 @@
  *  All Rights Reserved.
  */
 
+// Modified by Jorge Andrés Brugger, 2026-12-31: room for more translated texts.
+
 #if !defined(_DSNDIALOG_H_INCLUDED_)
 #define _DSNDIALOG_H_INCLUDED_
 
@@ -37,7 +39,7 @@ struct TranslateString
 	{
 		int		id;
 		const char	*string;
-	} table[64];
+	} table[128];
 };
 
 #define _TR( id, msg ) ( currentCP == -1 ? msg : dialogText( translate[currentCP].table[id].string, msg ) )

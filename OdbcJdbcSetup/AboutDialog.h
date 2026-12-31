@@ -9,6 +9,13 @@
  *     an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, either
  *     express or implied.  See the License for the specific
  *     language governing rights and limitations under the License.
+ *
+ *
+ *  The Original Code was created by James A. Starkey for IBPhoenix.
+ *  Copyright of the Original Code and of the earlier changes: its authors,
+ *  see CREDITS.md.
+ *
+ *  Contributor(s): Jorge Andrés Brugger (this file, 2026-12-31).
  */
 
 #if !defined(_ABOUTDIALOG_H_INCLUDED_)

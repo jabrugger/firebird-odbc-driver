@@ -1,3 +1,4 @@
+// Modified by Jorge Andrés Brugger, 2026-12-31: texts of the About window and of the Close button.
  0x0419 , 
 {
 IDS_DLG_TITLE_SETUP, // "Firebird ODBC Setup"
@@ -174,18 +175,21 @@ IDS_CHECK_COMPAT_ON, // "Enabled"
 IDS_BUTTON_ABOUT,
 	"О программе"
 ,
-IDS_ABOUT_MAINTAINER,
-	"Форк сообщества, который поддерживает"
+IDS_ABOUT_PROJECT,
+	"Драйвер проекта Firebird."
 ,
-IDS_ABOUT_UNOFFICIAL,
-	"Это не официальный выпуск Firebird Foundation."
+IDS_ABOUT_ORIGIN,
+	"Основан на исходном коде, написанном James A. Starkey для IBPhoenix.\nАвторские права принадлежат его авторам."
 ,
 IDS_ABOUT_LICENSE,
 	"Лицензия: Initial Developer's Public License (IDPL)."
 ,
-IDS_ABOUT_CREDITS,
-	"Авторы и участники перечислены в CREDITS.md."
+IDS_ABOUT_MAINTAINER,
+	"Неофициальный форк сообщества, который поддерживает"
 ,
 IDS_BUTTON_CREDITS,
-	"Авторы"
+	"Авторы (CREDITS.md)"
+,
+IDS_ABOUT_FORK_PAGE,
+	"Страница этого форка:"
 }

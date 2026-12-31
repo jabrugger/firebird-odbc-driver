@@ -9,6 +9,13 @@
  *     an "AS IS" basis, WITHOUT WARRANTY OF ANY KIND, either
  *     express or implied.  See the License for the specific
  *     language governing rights and limitations under the License.
+ *
+ *
+ *  The Original Code was created by James A. Starkey for IBPhoenix.
+ *  Copyright of the Original Code and of the earlier changes: its authors,
+ *  see CREDITS.md.
+ *
+ *  Contributor(s): Jorge Andrés Brugger (this file, 2026-12-31).
  */
 
 // The window has its own Unicode template, so that the names and the translations
@@ -29,7 +36,8 @@ extern TranslateString translate[];
 
 namespace {
 
-const wchar_t *const productPage = L"https://ideaworks.com.ar/software/firebird-odbc/";
+const wchar_t *const projectPage = L"https://github.com/FirebirdSQL/firebird-odbc-driver";
+const wchar_t *const forkPage = L"https://ideaworks.com.ar/software/firebird-odbc/";
 
 const WORD buttonClass = 0x0080;
 const WORD staticClass = 0x0082;
@@ -95,8 +103,12 @@ INT_PTR CALLBACK aboutProc( HWND hDlg, UINT message, WPARAM wParam, LPARAM )
 
 	switch ( LOWORD( wParam ) )
 	{
+	case IDC_ABOUT_PROJECT:
+		openPage( hDlg, projectPage );
+		return TRUE;
+
 	case IDC_ABOUT_PAGE:
-		openPage( hDlg, productPage );
+		openPage( hDlg, forkPage );
 		return TRUE;
 
 	case IDC_ABOUT_CREDITS:
@@ -126,7 +138,7 @@ void showAboutDialog( HWND hDlgParent )
 	data.push_back( 0 );	// x
 	data.push_back( 0 );	// y
 	data.push_back( 240 );	// cx
-	data.push_back( 157 );	// cy
+	data.push_back( 197 );	// cy
 	data.push_back( 0 );	// menu
 	data.push_back( 0 );	// class
 	addString( data, text( IDS_BUTTON_ABOUT, "About" ) );
@@ -134,22 +146,28 @@ void showAboutDialog( HWND hDlgParent )
 	addString( data, L"Segoe UI" );
 
 	const std::wstring name = wide( DRIVER_FULL_NAME " " ODBC_VERSION_STRING );
-	const std::wstring maintainer = text( IDS_ABOUT_MAINTAINER, "Community fork maintained by" )
+	const std::wstring maintainer = text( IDS_ABOUT_MAINTAINER, "Unofficial community fork, maintained by" )
 									+ L" Jorge Andr\u00e9s Brugger.";
 
+	// The project the driver comes from goes first, then this fork.
 	addItem( data, staticClass, name, (WORD)IDC_STATIC, 8, 8, 224, 10, SS_NOPREFIX );
-	addItem( data, staticClass, maintainer, (WORD)IDC_STATIC, 8, 24, 224, 18, SS_NOPREFIX );
-	addItem( data, staticClass, text( IDS_ABOUT_UNOFFICIAL, "It is not an official Firebird Foundation release." ),
-			 (WORD)IDC_STATIC, 8, 44, 224, 18, SS_NOPREFIX );
-	addItem( data, buttonClass, productPage, IDC_ABOUT_PAGE, 8, 66, 224, 15, BS_PUSHBUTTON | WS_TABSTOP );
+	addItem( data, staticClass, text( IDS_ABOUT_PROJECT, "A driver of the Firebird project." ),
+			 (WORD)IDC_STATIC, 8, 20, 224, 10, SS_NOPREFIX );
+	addItem( data, buttonClass, projectPage, IDC_ABOUT_PROJECT, 8, 33, 224, 15, BS_PUSHBUTTON | WS_TABSTOP );
+	addItem( data, staticClass, text( IDS_ABOUT_ORIGIN, "Derived from the original code by James A. Starkey "
+										"for IBPhoenix.\nCopyright of its authors." ),
+			 (WORD)IDC_STATIC, 8, 54, 224, 36, SS_NOPREFIX );
 	addItem( data, staticClass, text( IDS_ABOUT_LICENSE, "License: Initial Developer's Public License (IDPL)." ),
-			 (WORD)IDC_STATIC, 8, 90, 224, 18, SS_NOPREFIX );
-	addItem( data, staticClass, text( IDS_ABOUT_CREDITS, "Authors and contributors are listed in CREDITS.md." ),
-			 (WORD)IDC_STATIC, 8, 112, 224, 18, SS_NOPREFIX );
-	addItem( data, buttonClass, text( IDS_BUTTON_CREDITS, "Credits" ),
-			 IDC_ABOUT_CREDITS, 8, 134, 70, 15, BS_PUSHBUTTON | WS_TABSTOP );
+			 (WORD)IDC_STATIC, 8, 93, 224, 10, SS_NOPREFIX );
+	addItem( data, staticClass, L"", (WORD)IDC_STATIC, 8, 108, 224, 1, SS_ETCHEDHORZ );
+	addItem( data, staticClass, maintainer, (WORD)IDC_STATIC, 8, 115, 224, 18, SS_NOPREFIX );
+	addItem( data, staticClass, text( IDS_ABOUT_FORK_PAGE, "This fork's page:" ),
+			 (WORD)IDC_STATIC, 8, 137, 224, 10, SS_NOPREFIX );
+	addItem( data, buttonClass, forkPage, IDC_ABOUT_PAGE, 8, 149, 224, 15, BS_PUSHBUTTON | WS_TABSTOP );
+	addItem( data, buttonClass, text( IDS_BUTTON_CREDITS, "Credits (CREDITS.md)" ),
+			 IDC_ABOUT_CREDITS, 8, 174, 100, 15, BS_PUSHBUTTON | WS_TABSTOP );
 	addItem( data, buttonClass, text( IDS_BUTTON_CLOSE, "Close" ),
-			 IDOK, 182, 134, 50, 15, BS_DEFPUSHBUTTON | WS_TABSTOP );
+			 IDOK, 182, 174, 50, 15, BS_DEFPUSHBUTTON | WS_TABSTOP );
 
 	DialogBoxIndirectParamW( m_hInstance, (LPCDLGTEMPLATEW)data.data(), hDlgParent, aboutProc, 0 );
 }

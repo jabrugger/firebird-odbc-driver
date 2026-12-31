@@ -1,3 +1,5 @@
+// Modified by Jorge Andrés Brugger, 2026-12-31: ids of the About window; the ids from
+// IDS_ERROR_MESSAGE_17 on are the positions of the translated texts again.
 //{{NO_DEPENDENCIES}}
 // Microsoft Developer Studio generated include file.
 // Used by OdbcJdbcSetup.rc
@@ -91,6 +93,7 @@
 #define IDC_BUTTON_ABOUT                1086
 #define IDC_ABOUT_PAGE                  1087
 #define IDC_ABOUT_CREDITS               1088
+#define IDC_ABOUT_PROJECT               1089
 #define IDC_STATIC                      -1
 
 //
@@ -154,8 +157,9 @@
 #define IDS_CHECK_WIRE_COMPRESSION	55
 #define IDS_CHECK_COMPAT_ON		56
 #define IDS_BUTTON_ABOUT                57
-#define IDS_ABOUT_MAINTAINER            58
-#define IDS_ABOUT_UNOFFICIAL            59
+#define IDS_ABOUT_PROJECT               58
+#define IDS_ABOUT_ORIGIN                59
 #define IDS_ABOUT_LICENSE               60
-#define IDS_ABOUT_CREDITS               61
+#define IDS_ABOUT_MAINTAINER            61
 #define IDS_BUTTON_CREDITS              62
+#define IDS_ABOUT_FORK_PAGE             63
