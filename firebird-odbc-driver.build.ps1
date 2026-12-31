@@ -540,7 +540,7 @@ task test build, build-test-databases, install, {
 		$aloneTests = @()
 		if ($aloneConfigs -contains $cfg) { $aloneTests += $killingTests }
 		# Those that the UTF8 configuration left out because it ran in one process
-		if ($mainFilter -and $cfg -eq $testConfigs[0]) { $aloneTests += 'DtcTest.' }
+		if ($mainFilter -and $cfg -eq $testConfigs[0]) { $aloneTests += 'DtcTest.', 'benchmark_check' }
 		if (-not $aloneTests) { continue }
 		print Cyan "--- Tests that run alone: $($cfg.Label) ---"
 		$env:FIREBIRD_ODBC_CONNECTION = "Driver={$DriverName};Database=$DatabaseHost$($cfg.Database);UID=SYSDBA;PWD=masterkey;CHARSET=$($cfg.Charset);CLIENT=$script:ClientPath"

@@ -74,6 +74,9 @@ inline std::string FindDriverLibrary() {
     }
 #else
     for (const char* candidate : {
+#ifdef __APPLE__
+             "./libOdbcFb.dylib", "../libOdbcFb.dylib", "../../libOdbcFb.dylib",
+#endif
              "./libOdbcFb.so", "../libOdbcFb.so", "../../libOdbcFb.so",
              "./OdbcFb.so", "../OdbcFb.so" }) {
         FILE* f = fopen(candidate, "r");

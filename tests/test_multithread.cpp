@@ -463,7 +463,7 @@ struct DirectApi {
     SQLEndTran_t endTran = nullptr;
     SQLSetConnectAttr_t setConnectAttr = nullptr;
 
-    std::string skipReason;
+    std::string loadError;
 
     bool ok() const {
         return allocHandle && freeHandle && freeConnect && setEnvAttr && driverConnect &&
@@ -472,11 +472,11 @@ struct DirectApi {
     }
 
     // Loads the driver and resolves the entry points used by the tests.
-    // Returns false (with skipReason set) if the driver cannot be loaded.
+    // Returns false (with loadError set) if the driver cannot be loaded.
     bool Load() {
         const std::string path = FindDriverLibrary();
         if (path.empty()) {
-            skipReason = "Set FIREBIRD_ODBC_TEST_DLL to the built driver path";
+            loadError = "Set FIREBIRD_ODBC_TEST_DLL to the built driver path";
             return false;
         }
 #ifdef _WIN32
@@ -485,7 +485,7 @@ struct DirectApi {
         DrvHandle h = dlopen(path.c_str(), RTLD_NOW | RTLD_NODELETE);
 #endif
         if (!h) {
-            skipReason = "Cannot load " + path;
+            loadError = "Cannot load " + path;
             return false;
         }
 #ifdef _WIN32
@@ -509,7 +509,7 @@ struct DirectApi {
         endTran = reinterpret_cast<SQLEndTran_t>(resolve("SQLEndTran"));
         setConnectAttr = reinterpret_cast<SQLSetConnectAttr_t>(resolve("SQLSetConnectAttr"));
         if (!ok()) {
-            skipReason = "Missing export in " + path;
+            loadError = "Missing export in " + path;
             return false;
         }
         return true;
@@ -550,7 +550,7 @@ struct DirectApi {
 // ---------------------------------------------------------------------------
 TEST(DirectMultiThreadTest, DisconnectWhileAnotherThreadExecutes) {
     DirectApi api;
-    if (!api.Load()) GTEST_SKIP() << api.skipReason;
+    ASSERT_TRUE(api.Load()) << api.loadError;
     const std::string connStr = GetConnectionString();
     if (connStr.empty()) GTEST_SKIP() << "FIREBIRD_ODBC_CONNECTION not set";
 
@@ -611,7 +611,7 @@ TEST(DirectMultiThreadTest, DisconnectWhileAnotherThreadExecutes) {
 // ---------------------------------------------------------------------------
 TEST(DirectMultiThreadTest, DisconnectWithOpenCursorSingleThread) {
     DirectApi api;
-    if (!api.Load()) GTEST_SKIP() << api.skipReason;
+    ASSERT_TRUE(api.Load()) << api.loadError;
     const std::string connStr = GetConnectionString();
     if (connStr.empty()) GTEST_SKIP() << "FIREBIRD_ODBC_CONNECTION not set";
 
@@ -640,7 +640,7 @@ TEST(DirectMultiThreadTest, DisconnectWithOpenCursorSingleThread) {
 // ---------------------------------------------------------------------------
 TEST(DirectMultiThreadTest, EndTranOnEnvironmentWhileThreadsExecute) {
     DirectApi api;
-    if (!api.Load()) GTEST_SKIP() << api.skipReason;
+    ASSERT_TRUE(api.Load()) << api.loadError;
     const std::string connStr = GetConnectionString();
     if (connStr.empty()) GTEST_SKIP() << "FIREBIRD_ODBC_CONNECTION not set";
 
@@ -705,7 +705,7 @@ TEST(DirectMultiThreadTest, EndTranOnEnvironmentWhileThreadsExecute) {
 // ---------------------------------------------------------------------------
 TEST(DirectMultiThreadTest, ParallelAllocConnectDisconnectFree) {
     DirectApi api;
-    if (!api.Load()) GTEST_SKIP() << api.skipReason;
+    ASSERT_TRUE(api.Load()) << api.loadError;
     const std::string connStr = GetConnectionString();
     if (connStr.empty()) GTEST_SKIP() << "FIREBIRD_ODBC_CONNECTION not set";
 
@@ -761,7 +761,7 @@ TEST(DirectMultiThreadTest, ParallelAllocConnectDisconnectFree) {
 // ---------------------------------------------------------------------------
 TEST(DirectMultiThreadTest, SharedConnectionManyThreadsWithCursors) {
     DirectApi api;
-    if (!api.Load()) GTEST_SKIP() << api.skipReason;
+    ASSERT_TRUE(api.Load()) << api.loadError;
     const std::string connStr = GetConnectionString();
     if (connStr.empty()) GTEST_SKIP() << "FIREBIRD_ODBC_CONNECTION not set";
 
@@ -823,7 +823,7 @@ TEST(DirectMultiThreadTest, SharedConnectionManyThreadsWithCursors) {
 // ---------------------------------------------------------------------------
 TEST(DirectMultiThreadTest, SharedTransactionConcurrentJoinLeave) {
     DirectApi api;
-    if (!api.Load()) GTEST_SKIP() << api.skipReason;
+    ASSERT_TRUE(api.Load()) << api.loadError;
     const std::string connStr = GetConnectionString();
     if (connStr.empty()) GTEST_SKIP() << "FIREBIRD_ODBC_CONNECTION not set";
 
@@ -878,7 +878,7 @@ TEST(DirectMultiThreadTest, SharedTransactionConcurrentJoinLeave) {
 // ---------------------------------------------------------------------------
 TEST(DirectMultiThreadTest, SharedTransactionOpenCursorSingleThread) {
     DirectApi api;
-    if (!api.Load()) GTEST_SKIP() << api.skipReason;
+    ASSERT_TRUE(api.Load()) << api.loadError;
     const std::string connStr = GetConnectionString();
     if (connStr.empty()) GTEST_SKIP() << "FIREBIRD_ODBC_CONNECTION not set";
 
@@ -944,7 +944,7 @@ TEST(DirectMultiThreadTest, SharedTransactionOpenCursorSingleThread) {
 // ---------------------------------------------------------------------------
 TEST(DirectMultiThreadTest, SharedTransactionOpenCursorManyThreads) {
     DirectApi api;
-    if (!api.Load()) GTEST_SKIP() << api.skipReason;
+    ASSERT_TRUE(api.Load()) << api.loadError;
     const std::string connStr = GetConnectionString();
     if (connStr.empty()) GTEST_SKIP() << "FIREBIRD_ODBC_CONNECTION not set";
 
@@ -1023,7 +1023,7 @@ TEST(DirectMultiThreadTest, SharedTransactionOpenCursorManyThreads) {
 // statements before the third thread gets its turn.
 TEST(DirectMultiThreadTest, CallWaitingWhileTheConnectionIsClosed) {
     DirectApi api;
-    if (!api.Load()) GTEST_SKIP() << api.skipReason;
+    ASSERT_TRUE(api.Load()) << api.loadError;
     const std::string connStr = GetConnectionString();
     if (connStr.empty()) GTEST_SKIP() << "FIREBIRD_ODBC_CONNECTION not set";
 
