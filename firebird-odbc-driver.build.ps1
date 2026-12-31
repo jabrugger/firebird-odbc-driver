@@ -456,7 +456,7 @@ task test build, build-test-databases, install, {
 	}
 
 	# These tests disturb the others when all use the same server. There they run alone, after them.
-	$killingTests = 'CommitFirst/LostConnectionTest'
+	$killingTests = @('CommitFirst/LostConnectionTest.', 'DtcTest.LostWork')
 	$aloneConfigs = @()
 	if ($DatabaseHost -and $Sanitizer -ne 'Tsan') {
 		$aloneConfigs = @($testConfigs | Where-Object { -not $_.Filter -or $_.Filter -eq '*' })
@@ -488,14 +488,14 @@ task test build, build-test-databases, install, {
 			# hang when they share a process: the UTF8 configuration runs them with CTest.
 			$excluded = @()
 			if ($cfg.Filter -eq '*') { $excluded += 'DtcTest.*' }
-			if ($aloneConfigs -contains $cfg) { $excluded += "$killingTests.*" }
+			if ($aloneConfigs -contains $cfg) { $excluded += $killingTests | ForEach-Object { "$_*" } }
 			$without = if ($excluded) { '-' + ($excluded -join ':') } else { '' }
 			$arguments = @("--gtest_filter=$($cfg.Filter)$without")
 		} else {
 			# The primary (UTF8) configuration
 			$command = 'ctest'
 			$arguments = @('--test-dir', $BuildDir, '-C', $Configuration, '--output-on-failure')
-			if ($aloneConfigs) { $arguments += @('-E', $killingTests) }
+			if ($aloneConfigs) { $arguments += @('-E', (($killingTests | ForEach-Object { [regex]::Escape($_) }) -join '|')) }
 		}
 
 		$env:FIREBIRD_ODBC_CONNECTION = "Driver={$DriverName};Database=$DatabaseHost$($cfg.Database);UID=SYSDBA;PWD=masterkey;CHARSET=$($cfg.Charset);CLIENT=$script:ClientPath"
@@ -539,8 +539,10 @@ task test build, build-test-databases, install, {
 	foreach ($cfg in $aloneConfigs) {
 		print Cyan "--- Tests that kill a connection: $($cfg.Label) ---"
 		$env:FIREBIRD_ODBC_CONNECTION = "Driver={$DriverName};Database=$DatabaseHost$($cfg.Database);UID=SYSDBA;PWD=masterkey;CHARSET=$($cfg.Charset);CLIENT=$script:ClientPath"
-		& $testExe "--gtest_filter=$killingTests.*" | Out-Host
-		if ($LASTEXITCODE -ne 0) { $failed += "$($cfg.Label), tests that kill a connection" }
+		foreach ($tests in $killingTests) {
+			& $testExe "--gtest_filter=$tests*" | Out-Host
+			if ($LASTEXITCODE -ne 0) { $failed += "$($cfg.Label), tests that kill a connection" }
+		}
 	}
 	assert (-not $failed) "Failed test runs: $($failed -join '; ')"
 
