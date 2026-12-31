@@ -14,7 +14,7 @@ results on Firebird 3.0.15, 4.0.8 and 5.0.5, on Windows and Linux, and what is n
 
 ## Downloads
 
-Release notes: [4.0.0-rc1](docs/releases/v4.0.0-rc1.md) (not published yet).
+Release notes: [4.0.0-rc1](docs/releases/v4.0.0-rc1.md).
 
 Download the latest release from the [GitHub Releases](https://github.com/jabrugger/firebird-odbc-driver/releases) page.
 
