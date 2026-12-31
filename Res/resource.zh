@@ -1,0 +1,17 @@
+// Added by Jorge Andrés Brugger, 2026-12-31. Translation written with an AI assistant
+// (Claude) and not yet reviewed by a native speaker: corrections are welcome.
+ 0x0804 ,
+{
+IDS_DLG_TITLE_CONNECT,
+	"Firebird ODBC 连接",
+IDS_BUTTON_OK,
+	"确定",
+IDS_BUTTON_CANCEL,
+	"取消",
+IDS_STATIC_ACCOUNT,
+	"用户",
+IDS_STATIC_PASSWORD,
+	"密码",
+IDS_STATIC_ROLE,
+	"角色"
+}

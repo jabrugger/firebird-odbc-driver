@@ -31,8 +31,6 @@
 namespace OdbcJdbcSetupLibrary {
 
 extern HINSTANCE m_hInstance;
-extern int currentCP;
-extern TranslateString translate[];
 
 namespace {
 
@@ -42,15 +40,9 @@ const wchar_t *const forkPage = L"https://ideaworks.com.ar/software/firebird-odb
 const WORD buttonClass = 0x0080;
 const WORD staticClass = 0x0082;
 
-std::wstring wide( const char *utf8 )
-{
-	wchar_t buffer[512];
-	return MultiByteToWideChar( CP_UTF8, 0, utf8, -1, buffer, 512 ) ? buffer : L"";
-}
-
 std::wstring text( int id, const char *english )
 {
-	return wide( currentCP == -1 ? english : translate[currentCP].table[id].string );
+	return _TR( id, english );
 }
 
 void addString( std::vector<WORD> &data, const std::wstring &string )
@@ -90,13 +82,20 @@ void addItem( std::vector<WORD> &data, WORD controlClass, const std::wstring &st
 void openPage( HWND hDlg, const wchar_t *page )
 {
 	if ( (INT_PTR)ShellExecuteW( hDlg, L"open", page, NULL, NULL, SW_SHOWNORMAL ) <= 32 )
-		MessageBoxW( hDlg, page, text( IDS_BUTTON_ABOUT, "About" ).c_str(), MB_ICONINFORMATION | MB_OK );
+		showMessage( hDlg, page, _TR( IDS_BUTTON_ABOUT, "About" ), MB_ICONINFORMATION | MB_OK, rightToLeft() );
 }
 
 INT_PTR CALLBACK aboutProc( HWND hDlg, UINT message, WPARAM wParam, LPARAM )
 {
 	if ( message == WM_INITDIALOG )
+	{
+		if ( rightToLeft() )	// an address is not read from right to left
+		{
+			keepLeftToRight( GetDlgItem( hDlg, IDC_ABOUT_PROJECT ) );
+			keepLeftToRight( GetDlgItem( hDlg, IDC_ABOUT_PAGE ) );
+		}
 		return TRUE;
+	}
 
 	if ( message != WM_COMMAND )
 		return FALSE;
@@ -133,7 +132,7 @@ void showAboutDialog( HWND hDlgParent )
 	std::vector<WORD> data;
 
 	addDword( data, DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU );
-	addDword( data, 0 );	// extended style
+	addDword( data, rightToLeft() ? WS_EX_LAYOUTRTL : 0 );
 	data.push_back( 0 );	// number of items
 	data.push_back( 0 );	// x
 	data.push_back( 0 );	// y
@@ -145,9 +144,10 @@ void showAboutDialog( HWND hDlgParent )
 	data.push_back( 9 );	// font size
 	addString( data, L"Segoe UI" );
 
-	const std::wstring name = wide( DRIVER_FULL_NAME " " ODBC_VERSION_STRING );
-	const std::wstring maintainer = text( IDS_ABOUT_MAINTAINER, "Unofficial community fork, maintained by" )
-									+ L" Jorge Andr\u00e9s Brugger.";
+	const std::wstring name = wideText( DRIVER_FULL_NAME " " ODBC_VERSION_STRING, CP_UTF8 );
+	const std::wstring maintainer = formatText(
+		_TR( IDS_ABOUT_MAINTAINER, "Unofficial community fork, maintained by %s." ),
+		{ L"Jorge Andr\u00e9s Brugger" } );
 
 	// The project the driver comes from goes first, then this fork.
 	addItem( data, staticClass, name, (WORD)IDC_STATIC, 8, 8, 224, 10, SS_NOPREFIX );

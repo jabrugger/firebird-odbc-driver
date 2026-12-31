@@ -185,7 +185,7 @@ IDS_ABOUT_LICENSE,
 	"Licenza: Initial Developer's Public License (IDPL)."
 ,
 IDS_ABOUT_MAINTAINER,
-	"Fork non ufficiale della comunità, mantenuto da"
+	"Fork non ufficiale della comunità, mantenuto da %s."
 ,
 IDS_BUTTON_CREDITS,
 	"Crediti (CREDITS.md)"

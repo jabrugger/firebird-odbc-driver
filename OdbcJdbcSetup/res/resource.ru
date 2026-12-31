@@ -185,7 +185,7 @@ IDS_ABOUT_LICENSE,
 	"Лицензия: Initial Developer's Public License (IDPL)."
 ,
 IDS_ABOUT_MAINTAINER,
-	"Неофициальный форк сообщества, который поддерживает"
+	"Неофициальный форк сообщества, который поддерживает %s."
 ,
 IDS_BUTTON_CREDITS,
 	"Авторы (CREDITS.md)"

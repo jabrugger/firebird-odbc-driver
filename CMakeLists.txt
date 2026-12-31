@@ -265,6 +265,12 @@ else()
     )
 endif()
 
+# The translated texts of the dialogs are UTF-8 in the sources.
+if(MSVC)
+    set_source_files_properties(ConnectDialog.cpp OdbcJdbcSetup/DsnDialog.cpp
+        PROPERTIES COMPILE_OPTIONS /utf-8)
+endif()
+
 # ---------------------------------------------------------------------------
 # Create the main ODBC driver library
 # ---------------------------------------------------------------------------

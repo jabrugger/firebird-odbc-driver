@@ -1,0 +1,17 @@
+// Added by Jorge Andrés Brugger, 2026-12-31. Translation written with an AI assistant
+// (Claude) and not yet reviewed by a native speaker: corrections are welcome.
+ 0x0445 ,
+{
+IDS_DLG_TITLE_CONNECT,
+	"Firebird ODBC সংযোগ",
+IDS_BUTTON_OK,
+	"ঠিক আছে",
+IDS_BUTTON_CANCEL,
+	"বাতিল",
+IDS_STATIC_ACCOUNT,
+	"ব্যবহারকারী",
+IDS_STATIC_PASSWORD,
+	"পাসওয়ার্ড",
+IDS_STATIC_ROLE,
+	"ভূমিকা"
+}

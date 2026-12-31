@@ -93,6 +93,12 @@ En el SQL que escribas vos, poné esos nombres entre comillas dobles.
 
 Dejá marcada la opción *Seguro con hilos*: las aplicaciones Clarion usan varios hilos.
 
+## Idiomas de las ventanas
+
+Las ventanas de configuración, de conexión y «Acerca de», y los mensajes de la configuración, salen en el idioma del formato regional de Windows: inglés, español, italiano, ruso, ucraniano, alemán, francés, portugués (de Brasil), indonesio, chino (simplificado), japonés, hindi, bengalí, árabe y urdu. El árabe y el urdu se disponen de derecha a izquierda. En otros idiomas salen en inglés, igual que las ventanas de *Servicios* y los mensajes de Firebird.
+
+El alemán, francés, portugués, indonesio, chino, japonés, hindi, bengalí, árabe y urdu se tradujeron con un asistente de IA (Claude) y **ningún hablante nativo los revisó**. Las correcciones son bienvenidas, como issue o pull request: los textos de la configuración y de «Acerca de» están en [OdbcJdbcSetup/res](../OdbcJdbcSetup/res), y los de la ventana de conexión en [Res](../Res), un archivo por idioma.
+
 ---
 
 Esta guía reemplaza al archivo de ayuda de las versiones anteriores, de Vladimir Tsvigun, Paul Beach y Paul Reeves. Las notas sobre Clarion son de Jorge Andrés Brugger, Vernon Godwin y Vladimir Tsvigun.

@@ -16,6 +16,9 @@
  *
  *  Copyright (c) 2003 Vladimir Tsvigun
  *  All Rights Reserved.
+ *
+ *  Modified by Jorge Andrés Brugger, 2026-12-31: more languages, Unicode texts,
+ *  right-to-left layout, a wider dialog for longer texts.
  */
 //
 // ConnectDialog.cpp : implementation file
@@ -26,6 +29,7 @@
 #include "OdbcEnv.h"
 #include "OdbcConnection.h"
 #include "ConnectDialog.h"
+#include "DialogText.h"
 
 extern HINSTANCE m_hInstance;
 
@@ -33,7 +37,7 @@ namespace OdbcJdbcLibrary {
 
 int currentCP;
 
-#define _TR( id, msg ) ( currentCP == -1 ? msg : translate[currentCP].table[id].string )
+#define _TR( id, msg ) dialogText( currentCP == -1 ? msg : translate[currentCP].table[id].string )
 
 struct TranslateString 
 {
@@ -48,46 +52,39 @@ struct TranslateString
 TranslateString translate[] = 
 {
 	#include "Res/resource.en"
-,	
+,
 	#include "Res/resource.ru"
-,	
+,
 	#include "Res/resource.uk"
-,	
+,
 	#include "Res/resource.es"
-,	
+,
 	#include "Res/resource.it"
+,
+	#include "Res/resource.de"
+,
+	#include "Res/resource.fr"
+,
+	#include "Res/resource.pt"
+,
+	#include "Res/resource.id"
+,
+	#include "Res/resource.zh"
+,
+	#include "Res/resource.ja"
+,
+	#include "Res/resource.hi"
+,
+	#include "Res/resource.bn"
+,
+	#include "Res/resource.ar"
+,
+	#include "Res/resource.ur"
 };
 
-int selectUserLCID( int userLCID )
+static bool rightToLeft()
 {
-	switch ( userLCID )
-	{
-	case 0x080a: //     esmx      // Spanish(Mexican)               //
- 	case 0x0c0a: //     es        // Spanish(Spain - Modern Sort)   //
- 	case 0x100a: //     esgt      // Spanish(Guatemala)             //
- 	case 0x140a: //     escr      // Spanish(Costa Rica)            //
- 	case 0x180a: //     espa      // Spanish(Panama)                //
- 	case 0x1c0a: //     esdo      // Spanish(Dominican Republic)    //
- 	case 0x200a: //     esve      // Spanish(Venezuela)             //
- 	case 0x240a: //     esco      // Spanish(Colombia)              //
- 	case 0x280a: //     espe      // Spanish(Peru)                  //
- 	case 0x2c0a: //     esar      // Spanish(Argentina)             //
- 	case 0x300a: //     esec      // Spanish(Ecuador)               //
- 	case 0x340a: //     escl      // Spanish(Chile)                 //
- 	case 0x380a: //     esuy      // Spanish(Uruguay)               //
- 	case 0x3c0a: //     espy      // Spanish(Paraguay)              //
- 	case 0x400a: //     esbo      // Spanish(Bolivia)               //
- 	case 0x440a: //     essv      // Spanish(El Salvador)           //
- 	case 0x480a: //     eshn      // Spanish(Honduras)              //
- 	case 0x4c0a: //     esni      // Spanish(Nicaragua)             //
- 	case 0x500a: //     espr      // Spanish(Puerto Rico)           //
-			return 0x040a; // es  // Spanish(Spain-Traditional Sort)//
-
-	case 0x0810: //     itch	  // Italian(Swiss)                 //
-			return 0x0410; // it  // Italian(Standard)              //
-	}
-
-	return userLCID;
+	return currentCP != -1 && isRightToLeftLanguage( translate[currentCP].userLCID );
 }
 
 void initCodePageTranslate( int userLCID )
@@ -95,7 +92,7 @@ void initCodePageTranslate( int userLCID )
 	int i;
 	int count = sizeof ( translate ) / sizeof ( *translate );
 
-	userLCID = selectUserLCID( userLCID );
+	userLCID = translationLCID( userLCID );
 
 	for( currentCP = -1, i = 0; i < count; i++ )
 		if ( translate[i].userLCID == userLCID )
@@ -166,6 +163,13 @@ BOOL CALLBACK wndprocConnectDialog(HWND hDlg, UINT message, WPARAM wParam, LPARA
 
 		m_ptConnectDialog->UpdateData(hDlg, FALSE);
 
+		if ( rightToLeft() )	// what is typed is not translated
+		{
+			keepLeftToRight( GetDlgItem( hDlg, IDC_USER ) );
+			keepLeftToRight( GetDlgItem( hDlg, IDC_PASSWORD ) );
+			keepLeftToRight( GetDlgItem( hDlg, IDC_ROLE ) );
+		}
+
 		return TRUE;
 
 	case WM_COMMAND:
@@ -183,6 +187,12 @@ BOOL CALLBACK wndprocConnectDialog(HWND hDlg, UINT message, WPARAM wParam, LPARA
         break;
 	}
     return FALSE ;
+}
+
+static int nCopyAnsiToWideChar (LPWORD lpWCStr, const wchar_t *text)
+{
+  wcscpy( (wchar_t*)lpWCStr, text );
+  return (int)wcslen( text ) + 1;
 }
 
 int nCopyAnsiToWideChar (LPWORD lpWCStr, LPCSTR lpAnsiIn)
@@ -271,36 +281,37 @@ intptr_t DialogBoxDynamicConnect()
 
 	*p++ = LOWORD (lStyle);
 	*p++ = HIWORD (lStyle);
-	*p++ = 0;          // LOWORD (lExtendedStyle)
-	*p++ = 0;          // HIWORD (lExtendedStyle)
+	const DWORD exStyle = rightToLeft() ? WS_EX_LAYOUTRTL : 0;
+	*p++ = LOWORD (exStyle);
+	*p++ = HIWORD (exStyle);
 
 	*p++ = 8;          // NumberOfItems
 
 	*p++ = 0;          // x
 	*p++ = 0;          // y
-	*p++ = 142;        // cx
-	*p++ = 84;         // cy
+	*p++ = 190;        // cx
+	*p++ = 90;         // cy
 	*p++ = 0;          // Menu
 	*p++ = 0;          // Class
 
 	/* copy the title of the dialog */
-	nchar = nCopyAnsiToWideChar ( p, TEXT( _TR( IDS_DLG_TITLE_CONNECT, "Firebird ODBC Connect" ) ) );
+	nchar = nCopyAnsiToWideChar ( p, _TR( IDS_DLG_TITLE_CONNECT, "Firebird ODBC Connect" ) );
 	p += nchar;
 
-	*p++ = 8;          // FontSize
-	nchar = nCopyAnsiToWideChar (p, TEXT("MS Sans Serif"));
+	*p++ = 9;          // FontSize
+	nchar = nCopyAnsiToWideChar (p, TEXT("Segoe UI"));
 	p += nchar;
 
-    TMP_EDITTEXT      ( IDC_USER,60,10,70,12,ES_UPPERCASE | ES_AUTOHSCROLL )
-    TMP_EDITTEXT      ( IDC_PASSWORD,60,25,70,12,ES_PASSWORD | ES_AUTOHSCROLL )
-    TMP_EDITTEXT      ( IDC_ROLE,60,40,70,12,ES_AUTOHSCROLL )
-    TMP_DEFPUSHBUTTON ( _TR( IDS_BUTTON_OK, "OK" ), IDOK,16,64,50,14 )
-    TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_CANCEL, "Cancel" ), IDCANCEL,77,64,50,14 )
-    TMP_LTEXT         ( _TR( IDS_STATIC_ACCOUNT, "Account" ), IDC_STATIC,5,12,54,8 )
-    TMP_LTEXT         ( _TR( IDS_STATIC_PASSWORD, "Password" ), IDC_STATIC,5,26,54,8 )
-    TMP_LTEXT         ( _TR( IDS_STATIC_ROLE, "Role" ), IDC_STATIC,5,41,54,8 )
+    TMP_EDITTEXT      ( IDC_USER,84,9,98,13,ES_UPPERCASE | ES_AUTOHSCROLL )
+    TMP_EDITTEXT      ( IDC_PASSWORD,84,27,98,13,ES_PASSWORD | ES_AUTOHSCROLL )
+    TMP_EDITTEXT      ( IDC_ROLE,84,45,98,13,ES_AUTOHSCROLL )
+    TMP_DEFPUSHBUTTON ( _TR( IDS_BUTTON_OK, "OK" ), IDOK,34,68,58,15 )
+    TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_CANCEL, "Cancel" ), IDCANCEL,98,68,58,15 )
+    TMP_LTEXT         ( _TR( IDS_STATIC_ACCOUNT, "Account" ), IDC_STATIC,8,11,74,11 )
+    TMP_LTEXT         ( _TR( IDS_STATIC_PASSWORD, "Password" ), IDC_STATIC,8,29,74,11 )
+    TMP_LTEXT         ( _TR( IDS_STATIC_ROLE, "Role" ), IDC_STATIC,8,47,74,11 )
 
-	intptr_t nRet = DialogBoxIndirect(m_hInstance, (LPDLGTEMPLATE) pdlgtemplate, hwnd, (DLGPROC)wndprocConnectDialog);
+	intptr_t nRet = DialogBoxIndirectW(m_hInstance, (LPCDLGTEMPLATEW) pdlgtemplate, hwnd, (DLGPROC)wndprocConnectDialog);
 	LocalFree (LocalHandle (pdlgtemplate));
 
 	return nRet;
