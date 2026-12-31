@@ -1,3 +1,5 @@
+// Modified by Jorge Andrés Brugger, 2026-12-31: ids of the About window; the ids from
+// IDS_ERROR_MESSAGE_17 on are the positions of the translated texts again.
 //{{NO_DEPENDENCIES}}
 // Microsoft Developer Studio generated include file.
 // Used by OdbcJdbcSetup.rc
@@ -88,6 +90,10 @@
 #define IDC_CHECK_COMPAT_MODE           1083
 #define IDC_STATIC_COMPAT_BIND_LBL      1084
 #define IDC_CHECK_WIRE_COMPRESSION      1085
+#define IDC_BUTTON_ABOUT                1086
+#define IDC_ABOUT_PAGE                  1087
+#define IDC_ABOUT_CREDITS               1088
+#define IDC_ABOUT_PROJECT               1089
 #define IDC_STATIC                      -1
 
 //
@@ -136,17 +142,24 @@
 #define IDS_ERROR_MESSAGE_13		40
 #define IDS_ERROR_MESSAGE_14		41
 #define IDS_ERROR_MESSAGE_15		42
-#define IDS_ERROR_MESSAGE_17		44
-#define IDS_ERROR_MESSAGE_18		45
-#define IDS_ERROR_MESSAGE_19		46
-#define IDS_ERROR_MESSAGE_20		47
-#define IDS_BUTTON_SERVICES             48
-#define IDS_USESCHEMA_NULL              49
-#define IDS_USESCHEMA_DEL               50
-#define IDS_USESCHEMA_FULL              51
-#define IDS_STATIC_LOCKTIMEOUT          52
-#define IDS_CHECK_SFTHREAD		53
-#define IDS_BUTTON_CLOSE		54
-#define IDS_CHECK_COMPAT_MODE		55
-#define IDS_CHECK_WIRE_COMPRESSION	56
-#define IDS_CHECK_COMPAT_ON		57
+#define IDS_ERROR_MESSAGE_17		43
+#define IDS_ERROR_MESSAGE_18		44
+#define IDS_ERROR_MESSAGE_19		45
+#define IDS_ERROR_MESSAGE_20		46
+#define IDS_BUTTON_SERVICES             47
+#define IDS_USESCHEMA_NULL              48
+#define IDS_USESCHEMA_DEL               49
+#define IDS_USESCHEMA_FULL              50
+#define IDS_STATIC_LOCKTIMEOUT          51
+#define IDS_CHECK_SFTHREAD		52
+#define IDS_BUTTON_CLOSE		53
+#define IDS_CHECK_COMPAT_MODE		54
+#define IDS_CHECK_WIRE_COMPRESSION	55
+#define IDS_CHECK_COMPAT_ON		56
+#define IDS_BUTTON_ABOUT                57
+#define IDS_ABOUT_PROJECT               58
+#define IDS_ABOUT_ORIGIN                59
+#define IDS_ABOUT_LICENSE               60
+#define IDS_ABOUT_MAINTAINER            61
+#define IDS_BUTTON_CREDITS              62
+#define IDS_ABOUT_FORK_PAGE             63

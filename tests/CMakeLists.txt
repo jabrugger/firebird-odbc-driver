@@ -127,6 +127,7 @@ add_executable(firebird_odbc_tests
     # Tests of the fork
     test_rc1_blockers.cpp
     test_rc1_blockers_2.cpp
+    test_dialog_texts.cpp
     test_connection_reset.cpp
     test_lifecycle.cpp
     test_multithread.cpp
