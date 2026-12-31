@@ -88,6 +88,9 @@
 #define IDC_CHECK_COMPAT_MODE           1083
 #define IDC_STATIC_COMPAT_BIND_LBL      1084
 #define IDC_CHECK_WIRE_COMPRESSION      1085
+#define IDC_BUTTON_ABOUT                1086
+#define IDC_ABOUT_PAGE                  1087
+#define IDC_ABOUT_CREDITS               1088
 #define IDC_STATIC                      -1
 
 //
@@ -150,3 +153,9 @@
 #define IDS_CHECK_COMPAT_MODE		54
 #define IDS_CHECK_WIRE_COMPRESSION	55
 #define IDS_CHECK_COMPAT_ON		56
+#define IDS_BUTTON_ABOUT                57
+#define IDS_ABOUT_MAINTAINER            58
+#define IDS_ABOUT_UNOFFICIAL            59
+#define IDS_ABOUT_LICENSE               60
+#define IDS_ABOUT_CREDITS               61
+#define IDS_BUTTON_CREDITS              62

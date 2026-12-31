@@ -170,4 +170,22 @@ IDS_CHECK_WIRE_COMPRESSION,
 ,
 IDS_CHECK_COMPAT_ON, // "Enabled"
 	"Activada"
+,
+IDS_BUTTON_ABOUT,
+	"Acerca de"
+,
+IDS_ABOUT_MAINTAINER,
+	"Fork comunitario mantenido por"
+,
+IDS_ABOUT_UNOFFICIAL,
+	"No es un release oficial de Firebird Foundation."
+,
+IDS_ABOUT_LICENSE,
+	"Licencia: Initial Developer's Public License (IDPL)."
+,
+IDS_ABOUT_CREDITS,
+	"Los autores y colaboradores figuran en CREDITS.md."
+,
+IDS_BUTTON_CREDITS,
+	"Créditos"
 }

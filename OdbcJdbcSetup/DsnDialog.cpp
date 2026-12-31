@@ -29,6 +29,7 @@
 #include "../SetupAttributes.h"
 #include "ServiceTabCtrl.h"
 #include "ServiceClient.h"
+#include "AboutDialog.h"
 
 namespace OdbcJdbcSetupLibrary {
 
@@ -656,6 +657,10 @@ BOOL CALLBACK wndprocDsnDialog( HWND hDlg, UINT message, WPARAM wParam, LPARAM l
 			}
 			break;
 
+        case IDC_BUTTON_ABOUT:
+			showAboutDialog( hDlg );
+			break;
+
         case IDC_HELP_ODBC:
 			dsnDialog->ShowHelp( hDlg );
 			break;
@@ -888,10 +893,11 @@ intptr_t CDsnDialog::DoModal()
 	ITEM( TMP_LTEXT         ( "SET BIND:", IDC_STATIC_COMPAT_BIND_LBL,173,236,38,9 ) )
 	ITEM( TMP_EDITTEXT      ( IDC_COMPAT_BINDINGS,212,234,103,13,ES_AUTOHSCROLL ) )
 
-	ITEM( TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_TEST_CONNECTION, "Test connection" ), IDC_TEST_CONNECTION,8,261,80,15 ) )
-	ITEM( TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_SERVICES, "Services" ), IDC_BUTTON_SERVICE,92,261,50,15 ) )
-	ITEM( TMP_DEFPUSHBUTTON ( _TR( IDS_BUTTON_OK, "OK" ), IDOK,166,261,49,15 ) )
-	ITEM( TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_CANCEL, "Cancel" ), IDCANCEL,219,261,50,15 ) )
+	ITEM( TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_TEST_CONNECTION, "Test connection" ), IDC_TEST_CONNECTION,8,261,70,15 ) )
+	ITEM( TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_SERVICES, "Services" ), IDC_BUTTON_SERVICE,81,261,46,15 ) )
+	ITEM( TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_ABOUT, "About" ), IDC_BUTTON_ABOUT,130,261,48,15 ) )
+	ITEM( TMP_DEFPUSHBUTTON ( _TR( IDS_BUTTON_OK, "OK" ), IDOK,181,261,40,15 ) )
+	ITEM( TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_CANCEL, "Cancel" ), IDCANCEL,224,261,46,15 ) )
 	ITEM( TMP_PUSHBUTTON    ( _TR( IDS_BUTTON_HELP_ODBC, "Help" ), IDC_HELP_ODBC,273,261,49,15 ) )
 
 #undef ITEM

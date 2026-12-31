@@ -170,4 +170,22 @@ IDS_CHECK_WIRE_COMPRESSION,
 ,
 IDS_CHECK_COMPAT_ON, // "Enabled"
 	"Включена"
+,
+IDS_BUTTON_ABOUT,
+	"О программе"
+,
+IDS_ABOUT_MAINTAINER,
+	"Форк сообщества, который поддерживает"
+,
+IDS_ABOUT_UNOFFICIAL,
+	"Это не официальный выпуск Firebird Foundation."
+,
+IDS_ABOUT_LICENSE,
+	"Лицензия: Initial Developer's Public License (IDPL)."
+,
+IDS_ABOUT_CREDITS,
+	"Авторы и участники перечислены в CREDITS.md."
+,
+IDS_BUTTON_CREDITS,
+	"Авторы"
 }

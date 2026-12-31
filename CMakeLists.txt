@@ -239,6 +239,7 @@ endif()
 if(WIN32)
     # Windows: full GUI setup (ODBCJDBCSETUPSRC)
     set(ODBCJDBCSETUP_SOURCES
+        OdbcJdbcSetup/AboutDialog.cpp
         OdbcJdbcSetup/CommonUtil.cpp
         OdbcJdbcSetup/DsnDialog.cpp
         OdbcJdbcSetup/OdbcJdbcSetup.cpp

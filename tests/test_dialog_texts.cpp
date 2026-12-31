@@ -35,7 +35,7 @@ TEST(DialogTextsTest, EveryTextIsAtThePositionOfItsId)
 {
     for (const Table &language : languages)
     {
-        for (int id = 0; id <= IDS_CHECK_COMPAT_ON; ++id)
+        for (int id = 0; id <= IDS_BUTTON_CREDITS; ++id)
         {
             SCOPED_TRACE(testing::Message() << "language " << std::hex << language.userLCID
                                             << std::dec << ", id " << id);
@@ -43,6 +43,6 @@ TEST(DialogTextsTest, EveryTextIsAtThePositionOfItsId)
             ASSERT_NE(language.table[id].string, nullptr);
             EXPECT_STRNE(language.table[id].string, "");
         }
-        EXPECT_EQ(language.table[IDS_CHECK_COMPAT_ON + 1].string, nullptr);
+        EXPECT_EQ(language.table[IDS_BUTTON_CREDITS + 1].string, nullptr);
     }
 }
