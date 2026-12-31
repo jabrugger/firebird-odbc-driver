@@ -539,10 +539,10 @@ task test build, build-test-databases, install, {
 	foreach ($cfg in $aloneConfigs) {
 		print Cyan "--- Tests that kill a connection: $($cfg.Label) ---"
 		$env:FIREBIRD_ODBC_CONNECTION = "Driver={$DriverName};Database=$DatabaseHost$($cfg.Database);UID=SYSDBA;PWD=masterkey;CHARSET=$($cfg.Charset);CLIENT=$script:ClientPath"
-		foreach ($tests in $killingTests) {
-			& $testExe "--gtest_filter=$tests*" | Out-Host
-			if ($LASTEXITCODE -ne 0) { $failed += "$($cfg.Label), tests that kill a connection" }
-		}
+		# CTest starts a process for each test. The tests of distributed transactions hang without it.
+		$pattern = ($killingTests | ForEach-Object { [regex]::Escape($_) }) -join '|'
+		& ctest --test-dir $BuildDir -C $Configuration --output-on-failure --timeout 120 --no-tests=error -R $pattern | Out-Host
+		if ($LASTEXITCODE -ne 0) { $failed += "$($cfg.Label), tests that kill a connection" }
 	}
 	assert (-not $failed) "Failed test runs: $($failed -join '; ')"
 
