@@ -306,6 +306,7 @@ TEST_F(DataAtExecutionTest, BlobDAE) {
 }
 
 TEST_F(DataAtExecutionTest, WideBlobExplicitAndTerminatedChunks) {
+    REQUIRE_UTF8_CONNECTION();
     ASSERT_EQ(SQLPrepare(hStmt, (SQLCHAR*)"INSERT INTO ODBC_TEST_DAE (ID, VAL_BLOB) VALUES (410, ?)", SQL_NTS), SQL_SUCCESS);
     SQLLEN marker = SQL_DATA_AT_EXEC;
     int token = 7;

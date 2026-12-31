@@ -1,7 +1,7 @@
 // Checks of the driver itself, called without a driver manager. A driver manager changes
 // or refuses some of these calls, and hides what the driver would have done.
 
-#include <gtest/gtest.h>
+#include "test_helpers.h"
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -199,6 +199,7 @@ TEST_F(DirectDriverTest, DriverVersionValidation) {
 }
 
 TEST_F(DirectDriverTest, EngineDiagnosticUtf8AndRowWidth) {
+    REQUIRE_UTF8_CONNECTION();
     ASSERT_NO_FATAL_FAILURE(Connect());
     auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
     auto exec = getDriverFunc<SQLExecDirect_t>("SQLExecDirect");
@@ -765,6 +766,7 @@ TEST_F(StatementTextTest, ReadOnlyExplicitPrefix) {
 }
 
 TEST_F(StatementTextTest, ExplicitUnicodeRoundTrip) {
+    REQUIRE_UTF8_CONNECTION();
     auto query = sqlWide(u"SELECT 'caf\u00e9 \U0001f30d' FROM RDB$DATABASE");
     auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
     auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
@@ -779,6 +781,7 @@ TEST_F(StatementTextTest, ExplicitUnicodeRoundTrip) {
 }
 
 TEST_F(StatementTextTest, FixedUtf8ChunksKeepPadding) {
+    REQUIRE_UTF8_CONNECTION();
     auto query = sqlWide(u"SELECT CAST('caf\u00e9 \U0001f30d' AS CHAR(8) CHARACTER SET UTF8) FROM RDB$DATABASE");
     auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
     auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
@@ -798,6 +801,7 @@ TEST_F(StatementTextTest, FixedUtf8ChunksKeepPadding) {
 }
 
 TEST_F(StatementTextTest, IncompletePairRejectedBeforeExecution) {
+    REQUIRE_UTF8_CONNECTION();
     auto query = sqlWide(u"SELECT 42 FROM RDB$DATABASE\U0001f30d");
     for (auto call : {prepare, direct}) {
         EXPECT_EQ(call(stmt, query.data(), static_cast<SQLINTEGER>(query.size() - 1) - 1), SQL_ERROR);

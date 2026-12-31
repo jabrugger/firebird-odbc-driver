@@ -47,6 +47,12 @@ inline std::string ConnectionValue(const std::string& key) {
     return all.substr(begin, all.find(';', begin) - begin);
 }
 
+// For tests that send or expect the bytes of UTF-8
+#define REQUIRE_UTF8_CONNECTION() \
+    do { \
+        if (ConnectionValue("CHARSET") != "UTF8") GTEST_SKIP() << "the connection does not use UTF8"; \
+    } while (0)
+
 // The driver doesn't return the password, so whoever connects again with the
 // completed connection string has to give it.
 inline std::string WithPassword(const std::string& completed) {
