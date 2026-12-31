@@ -807,3 +807,11 @@ TEST_F(SetPosTest, ReportsWhatCursorsCanDo) {
         EXPECT_EQ(value & info.hasNot, 0u) << info.type;
     }
 }
+
+TEST_F(SetPosTest, InvalidOperationReturnsFunctionSequenceError) {
+    OpenCursor();
+
+    SQLRETURN rc = SQLSetPos(hStmt, 1, static_cast<SQLUSMALLINT>(99), SQL_LOCK_NO_CHANGE);
+    EXPECT_EQ(rc, SQL_ERROR);
+    EXPECT_EQ(GetSqlState(SQL_HANDLE_STMT, hStmt), "HY092");
+}

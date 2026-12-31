@@ -359,6 +359,28 @@ TEST_F(CopyDescCrashTest, SetDescCountToZeroUnbindsAll) {
     SQLFreeHandle(SQL_HANDLE_DESC, hDesc);
 }
 
+// A date has a verbose type, a code, and a concise type. Any of them sets the others.
+TEST_F(CopyDescCrashTest, DateTypeByFields) {
+    SQLHDESC hDesc = SQL_NULL_HDESC;
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLAllocHandle(SQL_HANDLE_DESC, hDbc, &hDesc)));
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLSetDescField(hDesc, 1, SQL_DESC_TYPE, (SQLPOINTER)SQL_DATETIME, 0)));
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLSetDescField(hDesc, 1, SQL_DESC_DATETIME_INTERVAL_CODE, (SQLPOINTER)SQL_CODE_TIMESTAMP, 0)));
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLSetDescField(hDesc, 2, SQL_DESC_CONCISE_TYPE, (SQLPOINTER)SQL_C_TYPE_DATE, 0)));
+
+    const SQLSMALLINT expected[][3] = {{SQL_DATETIME, SQL_CODE_TIMESTAMP, SQL_C_TYPE_TIMESTAMP},
+                                       {SQL_DATETIME, SQL_CODE_DATE, SQL_C_TYPE_DATE}};
+    for (SQLSMALLINT record = 1; record <= 2; ++record) {
+        SQLSMALLINT type = 0, code = 0, concise = 0;
+        SQLGetDescField(hDesc, record, SQL_DESC_TYPE, &type, 0, nullptr);
+        SQLGetDescField(hDesc, record, SQL_DESC_DATETIME_INTERVAL_CODE, &code, 0, nullptr);
+        SQLGetDescField(hDesc, record, SQL_DESC_CONCISE_TYPE, &concise, 0, nullptr);
+        EXPECT_EQ(expected[record - 1][0], type) << record;
+        EXPECT_EQ(expected[record - 1][1], code) << record;
+        EXPECT_EQ(expected[record - 1][2], concise) << record;
+    }
+    SQLFreeHandle(SQL_HANDLE_DESC, hDesc);
+}
+
 // ===== IRD before SQLPrepare (#307) =====
 TEST_F(DescriptorTest, IrdHeaderFieldsReadableBeforePrepare) {
     SQLHDESC hIrd = SQL_NULL_HDESC;
@@ -684,6 +706,22 @@ TEST_F(DescriptorTest, ColAttributeNumericAttributeIsFullWidth) {
     ASSERT_TRUE(SQL_SUCCEEDED(ret)) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
     EXPECT_EQ(zeroed, (SQLLEN)dataType);
     EXPECT_EQ(poisoned, (SQLLEN)dataType);
+}
+
+TEST_F(DescriptorTest, BoundColumnOctetLengthIsSqlLen) {
+    SQLCHAR buffer[50] = {};
+    SQLLEN indicator = 0;
+    ASSERT_EQ(SQLBindCol(hStmt, 1, SQL_C_CHAR, buffer, sizeof(buffer), &indicator),
+              SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+
+    SQLHDESC hArd = SQL_NULL_HDESC;
+    ASSERT_TRUE(SQL_SUCCEEDED(SQLGetStmtAttr(hStmt, SQL_ATTR_APP_ROW_DESC, &hArd, 0, NULL)));
+
+    // SQL_DESC_OCTET_LENGTH is SQLLEN: poison all of it, so a 4-byte write is visible.
+    SQLLEN octetLength = (SQLLEN)-1;
+    ASSERT_EQ(SQLGetDescField(hArd, 1, SQL_DESC_OCTET_LENGTH, &octetLength, 0, nullptr),
+              SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_DESC, hArd);
+    EXPECT_EQ(octetLength, (SQLLEN)sizeof(buffer));
 }
 
 // ===== IPD records right after SQLBindParameter =====

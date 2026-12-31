@@ -705,3 +705,17 @@ TEST_F(WideCharactersTest, OdbcVersionFitsItsPrescribedForm) {
     ASSERT_EQ(SQLGetInfo(hDbc, SQL_DRIVER_ODBC_VER, narrow, sizeof(narrow), &length), SQL_SUCCESS);
     EXPECT_STREQ(narrow, "03.80");
 }
+
+TEST_F(WideCharactersTest, PutDataForADate) {
+    TempTable table(this, "ODBC_TEST_WIDE", "D DATE");
+    ReallocStmt();
+    SQLLEN ind = SQL_DATA_AT_EXEC;
+    ASSERT_EQ(SQLBindParameter(hStmt, 1, SQL_PARAM_INPUT, SQL_C_WCHAR, SQL_TYPE_DATE, 10, 0, (SQLPOINTER)1, 0, &ind), SQL_SUCCESS);
+    ASSERT_EQ(SQLExecDirect(hStmt, (SQLCHAR*)"INSERT INTO ODBC_TEST_WIDE VALUES (?)", SQL_NTS), SQL_NEED_DATA);
+    SQLPOINTER token = nullptr;
+    ASSERT_EQ(SQLParamData(hStmt, &token), SQL_NEED_DATA);
+    Wide date = W("{d '2024-02-29'}");
+    ASSERT_EQ(SQLPutData(hStmt, &date[0], SQL_NTS), SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    ASSERT_EQ(SQLParamData(hStmt, &token), SQL_SUCCESS) << GetOdbcError(SQL_HANDLE_STMT, hStmt);
+    EXPECT_EQ(Query("SELECT D FROM ODBC_TEST_WIDE"), W("2024-02-29"));
+}
