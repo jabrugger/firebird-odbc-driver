@@ -79,7 +79,7 @@ jobs:
           - os: ubuntu-22.04
             firebird-version: '4.0.8'
           - os: ubuntu-22.04
-            firebird-version: '3.0.14'
+            firebird-version: '3.0.15'
             python: true
             dotnet: true
           - os: windows-2022
@@ -102,7 +102,7 @@ jobs:
             firebird-version: '5.0.5'
             server: true
           - os: ubuntu-22.04
-            firebird-version: '3.0.14'
+            firebird-version: '3.0.15'
             server: true
           - os: windows-2022
             firebird-version: '5.0.5'
