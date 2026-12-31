@@ -9,6 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $name = 'Firebird ODBC Driver'
 $dsn = 'FbUpgradeTest'
+$views = 'SOFTWARE', 'SOFTWARE\WOW6432Node'
 $work = Join-Path ([IO.Path]::GetTempPath()) 'fb-installer-test'
 New-Item -ItemType Directory -Force $work | Out-Null
 
@@ -26,8 +27,11 @@ function Install-New {
     Invoke-Checked $Setup '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$work\setup.log"
 }
 function Assert-Installed {
-    foreach ($view in 'SOFTWARE', 'SOFTWARE\WOW6432Node') {
-        if (-not (Test-Path "HKLM:\$view\ODBC\ODBCINST.INI\$name")) { throw "Driver not registered in $view" }
+    foreach ($view in $views) {
+        $key = "HKLM:\$view\ODBC\ODBCINST.INI\$name"
+        if (-not (Test-Path $key)) { throw "Driver not registered in $view" }
+        $version = (Get-ItemProperty $key).DriverODBCVer
+        if ($version -ne '03.80') { throw "DriverODBCVer in $view is '$version'" }
     }
     foreach ($pair in @(@("$env:SystemRoot\System32\FirebirdODBC.dll", $Driver64), @("$env:SystemRoot\SysWOW64\FirebirdODBC.dll", $Driver32))) {
         if ((Get-FileHash $pair[0]).Hash -ne (Get-FileHash $pair[1]).Hash) { throw "$($pair[0]) is not the new driver" }
@@ -71,6 +75,24 @@ function Assert-Dsn {
     if ($after -ne $script:dsnBefore) { throw "DSN changed: $after" }
 }
 
+# The user turns pooling on for each driver, 64 and 32 bits, that is installed.
+function Set-Pooling {
+    $script:pooling = @{}
+    foreach ($view in $views) {
+        $key = "HKLM:\$view\ODBC\ODBCINST.INI\$name"
+        if (-not (Test-Path $key)) { continue }
+        $script:pooling[$key] = if ($view -eq 'SOFTWARE') { '120' } else { '45' }
+        Set-ItemProperty $key CPTimeout $script:pooling[$key]
+    }
+}
+function Assert-Pooling {
+    foreach ($view in $views) {
+        $key = "HKLM:\$view\ODBC\ODBCINST.INI\$name"
+        $value = (Get-ItemProperty $key).PSObject.Properties['CPTimeout'].Value
+        if ($value -ne $script:pooling[$key]) { throw "CPTimeout in $view is '$value' and not '$($script:pooling[$key])'" }
+    }
+}
+
 function Get-Asset([string]$Tag, [string]$Pattern) {
     $dir = Join-Path $work $Tag
     gh release download $Tag --repo $Repository --pattern $Pattern --dir $dir --clobber
@@ -84,8 +106,8 @@ function Install-OldInno([string]$Tag, [string]$Platform) {
     if (-not $old) { throw "No $Platform installer in $Tag" }
     Invoke-Checked $old.FullName '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
 }
-function Install-OldMsi([string]$Platform) {
-    $dir = Get-Asset 'v3.5.0-rc1' "*win-$Platform.msi"
+function Install-OldMsi([string]$Tag, [string]$Platform) {
+    $dir = Get-Asset $Tag "*win-$Platform.msi"
     $msi = Get-ChildItem $dir -Filter "*win-$Platform.msi" | Select-Object -First 1
     Invoke-Checked msiexec.exe '/i', "`"$($msi.FullName)`"", '/qn', '/norestart'
 }
@@ -105,6 +127,8 @@ Write-Host '== Fresh install'
 Install-New
 Add-TestDsn
 Assert-Installed
+$pooling = @{}
+Assert-Pooling      # off unless asked for
 if ($PreviousSetup) {
     Write-Host '== An older version does not replace a newer one'
     $p = Start-Process $PreviousSetup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$work\older.log" -Wait -PassThru
@@ -119,8 +143,16 @@ $origins = [ordered]@{
     '3.0.0 x64 (Inno Setup)'   = { Install-OldInno 'v3-0-0-release' 'x64' }
     '3.0.1 x64 (Inno Setup)'   = { Install-OldInno 'v3-0-1-release' 'x64' }
     '3.0.1 Win32 (Inno Setup)' = { Install-OldInno 'v3-0-1-release' 'Win32' }
-    '3.5.0-rc1 x64 (MSI)'      = { Install-OldMsi 'x64' }
-    '3.5.0-rc1 x86 (MSI)'      = { Install-OldMsi 'x86' }
+    '3.5.0-rc1 x64 (MSI)'      = { Install-OldMsi 'v3.5.0-rc1' 'x64' }
+    '3.5.0-rc1 x86 (MSI)'      = { Install-OldMsi 'v3.5.0-rc1' 'x86' }
+    '3.5.0-rc1 and rc2 x64 (MSI)' = {
+        Install-OldMsi 'v3.5.0-rc1' 'x64'
+        Install-OldMsi 'v3.5.0-rc2' 'x64'
+        if (@(Get-Entries).Count -ne 2) { throw 'The two old packages are not installed side by side, so this tests nothing' }
+    }
+    '3.5.0 x64 (MSI)'          = { Install-OldMsi 'v3.5.0' 'x64' }
+    '3.6.0 x64 (MSI)'          = { Install-OldMsi 'v3.6.0' 'x64' }
+    '3.6.0 x86 (MSI)'          = { Install-OldMsi 'v3.6.0' 'x86' }
     'manual copy'              = { Install-Manually }
 }
 if ($PreviousSetup) {
@@ -133,9 +165,11 @@ foreach ($origin in $origins.Keys) {
     try {
         & $origins[$origin]
         Add-TestDsn $(if ($origin -match 'Win32|x86') { '32-bit' } else { '64-bit' })
+        Set-Pooling
         Install-New
         Assert-Installed
         Assert-Dsn
+        Assert-Pooling
         Uninstall-New
         Remove-OdbcDsn -Name $dsn -DsnType System -Platform $script:platform
         Write-Host "PASS: $origin"
