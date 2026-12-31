@@ -59,7 +59,10 @@ public:
 		if ( !wide )
 			return;
 
-		const size_t units = wideLength( (const WideChar*)wide, length >= 0 ? (size_t)length : (size_t)-1 );
+		// With another negative length, the text may have no terminator. Nothing is read, and
+		// the function refuses the length.
+		const size_t units = length < 0 && length != SQL_NTS ? 0
+			: wideLength( (const WideChar*)wide, length >= 0 ? (size_t)length : (size_t)-1 );
 		text.resize( units * WideCodec::MAX_BYTES_PER_UNIT + 1 );
 		text.resize( connection->codec.fromWide( (const WideChar*)wide, units, (char*)text.data(), text.size() - 1, &lossy ) );
 		text.push_back( 0 );
