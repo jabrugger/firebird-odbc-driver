@@ -485,7 +485,7 @@ task test build, build-test-databases, install, {
 			# In one process, which is much faster than CTest with a process for each test
 			$command = $testExe
 			# The tests of distributed transactions don't depend on the character set, and
-			# hang when they share a process: the UTF8 configuration runs them with CTest.
+			# hang when they share a process: only the UTF8 configuration runs them, with CTest.
 			$excluded = @()
 			if ($cfg.Filter -eq '*') { $excluded += 'DtcTest.*' }
 			if ($aloneConfigs -contains $cfg) { $excluded += $killingTests | ForEach-Object { "$_*" } }
@@ -536,13 +536,18 @@ task test build, build-test-databases, install, {
 			print Green "Passed in $([int]($run.Process.ExitTime - $run.Started).TotalSeconds) s: $($run.Label)"
 		}
 	}
-	foreach ($cfg in $aloneConfigs) {
-		print Cyan "--- Tests that kill a connection: $($cfg.Label) ---"
+	foreach ($cfg in $testConfigs) {
+		$aloneTests = @()
+		if ($aloneConfigs -contains $cfg) { $aloneTests += $killingTests }
+		# Those that the UTF8 configuration left out because it ran in one process
+		if ($mainFilter -and $cfg -eq $testConfigs[0]) { $aloneTests += 'DtcTest.' }
+		if (-not $aloneTests) { continue }
+		print Cyan "--- Tests that run alone: $($cfg.Label) ---"
 		$env:FIREBIRD_ODBC_CONNECTION = "Driver={$DriverName};Database=$DatabaseHost$($cfg.Database);UID=SYSDBA;PWD=masterkey;CHARSET=$($cfg.Charset);CLIENT=$script:ClientPath"
 		# CTest starts a process for each test. The tests of distributed transactions hang without it.
-		$pattern = ($killingTests | ForEach-Object { [regex]::Escape($_) }) -join '|'
+		$pattern = ($aloneTests | ForEach-Object { [regex]::Escape($_) }) -join '|'
 		& ctest --test-dir $BuildDir -C $Configuration --output-on-failure --timeout 120 --no-tests=error -R $pattern | Out-Host
-		if ($LASTEXITCODE -ne 0) { $failed += "$($cfg.Label), tests that kill a connection" }
+		if ($LASTEXITCODE -ne 0) { $failed += "$($cfg.Label), tests that run alone" }
 	}
 	assert (-not $failed) "Failed test runs: $($failed -join '; ')"
 
