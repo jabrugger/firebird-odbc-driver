@@ -258,3 +258,14 @@ jobs:
 
     runs-on: ${{ matrix.os }}
     steps: *steps
+
+  # The protection of master requires this check: the names of the others change with
+  # the versions of Firebird. It leaves out macOS, whose runner is often not available.
+  tests-passed:
+    if: always() && github.event_name == 'pull_request'
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - run: '[ "$RESULT" = success ]'
+        env:
+          RESULT: ${{ needs.build-and-test.result }}
