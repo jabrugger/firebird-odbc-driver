@@ -160,7 +160,7 @@ IDS_CHECK_SFTHREAD, // "safe thread"
 	"Sicuro con i thread (consigliato)"
 ,
 IDS_BUTTON_CLOSE,
-	""
+	"Chiudi"
 ,
 IDS_CHECK_COMPAT_MODE,
 	"Compatibilità con i tipi di Firebird 4+"

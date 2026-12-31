@@ -160,7 +160,7 @@ IDS_CHECK_SFTHREAD, // "safe thread"
 	"Потокобезпечність (рекомендовано)"
 ,
 IDS_BUTTON_CLOSE,
-	""
+	"Закрити"
 ,
 IDS_CHECK_COMPAT_MODE,
 	"Сумісність із типами Firebird 4+"
