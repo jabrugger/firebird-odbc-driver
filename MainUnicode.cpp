@@ -39,7 +39,6 @@
 #define GETCONNECT_DESC( hDesc ) (((OdbcDesc*)hDesc)->connection)
 #define GETCONNECT_HNDL( hObjt ) (((OdbcObject*)hObjt)->getConnection())
 
-extern FILE	*logFile;
 using namespace OdbcJdbcLibrary;
 
 // The ...W functions call the same code as the others, with the text converted to the
@@ -296,19 +295,6 @@ SQLRETURN SQL_API SQLConnectW( SQLHDBC hDbc,
 		return ((OdbcConnection*) hDbc)->sqlConnect( ServerName, ServerName.getLength(), UserName,
 												UserName.getLength(), Authentication, Authentication.getLength() );
 	} );
-	LOG_PRINT(( logFile, 
-				"SQLConnectW           : Line %d\n"
-				"   +status            : %d\n"
-				"   +hDbc              : %p\n"
-				"   +serverName        : %S\n"
-				"   +userName          : %S\n"
-				"   +authentication    : %S\n\n",
-					__LINE__,
-					ret,
-					hDbc,
-					serverName ? serverName : (SQLWCHAR*)"",
-					userName ? userName : (SQLWCHAR*)"",
-					authentication ? authentication : (SQLWCHAR*)"" ));
 
 	return ret;
 }
@@ -497,17 +483,6 @@ SQLRETURN SQL_API SQLDriverConnectW( SQLHDBC hDbc, SQLHWND hWnd, SQLWCHAR *szCon
 													ConnStrOut, ConnStrOut.getLength(), pcbConnStrOut,
 													fDriverCompletion ), (OdbcConnection*) hDbc );
 	} );
-	LOG_PRINT(( logFile, 
-				"SQLDriverConnectW     : Line %d\n"
-				"   +status            : %d\n"
-				"   +hDbc              : %p\n"
-				"   +szConnStrIn       : %s\n"
-				"   +szConnStrOut      : %S\n\n",
-					__LINE__,
-					ret,
-					hDbc,
-					szConnStrIn ? (char*)(SQLCHAR*)ConnStrIn : "",
-					szConnStrOut ? (wchar_t*)szConnStrOut : L"" ));
 
 	return ret;
 }
