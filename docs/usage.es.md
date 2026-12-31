@@ -69,7 +69,7 @@ Con `SAFETHREAD=Y`, lo predeterminado, las conexiones y sentencias se pueden usa
 
 Hay cursores de solo avance y estáticos. Un cursor keyset o dinámico se comporta como estático: no muestra los cambios hechos después de abrirlo. El estático guarda sus filas en memoria, así que para resultados grandes conviene el de solo avance.
 
-`SQLSetPos` no puede insertar, modificar, borrar ni refrescar filas (`HYC00`). Usá sentencias SQL.
+`SQLSetPos` no puede insertar, modificar ni borrar filas (`HYC00`). Usá sentencias SQL. Con un cursor estático, `SQL_REFRESH` vuelve a escribir las filas en las columnas enlazadas, sin leer los cambios de la base.
 
 Leer varias filas por llamada (`SQL_ATTR_ROW_ARRAY_SIZE`) y enviar varios juegos de parámetros por llamada (`SQL_ATTR_PARAMSET_SIZE`) es más rápido que ir de a uno.
 
