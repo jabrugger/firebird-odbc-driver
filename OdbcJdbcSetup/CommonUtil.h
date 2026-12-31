@@ -16,6 +16,8 @@
  *
  *  Copyright (c) 2005 Vladimir Tsvigun
  *  All Rights Reserved.
+ *
+ *  Modified by Jorge Andrés Brugger, 2026-12-31: Unicode texts in the dialog templates.
  */
 
 // CommonUtil.h interface for common defined.
@@ -43,6 +45,12 @@ typedef struct _TAG_DIALOG_HEADER
 }; // end namespace OdbcJdbcSetupLibrary
 
 int nCopyAnsiToWideChar( LPWORD lpWCStr, LPCSTR lpAnsiIn );
+// For the texts that are Unicode already.
+inline int nCopyAnsiToWideChar( LPWORD lpWCStr, const wchar_t *text )
+{
+	wcscpy( (wchar_t*)lpWCStr, text );
+	return (int)wcslen( text ) + 1;
+}
 LPWORD lpwAlign( LPWORD lpIn);
 
 // Room that CheckRemotehost needs to turn "server:path" into "\\server\path".

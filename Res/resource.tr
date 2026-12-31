@@ -1,0 +1,17 @@
+// Added by Jorge Andrés Brugger, 2026-12-31. Translation written with an AI assistant
+// (Claude) and not yet reviewed by a native speaker: corrections are welcome.
+ 0x041f ,
+{
+IDS_DLG_TITLE_CONNECT,
+	"Firebird ODBC Bağlantısı",
+IDS_BUTTON_OK,
+	"Tamam",
+IDS_BUTTON_CANCEL,
+	"İptal",
+IDS_STATIC_ACCOUNT,
+	"Kullanıcı",
+IDS_STATIC_PASSWORD,
+	"Parola",
+IDS_STATIC_ROLE,
+	"Rol"
+}

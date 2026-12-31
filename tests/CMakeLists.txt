@@ -128,6 +128,7 @@ add_executable(firebird_odbc_tests
     test_rc1_blockers.cpp
     test_rc1_blockers_2.cpp
     test_dialog_texts.cpp
+    test_connect_texts.cpp
     test_connection_reset.cpp
     test_lifecycle.cpp
     test_multithread.cpp
@@ -191,6 +192,12 @@ gtest_discover_tests(firebird_odbc_tests
 # ---------------------------------------------------------------------------
 # Benchmark. CTest only checks that it works and that its results are right.
 # ---------------------------------------------------------------------------
+# The translations of the dialogs are UTF-8.
+if(MSVC)
+    set_source_files_properties(test_dialog_texts.cpp test_connect_texts.cpp
+        PROPERTIES COMPILE_OPTIONS /utf-8 SKIP_PRECOMPILE_HEADERS ON)
+endif()
+
 add_executable(odbc_benchmark benchmark.cpp)
 target_link_libraries(odbc_benchmark PRIVATE ODBC::ODBC)
 if(MSVC)

@@ -26,6 +26,8 @@
  *
  */
 
+// Modified by Jorge Andrés Brugger, 2026-12-31: translated messages are Unicode.
+
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,8 +46,12 @@
 namespace OdbcJdbcSetupLibrary {
 
 extern HINSTANCE m_hInstance;
-extern int currentCP;
-extern TranslateString translate[];
+
+// An error of the installer with a translated text.
+static void postSetupError( const std::wstring &text, DWORD code = ODBC_ERROR_CREATE_DSN_FAILED )
+{
+	SQLPostInstallerErrorW( code, text.c_str() );
+}
 
 using namespace IscDbcLibrary;
 using namespace classSecurityPassword;
@@ -84,8 +90,8 @@ static const char *useshemas []=
 	NULL
 };
 
-void MessageBoxError(const char * stageExecuted, char * pathFile);
-bool MessageBoxInstallerError(const char * stageExecuted, char * pathOut);
+void MessageBoxError(const wchar_t * stageExecuted, char * pathFile);
+bool MessageBoxInstallerError(const wchar_t * stageExecuted, char * pathOut);
 bool IsFileInUse(const char * checkFile);
 bool DelayRegisterOdbcJdbc( char *pathDestination, char *endPathDestination,
 						    char *pathSource, char *endPathSource );
@@ -143,7 +149,7 @@ BOOL INSTAPI ConfigDSN( HWND        hWnd,
 {
 	if ( !lpszDriver || strncmp (lpszDriver, DRIVER_FULL_NAME, strlen(DRIVER_FULL_NAME)) )
 	{
-		SQLPostInstallerError( ODBC_ERROR_INVALID_NAME, _TR( IDS_ERROR_MESSAGE_04, "Invalid driver name" ) );
+		postSetupError( _TR( IDS_ERROR_MESSAGE_04, "Invalid driver name" ), ODBC_ERROR_INVALID_NAME );
 		return false;
 	}
 
@@ -466,27 +472,27 @@ BOOL INSTAPI ConfigDriver( HWND hwndParent,
     return TRUE;
 }
 
-void MessageBoxError(const char * stageExecuted, char * pathFile)
+void MessageBoxError(const wchar_t * stageExecuted, char * pathFile)
 {
-	JString msg;
 	DWORD messageId = GetLastError();
 	char temp[MAX_PATH];
 	if (!FormatMessage(FORMAT_MESSAGE_FROM_SYSTEM, NULL, messageId,
 			0, temp, sizeof(temp), NULL))
 	{
-		msg.Format( _TR( IDS_ERROR_MESSAGE_12, "Format message failed %d\n" ), GetLastError() );
-		MessageBox(NULL, (const char*)msg,DRIVER_NAME, MB_ICONSTOP|MB_OK);
+		MessageBoxW( NULL, formatText( _TR( IDS_ERROR_MESSAGE_12, "Format message failed %d\n" ),
+							{ std::to_wstring( GetLastError() ) } ).c_str(),
+					 wideAnsi( DRIVER_NAME ).c_str(), MB_ICONSTOP | MB_OK );
 		return;
 	}
 
-	msg.Format( _TR( IDS_ERROR_MESSAGE_13, "%s (%s, %s) failed with %d\n%s\n" ), 
-				stageExecuted, DRIVER_FULL_NAME, pathFile, messageId, temp );
-	MessageBox(NULL, (const char*)msg,DRIVER_NAME, MB_ICONSTOP|MB_OK);
+	const std::wstring msg = formatText( _TR( IDS_ERROR_MESSAGE_13, "%s (%s, %s) failed with %d\n%s\n" ),
+		{ stageExecuted, wideAnsi( DRIVER_FULL_NAME ), wideAnsi( pathFile ),
+		  std::to_wstring( messageId ), wideAnsi( temp ) } );
+	MessageBoxW( NULL, msg.c_str(), wideAnsi( DRIVER_NAME ).c_str(), MB_ICONSTOP | MB_OK );
 }
 
-bool MessageBoxInstallerError(const char * stageExecuted, char * pathOut)
+bool MessageBoxInstallerError(const wchar_t * stageExecuted, char * pathOut)
 {
-	JString msg;
 	JString msgTemp;
     char message[SQL_MAX_MESSAGE_LENGTH];
     WORD errCodeIn = 1;
@@ -507,13 +513,16 @@ bool MessageBoxInstallerError(const char * stageExecuted, char * pathOut)
 
 	if ( !msgTemp.IsEmpty() )
 	{
+		std::wstring msg;
 		if ( pathOut && *pathOut )
-			msg.Format( _TR( IDS_ERROR_MESSAGE_13, "%s (%s, %s) failed with %d\n%s\n" ),
-							stageExecuted, DRIVER_FULL_NAME, pathOut, errCodeOut, (const char*)msgTemp );
-		else	
-			msg.Format( _TR( IDS_ERROR_MESSAGE_14, "%s (%s) failed with %d\n%s\n" ),
-							stageExecuted, DRIVER_FULL_NAME, errCodeOut, (const char*)msgTemp );
-	    MessageBox(NULL, (const char*)msg,DRIVER_NAME, MB_ICONSTOP|MB_OK);
+			msg = formatText( _TR( IDS_ERROR_MESSAGE_13, "%s (%s, %s) failed with %d\n%s\n" ),
+				{ stageExecuted, wideAnsi( DRIVER_FULL_NAME ), wideAnsi( pathOut ),
+				  std::to_wstring( errCodeOut ), wideAnsi( msgTemp ) } );
+		else
+			msg = formatText( _TR( IDS_ERROR_MESSAGE_14, "%s (%s) failed with %d\n%s\n" ),
+				{ stageExecuted, wideAnsi( DRIVER_FULL_NAME ), std::to_wstring( errCodeOut ),
+				  wideAnsi( msgTemp ) } );
+		MessageBoxW( NULL, msg.c_str(), wideAnsi( DRIVER_NAME ).c_str(), MB_ICONSTOP | MB_OK );
 		return true;
 	}
 
@@ -790,17 +799,15 @@ bool Setup::addDsn()
 
 		if ( !services.initServices( jdbcDriver ) )
 		{
-			JString text;
-			text.Format ( _TR( IDS_ERROR_MESSAGE_01, "Unable to connect to data source: library '%s' failed to load" ), (const char *)jdbcDriver );
-			SQLPostInstallerError( ODBC_ERROR_CREATE_DSN_FAILED, (const char*)text );
+			postSetupError( formatText( _TR( IDS_ERROR_MESSAGE_01, "Unable to connect to data source: library '%s' failed to load" ),
+							{ wideAnsi( jdbcDriver ) } ) );
 			return false;
 		}
 
 		if ( !services.checkVersion() )
 		{
-			JString text;
-			text.Format ( _TR( IDS_ERROR_MESSAGE_03, " Unable to load %s Library : can't find ver. %s " ), (const char *)jdbcDriver, DRIVER_VERSION );
-			SQLPostInstallerError( ODBC_ERROR_CREATE_DSN_FAILED, (const char*)text );
+			postSetupError( formatText( _TR( IDS_ERROR_MESSAGE_03, " Unable to load %s Library : can't find ver. %s " ),
+							{ wideAnsi( jdbcDriver ), wideAnsi( DRIVER_VERSION ) } ) );
 			return false;
 		}
 
@@ -840,9 +847,8 @@ bool Setup::addDsn()
 
 				if ( !services.createDatabase() )
 				{
-					JString text;
-					text.Format ( _TR( IDS_ERROR_MESSAGE_19, "Create database '%s' failed" ), (const char *)dbName );
-					SQLPostInstallerError( ODBC_ERROR_CREATE_DSN_FAILED, (const char*)text );
+					postSetupError( formatText( _TR( IDS_ERROR_MESSAGE_19, "Create database '%s' failed" ),
+									{ wideAnsi( dbName ) } ) );
 					return false;
 				}
 			}
@@ -854,9 +860,8 @@ bool Setup::addDsn()
 
 				if ( !services.dropDatabase() )
 				{
-					JString text;
-					text.Format ( _TR( IDS_ERROR_MESSAGE_19, "Drop database '%s' failed" ), (const char *)dbName );
-					SQLPostInstallerError( ODBC_ERROR_CREATE_DSN_FAILED, (const char*)text );
+					postSetupError( formatText( _TR( IDS_ERROR_MESSAGE_19, "Drop database '%s' failed" ),
+									{ wideAnsi( dbName ) } ) );
 					return false;
 				}
 			}
@@ -1089,17 +1094,15 @@ bool Setup::removeDsn()
 
 		if ( !services.initServices( jdbcDriver ) )
 		{
-			JString text;
-			text.Format ( _TR( IDS_ERROR_MESSAGE_01, "Unable to connect to data source: library '%s' failed to load" ), (const char *)jdbcDriver );
-			SQLPostInstallerError( ODBC_ERROR_CREATE_DSN_FAILED, (const char*)text );
+			postSetupError( formatText( _TR( IDS_ERROR_MESSAGE_01, "Unable to connect to data source: library '%s' failed to load" ),
+							{ wideAnsi( jdbcDriver ) } ) );
 			return false;
 		}
 
 		if ( !services.checkVersion() )
 		{
-			JString text;
-			text.Format ( _TR( IDS_ERROR_MESSAGE_03, " Unable to load %s Library : can't find ver. %s " ), (const char *)jdbcDriver, DRIVER_VERSION );
-			SQLPostInstallerError( ODBC_ERROR_CREATE_DSN_FAILED, (const char*)text );
+			postSetupError( formatText( _TR( IDS_ERROR_MESSAGE_03, " Unable to load %s Library : can't find ver. %s " ),
+							{ wideAnsi( jdbcDriver ), wideAnsi( DRIVER_VERSION ) } ) );
 			return false;
 		}
 
@@ -1131,9 +1134,8 @@ bool Setup::removeDsn()
 
 				if ( !services.dropDatabase() )
 				{
-					JString text;
-					text.Format ( _TR( IDS_ERROR_MESSAGE_19, "Drop database '%s' failed" ), (const char *)dbName );
-					SQLPostInstallerError( ODBC_ERROR_CREATE_DSN_FAILED, (const char*)text );
+					postSetupError( formatText( _TR( IDS_ERROR_MESSAGE_19, "Drop database '%s' failed" ),
+									{ wideAnsi( dbName ) } ) );
 					return false;
 				}
 			}
@@ -1410,11 +1412,9 @@ bool Setup::configureDialog()
 
 		if ( !MessageBoxInstallerError( _TR( IDS_ERROR_MESSAGE_17, "Config DSN" ), NULL ) )
 		{
-		    MessageBox( NULL, (const char*)_TR( IDS_ERROR_MESSAGE_18, 
-						"Invalid characters are included \
-						in the data source name: []{}(),;?*=!@\\" ),
-						DRIVER_NAME, 
-						MB_ICONSTOP | MB_OK );
+			MessageBoxW( NULL, _TR( IDS_ERROR_MESSAGE_18,
+							"Invalid characters are included in the data source name: []{}(),;?*=!@\\" ),
+						 wideAnsi( DRIVER_NAME ).c_str(), MB_ICONSTOP | MB_OK );
 		}
 
 	} while ( true );

@@ -1,0 +1,17 @@
+// Added by Jorge Andrés Brugger, 2026-12-31. Translation written with an AI assistant
+// (Claude) and not yet reviewed by a native speaker: corrections are welcome.
+ 0x040c ,
+{
+IDS_DLG_TITLE_CONNECT,
+	"Connexion ODBC Firebird",
+IDS_BUTTON_OK,
+	"OK",
+IDS_BUTTON_CANCEL,
+	"Annuler",
+IDS_STATIC_ACCOUNT,
+	"Utilisateur",
+IDS_STATIC_PASSWORD,
+	"Mot de passe",
+IDS_STATIC_ROLE,
+	"Rôle"
+}

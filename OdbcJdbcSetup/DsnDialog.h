@@ -18,7 +18,8 @@
  *  All Rights Reserved.
  */
 
-// Modified by Jorge Andrés Brugger, 2026-12-31: room for more translated texts.
+// Modified by Jorge Andrés Brugger, 2026-12-31: room for more translated texts, which are
+// Unicode now.
 
 #if !defined(_DSNDIALOG_H_INCLUDED_)
 #define _DSNDIALOG_H_INCLUDED_
@@ -42,7 +43,10 @@ struct TranslateString
 	} table[128];
 };
 
-#define _TR( id, msg ) ( currentCP == -1 ? msg : dialogText( translate[currentCP].table[id].string, msg ) )
+#define _TR( id, msg ) dialogText( currentCP == -1 ? msg : translate[currentCP].table[id].string )
+
+extern int currentCP;
+extern TranslateString translate[];
 
 /////////////////////////////////////////////////////////////////////////////
 // CDsnDialog dialog

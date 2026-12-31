@@ -17,7 +17,8 @@
  *  Copyright (c) 1999, 2000, 2001 James A. Starkey
  *  All Rights Reserved.
  *
- *  Modified by Jorge Andrés Brugger, 2026-12-31: About button.
+ *  Modified by Jorge Andrés Brugger, 2026-12-31: About button; more languages and
+ *  Unicode texts.
  */
 //
 // DsnDialog.cpp : implementation file
@@ -41,54 +42,34 @@ int currentCP;
 TranslateString translate[] = 
 {
 	#include "res/resource.en"
-,	
+,
 	#include "res/resource.ru"
-,	
+,
 	#include "res/resource.uk"
-,	
+,
 	#include "res/resource.es"
-,	
+,
 	#include "res/resource.it"
+,
+	#include "res/resource.de"
+,
+	#include "res/resource.fr"
+,
+	#include "res/resource.pt"
+,
+	#include "res/resource.ja"
+,
+	#include "res/resource.cs"
+,
+	#include "res/resource.tr"
 };
-
-int selectUserLCID( int userLCID )
-{
-	switch ( userLCID )
-	{
-	case 0x080a: //     esmx      // Spanish(Mexican)               //
- 	case 0x0c0a: //     es        // Spanish(Spain - Modern Sort)   //
- 	case 0x100a: //     esgt      // Spanish(Guatemala)             //
- 	case 0x140a: //     escr      // Spanish(Costa Rica)            //
- 	case 0x180a: //     espa      // Spanish(Panama)                //
- 	case 0x1c0a: //     esdo      // Spanish(Dominican Republic)    //
- 	case 0x200a: //     esve      // Spanish(Venezuela)             //
- 	case 0x240a: //     esco      // Spanish(Colombia)              //
- 	case 0x280a: //     espe      // Spanish(Peru)                  //
- 	case 0x2c0a: //     esar      // Spanish(Argentina)             //
- 	case 0x300a: //     esec      // Spanish(Ecuador)               //
- 	case 0x340a: //     escl      // Spanish(Chile)                 //
- 	case 0x380a: //     esuy      // Spanish(Uruguay)               //
- 	case 0x3c0a: //     espy      // Spanish(Paraguay)              //
- 	case 0x400a: //     esbo      // Spanish(Bolivia)               //
- 	case 0x440a: //     essv      // Spanish(El Salvador)           //
- 	case 0x480a: //     eshn      // Spanish(Honduras)              //
- 	case 0x4c0a: //     esni      // Spanish(Nicaragua)             //
- 	case 0x500a: //     espr      // Spanish(Puerto Rico)           //
-			return 0x040a; // es  // Spanish(Spain-Traditional Sort)//
-
-	case 0x0810: //     itch	  // Italian(Swiss)                 //
-			return 0x0410; // it  // Italian(Standard)              //
-	}
-
-	return userLCID;
-}
 
 void initCodePageTranslate( int userLCID )
 {
 	int i;
 	int count = sizeof ( translate ) / sizeof ( *translate );
 
-	userLCID = selectUserLCID( userLCID );
+	userLCID = translationLCID( userLCID );
 
 	for( currentCP = -1, i = 0; i < count; i++ )
 		if ( translate[i].userLCID == userLCID )
@@ -396,6 +377,33 @@ void CDsnDialog::CheckRemotehost(char * fullPathFileName)
 	}
 }
 
+// GetOpenFileName with a Unicode title; the paths stay in the ANSI code page,
+// as the rest of the dialog has them.
+static BOOL openFileName( OPENFILENAME &ofn, const wchar_t *title, const wchar_t *filter,
+						  const wchar_t *extension )
+{
+	wchar_t file[1024] = L"";
+	MultiByteToWideChar( CP_ACP, 0, ofn.lpstrFile, -1, file, 1024 );
+
+	OPENFILENAMEW wide = { 0 };
+	wide.lStructSize = sizeof ( wide );
+	wide.lpstrFilter = filter;
+	wide.nFilterIndex = 1L;
+	wide.lpstrFile = file;
+	wide.nMaxFile = 1024;
+	wide.lpstrTitle = title;
+	wide.Flags = ofn.Flags;
+	wide.lpstrDefExt = extension;
+
+	if ( !GetOpenFileNameW( &wide ) )
+		return FALSE;
+
+	if ( !WideCharToMultiByte( CP_ACP, 0, file, -1, ofn.lpstrFile, ofn.nMaxFile, NULL, NULL ) )
+		*ofn.lpstrFile = '\0';		// too long
+
+	return TRUE;
+}
+
 BOOL CDsnDialog::OnFindFile()
 {
 	int nSme;
@@ -403,9 +411,8 @@ BOOL CDsnDialog::OnFindFile()
     OPENFILENAME ofn = { 0 };
     char strFullPathFileName[1024];
     char achPathFileName[256];
-	const char * szOpenFilter =	"Firebird Database Files (*.fdb;*.gdb)\0*.fdb;*.gdb\0"
-							"All files (*.*)\0*.*\0"
-							"\0";
+	const wchar_t * szOpenFilter =	L"Firebird Database Files (*.fdb;*.gdb)\0*.fdb;*.gdb\0"
+							L"All files (*.*)\0*.*\0";
 
 	copyPath( strFullPathFileName, m_database );
 
@@ -419,7 +426,6 @@ BOOL CDsnDialog::OnFindFile()
     ofn.lStructSize = sizeof(OPENFILENAME);
     ofn.hwndOwner = NULL;
     ofn.hInstance = NULL;
-    ofn.lpstrFilter = szOpenFilter; 
     ofn.lpstrCustomFilter = (LPSTR)NULL;
     ofn.nMaxCustFilter = 0L;
     ofn.nFilterIndex = 1L;              // first filter pair in list
@@ -428,14 +434,13 @@ BOOL CDsnDialog::OnFindFile()
     ofn.lpstrFileTitle = achPathFileName;    // return final elem of name here
     ofn.nMaxFileTitle = sizeof(achPathFileName);
     ofn.lpstrInitialDir = NULL;
-    ofn.lpstrTitle = _TR( IDS_DLG_TITLE_FINDFILE_DATABASE, "Select Firebird database" );
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
     ofn.lpstrDefExt = "*.fdb";
     ofn.nFileOffset = 0;
     ofn.nFileExtension = 0;
     ofn.lCustData = 0;
 
-    if (!GetOpenFileName(&ofn))
+    if (!openFileName( ofn, _TR( IDS_DLG_TITLE_FINDFILE_DATABASE, "Select Firebird database" ), szOpenFilter, L"*.fdb" ))
 	{
 		DWORD dwErrorCode = CommDlgExtendedError();
 
@@ -447,7 +452,8 @@ BOOL CDsnDialog::OnFindFile()
 
 		strFullPathFileName[0] = '\0';
 
-		if (!GetOpenFileName(&ofn))
+		if ( !openFileName( ofn, _TR( IDS_DLG_TITLE_FINDFILE_DATABASE, "Select Firebird database" ),
+							 szOpenFilter, L"*.fdb" ) )
 		{
 			ProcessCDError(CommDlgExtendedError(), NULL );
 			return FALSE;
@@ -473,16 +479,14 @@ BOOL CDsnDialog::OnFindFileClient()
     OPENFILENAME ofn = { 0 };
     char strFullPathFileName[1024];
     char achPathFileName[256];
-	const char * szOpenFilter =	"Firebird Client Files (*.dll)\0*.dll\0"
-							"All files (*.*)\0*.*\0"
-							"\0";
+	const wchar_t * szOpenFilter =	L"Firebird Client Files (*.dll)\0*.dll\0"
+							L"All files (*.*)\0*.*\0";
 
 	copyPath( strFullPathFileName, m_client );
 
     ofn.lStructSize = sizeof(OPENFILENAME);
     ofn.hwndOwner = NULL;
     ofn.hInstance = NULL;
-    ofn.lpstrFilter = szOpenFilter; 
     ofn.lpstrCustomFilter = (LPSTR)NULL;
     ofn.nMaxCustFilter = 0L;
     ofn.nFilterIndex = 1L;              // first filter pair in list
@@ -491,14 +495,13 @@ BOOL CDsnDialog::OnFindFileClient()
     ofn.lpstrFileTitle = achPathFileName;    // return final elem of name here
     ofn.nMaxFileTitle = sizeof(achPathFileName);
     ofn.lpstrInitialDir = NULL;
-    ofn.lpstrTitle = _TR( IDS_DLG_TITLE_FINDFILE_CLIENT, "Select Firebird client" );
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
     ofn.lpstrDefExt = "*.dll";
     ofn.nFileOffset = 0;
     ofn.nFileExtension = 0;
     ofn.lCustData = 0;
 
-    if (!GetOpenFileName(&ofn))
+    if (!openFileName( ofn, _TR( IDS_DLG_TITLE_FINDFILE_CLIENT, "Select Firebird client" ), szOpenFilter, L"*.dll" ))
 	{
 		ProcessCDError(CommDlgExtendedError(), NULL );
 		return FALSE;
@@ -527,9 +530,9 @@ BOOL CDsnDialog::OnInitDialog( HWND hDlg )
 
 	const char **useshema = useshemas;
 
-	SendMessage( hWndBox, CB_ADDSTRING, 0, (LPARAM)_TR( IDS_USESCHEMA_NULL, *useshema++ ) );
-	SendMessage( hWndBox, CB_ADDSTRING, 1, (LPARAM)_TR( IDS_USESCHEMA_DEL , *useshema++ ) );
-	SendMessage( hWndBox, CB_ADDSTRING, 2, (LPARAM)_TR( IDS_USESCHEMA_FULL, *useshema++ ) );
+	SendMessageW( hWndBox, CB_ADDSTRING, 0, (LPARAM)_TR( IDS_USESCHEMA_NULL, *useshema++ ) );
+	SendMessageW( hWndBox, CB_ADDSTRING, 1, (LPARAM)_TR( IDS_USESCHEMA_DEL , *useshema++ ) );
+	SendMessageW( hWndBox, CB_ADDSTRING, 2, (LPARAM)_TR( IDS_USESCHEMA_FULL, *useshema++ ) );
 
 	return TRUE;
 }
@@ -545,7 +548,8 @@ void CDsnDialog::ShowHelp( HWND hDlg )
 
 	// Without a browser, show where the guide is.
 	if ( (INT_PTR)ShellExecuteA( hDlg, "open", page, NULL, NULL, SW_SHOWNORMAL ) <= 32 )
-		MessageBoxA( hDlg, page, _TR( IDS_BUTTON_HELP_ODBC, "Help" ), MB_ICONINFORMATION | MB_OK );
+		MessageBoxW( hDlg, wideAnsi( page ).c_str(), _TR( IDS_BUTTON_HELP_ODBC, "Help" ),
+					 MB_ICONINFORMATION | MB_OK );
 }
 
 #endif
@@ -704,16 +708,18 @@ void CDsnDialog::removeNameFileDBfromMessage(char * message)
 
 void CDsnDialog::OnTestConnection( HWND hDlg )
 {
-    char strHeadDlg[256];
+	wchar_t strHeadDlg[256];
 
-	GetWindowText( hDlg, strHeadDlg, sizeof ( strHeadDlg ) );
+	GetWindowTextW( hDlg, strHeadDlg, 256 );
 
 	auto handle_error = [&](const char* text)
 	{
 		char buffer[4096 + 512];
-		sprintf(buffer, "%.500s\n%.4095s", _TR(IDS_MESSAGE_02, "Connection failed!"), text);
+		sprintf(buffer, "%.4095s", text);
 		removeNameFileDBfromMessage(buffer);
-		MessageBox(hDlg, TEXT(buffer), TEXT(strHeadDlg), MB_ICONERROR | MB_OK);
+		const std::wstring message = std::wstring( _TR(IDS_MESSAGE_02, "Connection failed!") )
+									 + L"\n" + wideAnsi( buffer );
+		MessageBoxW( hDlg, message.c_str(), strHeadDlg, MB_ICONERROR | MB_OK );
 	};
 
 	try
@@ -724,17 +730,20 @@ void CDsnDialog::OnTestConnection( HWND hDlg )
 
 		if ( !services.initServices( m_driver ) )
 		{
-			JString text;
-			text.Format ( _TR( IDS_ERROR_MESSAGE_01, "Unable to connect to data source: library '%s' failed to load" ), (const char *)m_driver );
-			MessageBox( hDlg, text, TEXT(strHeadDlg), MB_ICONERROR|MB_OK);
+			const std::wstring text = formatText(
+				_TR( IDS_ERROR_MESSAGE_01, "Unable to connect to data source: library '%s' failed to load" ),
+				{ wideAnsi( m_driver ) } );
+			MessageBoxW( hDlg, text.c_str(), strHeadDlg, MB_ICONERROR | MB_OK );
 			return;
 		}
 
 		if ( !services.checkVersion() )
 		{
-			JString text;
-			text.Format ( _TR( IDS_ERROR_MESSAGE_03, " Unable to load %s Library : can't find ver. %s " ), (const char *)m_driver, DRIVER_VERSION );
-			MessageBox( hDlg, (const char*)text, _TR( IDS_MESSAGE_02, "Connection failed!" ), MB_ICONINFORMATION|MB_OK);
+			const std::wstring text = formatText(
+				_TR( IDS_ERROR_MESSAGE_03, " Unable to load %s Library : can't find ver. %s " ),
+				{ wideAnsi( m_driver ), wideAnsi( DRIVER_VERSION ) } );
+			MessageBoxW( hDlg, text.c_str(), _TR( IDS_MESSAGE_02, "Connection failed!" ),
+						 MB_ICONINFORMATION | MB_OK );
 			return;
 		}
 
@@ -760,7 +769,8 @@ void CDsnDialog::OnTestConnection( HWND hDlg )
 
 		services.openDatabase();
 
-		MessageBox( hDlg, _TR( IDS_MESSAGE_01, "Connection successful!" ), TEXT( strHeadDlg ), MB_ICONINFORMATION | MB_OK );
+		MessageBoxW( hDlg, _TR( IDS_MESSAGE_01, "Connection successful!" ), strHeadDlg,
+					 MB_ICONINFORMATION | MB_OK );
 	}
 	catch (const SQLException &ex)
 	{
@@ -814,7 +824,8 @@ void ProcessCDError(DWORD dwErrorCode, HWND hWnd)
 		stringID="Unknown error.";
 	}
 
-	MessageBox( hWnd, stringID, TEXT( _TR( IDS_DLG_TITLE_SETUP, "Firebird ODBC Setup" ) ), MB_OK );
+	MessageBoxW( hWnd, wideAnsi( stringID ).c_str(), _TR( IDS_DLG_TITLE_SETUP, "Firebird ODBC Setup" ),
+				 MB_OK );
 }
 
 intptr_t CDsnDialog::DoModal()
@@ -841,7 +852,7 @@ intptr_t CDsnDialog::DoModal()
 	*p++ = 0;          // Class
 
 	// copy the title of the dialog
-	nchar = nCopyAnsiToWideChar (p, TEXT( _TR( IDS_DLG_TITLE_SETUP, "Firebird ODBC Setup" ) ) );
+	nchar = nCopyAnsiToWideChar (p, _TR( IDS_DLG_TITLE_SETUP, "Firebird ODBC Setup" ) );
 	p += nchar;
 
 	*p++ = 9;          // FontSize
@@ -905,7 +916,7 @@ intptr_t CDsnDialog::DoModal()
 #undef ITEM
 	*numberOfItems = (WORD)count;
 
-	intptr_t nRet = DialogBoxIndirectParam(m_hInstance, (LPDLGTEMPLATE) pdlgtemplate, m_hWndParent, (DLGPROC)wndprocDsnDialog, (LPARAM)this );
+	intptr_t nRet = DialogBoxIndirectParamW(m_hInstance, (LPCDLGTEMPLATEW) pdlgtemplate, m_hWndParent, (DLGPROC)wndprocDsnDialog, (LPARAM)this );
 	LocalFree (LocalHandle (pdlgtemplate));
 
 	return nRet;
