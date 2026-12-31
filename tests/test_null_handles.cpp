@@ -62,6 +62,8 @@ protected:
     using SQLColAttribute_t = SQLRETURN (SQL_API*)(SQLHSTMT, SQLUSMALLINT, SQLUSMALLINT, SQLPOINTER, SQLSMALLINT, SQLSMALLINT*, SQLLEN*);
     using SQLDescribeCol_t = SQLRETURN (SQL_API*)(SQLHSTMT, SQLUSMALLINT, SQLCHAR*, SQLSMALLINT, SQLSMALLINT*, SQLSMALLINT*, SQLULEN*, SQLSMALLINT*, SQLSMALLINT*);
     using SQLExecDirect_t = SQLRETURN (SQL_API*)(SQLHSTMT, SQLCHAR*, SQLINTEGER);
+    using SQLFreeStmt_t = SQLRETURN (SQL_API*)(SQLHSTMT, SQLUSMALLINT);
+    using SQLGetStmtAttr_t = SQLRETURN (SQL_API*)(SQLHSTMT, SQLINTEGER, SQLPOINTER, SQLINTEGER, SQLINTEGER*);
     using SQLDisconnect_t = SQLRETURN (SQL_API*)(SQLHDBC);
     using SQLGetInfo_t = SQLRETURN (SQL_API*)(SQLHDBC, SQLUSMALLINT, SQLPOINTER, SQLSMALLINT, SQLSMALLINT*);
     using SQLEndTran_t = SQLRETURN (SQL_API*)(SQLSMALLINT, SQLHANDLE, SQLSMALLINT);
@@ -127,6 +129,8 @@ protected:
     using SQLColAttribute_t = SQLRETURN (SQL_API*)(SQLHSTMT, SQLUSMALLINT, SQLUSMALLINT, SQLPOINTER, SQLSMALLINT, SQLSMALLINT*, SQLLEN*);
     using SQLDescribeCol_t = SQLRETURN (SQL_API*)(SQLHSTMT, SQLUSMALLINT, SQLCHAR*, SQLSMALLINT, SQLSMALLINT*, SQLSMALLINT*, SQLULEN*, SQLSMALLINT*, SQLSMALLINT*);
     using SQLExecDirect_t = SQLRETURN (SQL_API*)(SQLHSTMT, SQLCHAR*, SQLINTEGER);
+    using SQLFreeStmt_t = SQLRETURN (SQL_API*)(SQLHSTMT, SQLUSMALLINT);
+    using SQLGetStmtAttr_t = SQLRETURN (SQL_API*)(SQLHSTMT, SQLINTEGER, SQLPOINTER, SQLINTEGER, SQLINTEGER*);
     using SQLDisconnect_t = SQLRETURN (SQL_API*)(SQLHDBC);
     using SQLGetInfo_t = SQLRETURN (SQL_API*)(SQLHDBC, SQLUSMALLINT, SQLPOINTER, SQLSMALLINT, SQLSMALLINT*);
     using SQLEndTran_t = SQLRETURN (SQL_API*)(SQLSMALLINT, SQLHANDLE, SQLSMALLINT);
@@ -691,4 +695,40 @@ TEST_F(StringHelpersTest, CopyDescRefusesANullTargetOrSource) {
     ASSERT_TRUE(descriptor);
     EXPECT_EQ(copy(descriptor, SQL_NULL_HDESC), SQL_INVALID_HANDLE);
     EXPECT_EQ(copy(SQL_NULL_HDESC, descriptor), SQL_INVALID_HANDLE);
+}
+
+// The length of the name is counted in characters here
+TEST_F(WideStringHelpersTest, GetDescRecCountsCharacters) {
+    auto getAttr = getDriverFunc<SQLGetStmtAttr_t>("SQLGetStmtAttr");
+    using GetDescRecW_t = SQLRETURN (SQL_API*)(SQLHDESC, SQLSMALLINT, SQLWCHAR*, SQLSMALLINT, SQLSMALLINT*,
+                                               SQLSMALLINT*, SQLSMALLINT*, SQLLEN*, SQLSMALLINT*, SQLSMALLINT*, SQLSMALLINT*);
+    auto fn = getDriverFunc<GetDescRecW_t>("SQLGetDescRecW");
+    ASSERT_TRUE(getAttr && fn);
+    SQLHDESC ird = nullptr;
+    ASSERT_EQ(getAttr(stmt, SQL_ATTR_IMP_ROW_DESC, &ird, 0, nullptr), SQL_SUCCESS);
+    SQLWCHAR name[kColumnLength + 1] = {};
+    EXPECT_EQ(fn(ird, 1, name, kColumnLength + 1, &length, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr), SQL_SUCCESS);
+    EXPECT_EQ(length, kColumnLength);
+    EXPECT_EQ(name[kColumnLength - 1], 'E');
+    EXPECT_EQ(name[kColumnLength], 0);
+    EXPECT_EQ(fn(ird, 1, name, kColumnLength, &length, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(length, kColumnLength);
+    EXPECT_EQ(name[kColumnLength - 1], 0);
+}
+
+// The full length is reported in characters of the wide text, also when it is cut
+TEST_F(WideStringHelpersTest, TruncatedNameWithAccents) {
+    auto close = getDriverFunc<SQLFreeStmt_t>("SQLFreeStmt");
+    auto exec = getDriverFunc<SQLExecDirect_t>("SQLExecDirect");
+    ASSERT_TRUE(close && exec);
+    ASSERT_EQ(close(stmt, SQL_CLOSE), SQL_SUCCESS);
+    ASSERT_EQ(exec(stmt, (SQLCHAR*)"SELECT 1 AS \"A\xC3\x91O\xC3\x91O\" FROM RDB$DATABASE", SQL_NTS), SQL_SUCCESS);
+    SQLWCHAR name[8] = {};
+    EXPECT_EQ(Describe(name, 8), SQL_SUCCESS);
+    if (length != 5) GTEST_SKIP() << "the connection does not use UTF8";
+    EXPECT_EQ(name[1], 0xD1);
+    EXPECT_EQ(Describe(name, 3), SQL_SUCCESS_WITH_INFO);
+    EXPECT_EQ(length, 5);
+    EXPECT_EQ(name[1], 0xD1);
+    EXPECT_EQ(name[2], 0);
 }

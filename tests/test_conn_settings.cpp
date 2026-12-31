@@ -159,3 +159,8 @@ TEST_F(ConnSettingsTest, ExecutedAgainAfterAReset) {
         << Error();
     EXPECT_EQ(Query(other, tenant), "seven|");
 }
+
+TEST_F(ConnSettingsTest, EmptyConnSettingsIsIgnored) {
+    ASSERT_TRUE(Connect("")) << Error();
+    EXPECT_EQ(Query(other, "SELECT 1 FROM RDB$DATABASE"), "1|");
+}
