@@ -236,6 +236,16 @@ TEST_F(ReconnectTest, NewDatabaseWithAnApostropheInItsPath) {
     EXPECT_EQ(Run("SELECT TRIM(RDB$CHARACTER_SET_NAME) FROM RDB$DATABASE"), "UTF8");
     NewHandle();
     EXPECT_TRUE(Connect(settings + "DROP_DB=" + database + ";")) << Error(SQL_HANDLE_DBC, dbc);
+
+    // The embedded engine does not check the password; a server refuses it
+    const std::string anonymous = Without(Without(settings, "PWD"), "PASSWORD") + "PWD={it's wrong};";
+    NewHandle();
+    if (Connect(anonymous + "CREATE_DB=" + database + ";")) {
+        NewHandle();
+        EXPECT_TRUE(Connect(settings + "DROP_DB=" + database + ";")) << Error(SQL_HANDLE_DBC, dbc);
+    } else {
+        EXPECT_NE(Error(SQL_HANDLE_DBC, dbc).find("28000"), std::string::npos) << Error(SQL_HANDLE_DBC, dbc);
+    }
 }
 
 // SQLConnect took the database and everything else from the last connection

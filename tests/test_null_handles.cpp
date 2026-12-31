@@ -1,7 +1,8 @@
-#include <gtest/gtest.h>
+#include "test_helpers.h"
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -720,15 +721,26 @@ TEST_F(WideStringHelpersTest, GetDescRecCountsCharacters) {
 TEST_F(WideStringHelpersTest, TruncatedNameWithAccents) {
     auto close = getDriverFunc<SQLFreeStmt_t>("SQLFreeStmt");
     auto exec = getDriverFunc<SQLExecDirect_t>("SQLExecDirect");
-    ASSERT_TRUE(close && exec);
+    auto execWide = getDriverFunc<decltype(&SQLExecDirectW)>("SQLExecDirectW");
+    ASSERT_TRUE(close && exec && execWide);
     ASSERT_EQ(close(stmt, SQL_CLOSE), SQL_SUCCESS);
-    ASSERT_EQ(exec(stmt, (SQLCHAR*)"SELECT 1 AS \"A\xC3\x91O\xC3\x91O\" FROM RDB$DATABASE", SQL_NTS), SQL_SUCCESS);
+    const std::u16string text = u"SELECT 1 AS \"A\u00d1O\u00d1O\" FROM RDB$DATABASE";
+    std::vector<SQLWCHAR> query(text.begin(), text.end());
+    // Without a character set, names pass as the server has them, in UTF-8, and Windows shows
+    // them in its code page
+    const bool none = ConnectionValue("CHARSET") == "NONE";
+    if (none) ASSERT_EQ(exec(stmt, (SQLCHAR*)"SELECT 1 AS \"A\xC3\x91O\xC3\x91O\" FROM RDB$DATABASE", SQL_NTS), SQL_SUCCESS);
+    else ASSERT_EQ(execWide(stmt, query.data(), (SQLINTEGER)query.size()), SQL_SUCCESS);
     SQLWCHAR name[8] = {};
     EXPECT_EQ(Describe(name, 8), SQL_SUCCESS);
-    if (length != 5) GTEST_SKIP() << "the connection does not use UTF8";
-    EXPECT_EQ(name[1], 0xD1);
+    const SQLSMALLINT whole = length;
+    const SQLWCHAR second = name[1];
+    if (!none) {
+        EXPECT_EQ(whole, 5);
+        EXPECT_EQ(second, 0xD1);
+    }
     EXPECT_EQ(Describe(name, 3), SQL_SUCCESS_WITH_INFO);
-    EXPECT_EQ(length, 5);
-    EXPECT_EQ(name[1], 0xD1);
+    EXPECT_EQ(length, whole);
+    EXPECT_EQ(name[1], second);
     EXPECT_EQ(name[2], 0);
 }

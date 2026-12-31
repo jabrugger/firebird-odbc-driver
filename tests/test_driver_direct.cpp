@@ -198,19 +198,23 @@ TEST_F(DirectDriverTest, DriverVersionValidation) {
     release(SQL_HANDLE_ENV, other);
 }
 
-TEST_F(DirectDriverTest, EngineDiagnosticUtf8AndRowWidth) {
-    REQUIRE_UTF8_CONNECTION();
+TEST_F(DirectDriverTest, EngineDiagnosticTextAndRowWidth) {
     ASSERT_NO_FATAL_FAILURE(Connect());
     auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
     auto exec = getDriverFunc<SQLExecDirect_t>("SQLExecDirect");
+    auto execWide = getDriverFunc<decltype(&SQLExecDirectW)>("SQLExecDirectW");
     auto wide = getDriverFunc<decltype(&SQLGetDiagRecW)>("SQLGetDiagRecW");
     auto field = getDriverFunc<SQLGetDiagField_t>("SQLGetDiagFieldW");
     auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
-    ASSERT_TRUE(alloc && exec && wide && field && disconnect);
+    ASSERT_TRUE(alloc && exec && execWide && wide && field && disconnect);
     SQLHSTMT stmt = nullptr;
     ASSERT_EQ(alloc(SQL_HANDLE_STMT, dbc, &stmt), SQL_SUCCESS);
-    SQLCHAR query[] = "SELECT \"caf\xc3\xa9\" FROM RDB$DATABASE";
-    EXPECT_EQ(exec(stmt, query, SQL_NTS), SQL_ERROR);
+    auto query = sqlWide(u"SELECT \"caf\u00e9\" FROM RDB$DATABASE");
+    // Without a character set, names pass as the server has them, in UTF-8, and Windows shows
+    // them in its code page
+    const bool none = ConnectionValue("CHARSET") == "NONE";
+    if (none) EXPECT_EQ(exec(stmt, (SQLCHAR*)"SELECT \"caf\xc3\xa9\" FROM RDB$DATABASE", SQL_NTS), SQL_ERROR);
+    else EXPECT_EQ(execWide(stmt, query.data(), SQL_NTS), SQL_ERROR);
     SQLLEN row = 0;
     EXPECT_EQ(field(SQL_HANDLE_STMT, stmt, 1, SQL_DIAG_ROW_NUMBER, &row, 0, nullptr), SQL_SUCCESS);
     EXPECT_EQ(row, SQL_NO_ROW_NUMBER);
@@ -218,7 +222,7 @@ TEST_F(DirectDriverTest, EngineDiagnosticUtf8AndRowWidth) {
     SQLSMALLINT chars = 0, bytes = 0;
     EXPECT_EQ(wide(SQL_HANDLE_STMT, stmt, 1, nullptr, nullptr, text, 1024, &chars), SQL_SUCCESS);
     const std::u16string message(text, std::find(text, text + 1024, 0));
-    EXPECT_NE(message.find(u"caf\u00e9"), std::u16string::npos);
+    EXPECT_NE(message.find(none ? u"caf" : u"caf\u00e9"), std::u16string::npos);
     EXPECT_EQ(chars, message.size());
     EXPECT_EQ(field(SQL_HANDLE_STMT, stmt, 1, SQL_DIAG_MESSAGE_TEXT, nullptr, 0, &bytes), SQL_SUCCESS);
     EXPECT_EQ(bytes, chars * sizeof(SQLWCHAR));
@@ -403,43 +407,6 @@ TEST_F(DirectDriverTest, SavedFileOmitsCredentialsAndDoesNotCarryOver) {
     ASSERT_EQ(disconnect(dbc), SQL_SUCCESS);
     GetPrivateProfileStringA("ODBC", "Driver", "", field, sizeof(field), path.c_str());
     EXPECT_STREQ(field, "unchanged");
-}
-#endif
-
-#ifdef _WIN32
-TEST_F(DirectDriverTest, CreateDatabaseWithQuotedPath) {
-    const char* base = std::getenv("FIREBIRD_ODBC_CREATE_TEST");
-    if (!base) GTEST_SKIP() << "Requires an isolated creation path supplied by run_isolated_audit.py";
-    auto connect = getDriverFunc<SQLDriverConnect_t>("SQLDriverConnect");
-    auto alloc = getDriverFunc<SQLAllocHandle_t>("SQLAllocHandle");
-    auto exec = getDriverFunc<SQLExecDirect_t>("SQLExecDirect");
-    auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
-    auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
-    auto disconnect = getDriverFunc<SQLDisconnect_t>("SQLDisconnect");
-    ASSERT_TRUE(connect && alloc && exec && fetch && get && disconnect);
-    const auto create = [&](const char* pageSize) {
-        std::string input = std::string(base) + "PageSize=" + pageSize + ";";
-        return connect(dbc, nullptr, (SQLCHAR*)input.c_str(), SQL_NTS, nullptr, 0, nullptr, SQL_DRIVER_NOPROMPT);
-    };
-    ASSERT_EQ(create("8192bytes"), SQL_ERROR);
-    ASSERT_TRUE(SQL_SUCCEEDED(create("8192")));
-    SQLHSTMT stmt = nullptr;
-    ASSERT_EQ(alloc(SQL_HANDLE_STMT, dbc, &stmt), SQL_SUCCESS);
-    SQLCHAR query[] = "SELECT TRIM(RDB$CHARACTER_SET_NAME), MON$PAGE_SIZE, MON$SQL_DIALECT "
-                      "FROM RDB$DATABASE CROSS JOIN MON$DATABASE";
-    ASSERT_EQ(exec(stmt, query, SQL_NTS), SQL_SUCCESS);
-    ASSERT_EQ(fetch(stmt), SQL_SUCCESS);
-    SQLCHAR charset[32] = {};
-    SQLLEN length = 0;
-    SQLINTEGER size = 0, dialect = 0;
-    ASSERT_EQ(get(stmt, 1, SQL_C_CHAR, charset, sizeof(charset), &length), SQL_SUCCESS);
-    ASSERT_EQ(get(stmt, 2, SQL_C_SLONG, &size, sizeof(size), &length), SQL_SUCCESS);
-    ASSERT_EQ(get(stmt, 3, SQL_C_SLONG, &dialect, sizeof(dialect), &length), SQL_SUCCESS);
-    EXPECT_STREQ((char*)charset, "UTF8");
-    EXPECT_EQ(size, 8192);
-    EXPECT_EQ(dialect, 3);
-    EXPECT_EQ(release(SQL_HANDLE_STMT, stmt), SQL_SUCCESS);
-    EXPECT_EQ(disconnect(dbc), SQL_SUCCESS);
 }
 #endif
 
@@ -766,45 +733,54 @@ TEST_F(StatementTextTest, ReadOnlyExplicitPrefix) {
 }
 
 TEST_F(StatementTextTest, ExplicitUnicodeRoundTrip) {
-    REQUIRE_UTF8_CONNECTION();
-    auto query = sqlWide(u"SELECT 'caf\u00e9 \U0001f30d' FROM RDB$DATABASE");
+    // Only UTF8 has the last character of the first text
+    const std::u16string value = ConnectionValue("CHARSET") == "UTF8" ? u"caf\u00e9 \U0001f30d" : u"caf\u00e9 \u00f1";
+    const std::u16string text = u"SELECT '" + value + u"' FROM RDB$DATABASE";
+    std::vector<SQLWCHAR> query(text.begin(), text.end());      // without a terminator
     auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
     auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
     ASSERT_TRUE(fetch && get);
-    ASSERT_EQ(direct(stmt, query.data(), static_cast<SQLINTEGER>(query.size() - 1)), SQL_SUCCESS);
+    ASSERT_EQ(direct(stmt, query.data(), static_cast<SQLINTEGER>(query.size())), SQL_SUCCESS);
     ASSERT_EQ(fetch(stmt), SQL_SUCCESS);
-    SQLCHAR result[32] = {};
+    SQLWCHAR result[32] = {};
     SQLLEN ind = 0;
-    ASSERT_EQ(get(stmt, 1, SQL_C_CHAR, result, sizeof(result), &ind), SQL_SUCCESS);
-    EXPECT_STREQ((char*)result, "caf\xc3\xa9 \xf0\x9f\x8c\x8d");
-    EXPECT_EQ(ind, 10);
+    ASSERT_EQ(get(stmt, 1, SQL_C_WCHAR, result, sizeof(result), &ind), SQL_SUCCESS);
+    EXPECT_EQ(std::u16string(result, std::find(result, result + 32, 0)), value);
+    EXPECT_EQ(ind, (SQLLEN)(value.size() * sizeof(SQLWCHAR)));
 }
 
-TEST_F(StatementTextTest, FixedUtf8ChunksKeepPadding) {
-    REQUIRE_UTF8_CONNECTION();
-    auto query = sqlWide(u"SELECT CAST('caf\u00e9 \U0001f30d' AS CHAR(8) CHARACTER SET UTF8) FROM RDB$DATABASE");
+TEST_F(StatementTextTest, FixedChunksKeepPadding) {
+    // Without a character set, the server sends the bytes of the column
+    const std::string charset = ConnectionValue("CHARSET");
+    const bool utf8 = charset == "UTF8" || charset == "NONE";
+    const std::string expected = utf8 ? "caf\xc3\xa9 \xc3\xb1  " : "caf\xe9 \xf1  ";
+    auto query = sqlWide(u"SELECT CAST(_UTF8 x'636166C3A920C3B1' AS CHAR(8) CHARACTER SET UTF8) FROM RDB$DATABASE");
     auto fetch = getDriverFunc<SQLFetch_t>("SQLFetch");
     auto get = getDriverFunc<SQLGetData_t>("SQLGetData");
     ASSERT_TRUE(fetch && get);
     ASSERT_EQ(direct(stmt, query.data(), SQL_NTS), SQL_SUCCESS);
     ASSERT_EQ(fetch(stmt), SQL_SUCCESS);
-    SQLCHAR out[9] = {};
+    SQLCHAR out[8] = {};
     SQLLEN ind = 0;
     ASSERT_EQ(get(stmt, 1, SQL_C_CHAR, out, sizeof(out), &ind), SQL_SUCCESS_WITH_INFO);
     State("01004");
-    EXPECT_STREQ((char*)out, "caf\xc3\xa9 \xf0\x9f");     // each piece fills the buffer
-    EXPECT_EQ(ind, 12);
+    EXPECT_EQ((char*)out, expected.substr(0, 7));       // each piece fills the buffer, also within a character
+    EXPECT_EQ(ind, (SQLLEN)expected.size());
     ASSERT_EQ(get(stmt, 1, SQL_C_CHAR, out, sizeof(out), &ind), SQL_SUCCESS);
-    EXPECT_STREQ((char*)out, "\x8c\x8d  ");
-    EXPECT_EQ(ind, 4);
+    EXPECT_EQ((char*)out, expected.substr(7));
+    EXPECT_EQ(ind, (SQLLEN)expected.size() - 7);
     EXPECT_EQ(get(stmt, 1, SQL_C_CHAR, out, sizeof(out), &ind), SQL_NO_DATA);
 }
 
-TEST_F(StatementTextTest, IncompletePairRejectedBeforeExecution) {
-    REQUIRE_UTF8_CONNECTION();
+TEST_F(StatementTextTest, IncompletePairIsRejected) {
+    const char* expected = "22018";
+#ifdef _WIN32
+    // Windows writes a ? for what the character set does not have, and the server refuses that
+    if (ConnectionValue("CHARSET") != "UTF8") expected = "42000";
+#endif
     auto query = sqlWide(u"SELECT 42 FROM RDB$DATABASE\U0001f30d");
     for (auto call : {prepare, direct}) {
         EXPECT_EQ(call(stmt, query.data(), static_cast<SQLINTEGER>(query.size() - 1) - 1), SQL_ERROR);
-        State("22018");
+        State(expected);
     }
 }

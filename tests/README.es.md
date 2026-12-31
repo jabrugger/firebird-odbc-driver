@@ -167,11 +167,7 @@ preparación o la compilación, mirá el paso fallido en el log de Actions.
 ## Leer los resultados
 
 La [matriz](../docs/firebird-matrix.es.md) tiene los resultados y las pruebas que se omiten en cada sistema.
-El runner entrega una ruta única a
-DirectDriverTest.CreateDatabaseWithQuotedPath mediante FIREBIRD_ODBC_CREATE_TEST.
-La base UTF8 adicional queda junto a la principal, bajo el UUID de la ejecución.
-Fuera de este arnés, el caso de creación se omite si falta esa variable.
-La prueba usa la DLL directamente y no necesita un driver registrado.
+`--charset` ejecuta las pruebas con otro juego de caracteres que UTF8.
 DirectDriverTest crea un file DSN temporal, verifica que se quiten las credenciales
 ficticias y luego borra el archivo. Las cadenas completadas omiten las contraseñas.
 Para reconectar hay que aportar la credencial por separado.

@@ -92,6 +92,8 @@ def main():
     parser.add_argument("--auth-zip", type=Path, help="Verified matching Windows ZIP for a disposable loopback login test")
     parser.add_argument("--ctest", type=Path)
     parser.add_argument("--filter", default="")
+    parser.add_argument("--charset", default="UTF8", choices=("UTF8", "WIN1252", "ISO8859_1", "NONE"),
+                        help="Character set of the database and of the connections")
     parser.add_argument("--single-process", action="store_true",
                         help="Run the full GoogleTest suite in one process instead of CTest per case")
     parser.add_argument("--configuration", default="Release")
@@ -122,7 +124,7 @@ def main():
     db_literal = str(database).replace("'", "''")
     sql.write_text(
         f"CREATE DATABASE '{db_literal}' USER 'SYSDBA' PASSWORD 'audit-local-only' "
-        "PAGE_SIZE 8192 DEFAULT CHARACTER SET UTF8;\n"
+        f"PAGE_SIZE 8192 DEFAULT CHARACTER SET {args.charset};\n"
         "SET LIST ON;\n"
         "SELECT RDB$GET_CONTEXT('SYSTEM', 'ENGINE_VERSION') AS ENGINE_VERSION FROM RDB$DATABASE;\n"
         "SELECT TRIM(RDB$CHARACTER_SET_NAME) AS DATABASE_CHARSET FROM RDB$DATABASE;\n"
@@ -160,7 +162,7 @@ def main():
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, dsn_key) as key:
             registered = True
             for name, value in {"Driver": str(driver), "Dbname": str(database),
-                                "CharacterSet": "UTF8"}.items():
+                                "CharacterSet": args.charset}.items():
                 winreg.SetValueEx(key, name, 0, winreg.REG_SZ, value)
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, sources_key) as key:
             winreg.SetValueEx(key, dsn, 0, winreg.REG_SZ, "Firebird ODBC Audit")
@@ -173,13 +175,7 @@ def main():
         env["FIREBIRD_ODBC_TEST_DLL"] = str(driver)
         env["FIREBIRD_ODBC_CONNECTION"] = (
             f"DSN={dsn};DATABASE={database};UID=SYSDBA;PWD=audit-local-only;"
-            f"CHARSET=UTF8;CLIENT={client};"
-        )
-        # Creation tests use a second, previously nonexistent path in this run only.
-        quoted_path = work / "a'b.fdb"
-        env["FIREBIRD_ODBC_CREATE_TEST"] = (
-            f"UID=SYSDBA;PWD={{test'only}};CHARSET=UTF8;CLIENT={client};"
-            f"CREATE_DB={quoted_path};"
+            f"CHARSET={args.charset};CLIENT={client};"
         )
         junit = work / "ctest.xml"
         command = [ctest, "--test-dir", str(build), "-C", args.configuration,
@@ -199,7 +195,7 @@ def main():
             "driver_sha256": hashlib.sha256(driver.read_bytes()).hexdigest(),
             "database": str(database),
             "firebird_home": str(firebird),
-            "charset": "UTF8",
+            "charset": args.charset,
             "engine_version": engine,
             "loopback_login": bool(args.auth_zip),
             "gtest_exit_code" if args.single_process else "ctest_exit_code": result.returncode,

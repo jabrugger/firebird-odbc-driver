@@ -213,11 +213,10 @@ TEST_F(Odbc38ConnectedTest, OdbcInterfaceConformance) {
     EXPECT_GE(conformance, (SQLUINTEGER)SQL_OIC_LEVEL1);
 }
 
+#ifdef _WIN32
 // Pool reset is reserved for the Driver Manager. Applications cannot request it.
+// unixODBC passes the request on: see ConnSettingsTest.
 TEST_F(Odbc38ConnectedTest, ApplicationResetRejectedWithoutStateChange) {
-#ifndef _WIN32
-    GTEST_SKIP() << "unixODBC forwards SQL_ATTR_RESET_CONNECTION to the driver, which implements it for pooling.";
-#endif
     ASSERT_EQ(SQLSetConnectAttr(hDbc, SQL_ATTR_AUTOCOMMIT,
                                 (SQLPOINTER)SQL_AUTOCOMMIT_OFF, 0), SQL_SUCCESS);
     ASSERT_EQ(SQLSetConnectAttr(hDbc, SQL_ATTR_RESET_CONNECTION,
@@ -230,6 +229,7 @@ TEST_F(Odbc38ConnectedTest, ApplicationResetRejectedWithoutStateChange) {
     EXPECT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
     Rollback();
 }
+#endif
 
 // The driver manager of ODBC 3.8 lets programs give up a connection that was lost in a transaction.
 // SQLDisconnect must then release everything, the transaction is gone anyway.

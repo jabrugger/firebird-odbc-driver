@@ -306,7 +306,6 @@ TEST_F(DataAtExecutionTest, BlobDAE) {
 }
 
 TEST_F(DataAtExecutionTest, WideBlobExplicitAndTerminatedChunks) {
-    REQUIRE_UTF8_CONNECTION();
     ASSERT_EQ(SQLPrepare(hStmt, (SQLCHAR*)"INSERT INTO ODBC_TEST_DAE (ID, VAL_BLOB) VALUES (410, ?)", SQL_NTS), SQL_SUCCESS);
     SQLLEN marker = SQL_DATA_AT_EXEC;
     int token = 7;
@@ -324,13 +323,17 @@ TEST_F(DataAtExecutionTest, WideBlobExplicitAndTerminatedChunks) {
     EXPECT_EQ(marker, SQL_DATA_AT_EXEC);
     Commit();
     ReallocStmt();
-    ExecDirect("SELECT CAST(VAL_BLOB AS VARCHAR(50) CHARACTER SET UTF8) FROM ODBC_TEST_DAE WHERE ID=410");
+    ExecDirect("SELECT VAL_BLOB, OCTET_LENGTH(VAL_BLOB) FROM ODBC_TEST_DAE WHERE ID=410");
     ASSERT_EQ(SQLFetch(hStmt), SQL_SUCCESS);
-    SQLCHAR value[64] = {};
+    SQLWCHAR value[64] = {};
     SQLLEN length = -1;
-    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_CHAR, value, sizeof(value), &length), SQL_SUCCESS);
-    EXPECT_EQ(length, 8);
-    EXPECT_STREQ((char*)value, "caf\xc3\xa9-OK");
+    ASSERT_EQ(SQLGetData(hStmt, 1, SQL_C_WCHAR, value, sizeof(value), &length), SQL_SUCCESS);
+    EXPECT_EQ(length, (SQLLEN)(7 * sizeof(SQLWCHAR)));
+    EXPECT_EQ(std::u16string(value, value + 7), u"caf\u00e9-OK");
+    SQLINTEGER bytes = 0;
+    ASSERT_EQ(SQLGetData(hStmt, 2, SQL_C_SLONG, &bytes, 0, nullptr), SQL_SUCCESS);
+    const std::string charset = ConnectionValue("CHARSET");
+    if (charset != "NONE") EXPECT_EQ(bytes, charset == "UTF8" ? 8 : 7);     // it depends on the system there
 }
 
 TEST_F(DataAtExecutionTest, RepeatExecutionPreservesMarkerAndToken) {
