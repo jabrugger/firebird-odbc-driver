@@ -19,19 +19,33 @@ permissions:
 jobs:
   build-and-test:
     uses: ./.github/workflows/build-and-test.yml
+    with:
+      platforms: others
+
+  build-and-test-macos:
+    uses: ./.github/workflows/build-and-test.yml
+    with:
+      platforms: macos
 
   version:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.get_version.outputs.version }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/releases
+
       - name: Get version from tag
         id: get_version
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
           else
-            echo "version=0.0.0-dev" >> "$GITHUB_OUTPUT"
+            # The version that is being prepared, or the installer would refuse to replace 3.x
+            version=$(ls docs/releases | sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+).*\.md$/\1/p' | sort -V | tail -1)
+            echo "version=${version:?no release notes found}-dev" >> "$GITHUB_OUTPUT"
           fi
 
   package-windows:
@@ -59,6 +73,8 @@ jobs:
           Install
           tests/installer
           README.md
+          CREDITS.md
+          FirebirdOdbc.h
 
     - name: Download Windows artifacts
       uses: actions/download-artifact@v8
@@ -98,7 +114,7 @@ jobs:
 
         Copy-Item "artifacts/FirebirdODBC.dll" -Destination $packageDir
         Copy-Item "artifacts/FirebirdODBC.lib" -Destination $packageDir -ErrorAction SilentlyContinue
-        Copy-Item "README.md" -Destination $packageDir -ErrorAction SilentlyContinue
+        Copy-Item README.md, CREDITS.md, FirebirdOdbc.h, Install/IDPLicense.txt -Destination $packageDir -ErrorAction Stop
 
         # x64 package also includes the 32-bit DLL for WoW64 applications
         if ('${{ matrix.target-arch }}' -eq 'x64') {
@@ -138,35 +154,40 @@ jobs:
         include:
           - artifact: linux-x64-binaries
             suffix: linux-x64
+            library: libOdbcFb.so
           - artifact: linux-arm64-binaries
             suffix: linux-arm64
+            library: libOdbcFb.so
 
-    steps:
+    steps: &package-steps
     - uses: actions/checkout@v6
       with:
-        sparse-checkout: README.md
+        persist-credentials: false
+        sparse-checkout: |
+          Install
+          README.md
+          CREDITS.md
+          FirebirdOdbc.h
 
-    - name: Download Linux artifacts
+    - name: Download artifacts
       uses: actions/download-artifact@v8
       with:
         name: ${{ matrix.artifact }}
         path: artifacts
 
-    - name: Package Linux build
+    - name: Package build
       run: |
         version="${{ needs.version.outputs.version }}"
-        packageDir="package-linux"
+        packageDir="package"
         mkdir -p "$packageDir"
 
-        cp artifacts/libOdbcFb.so "$packageDir/"
+        cp "artifacts/${{ matrix.library }}" README.md CREDITS.md FirebirdOdbc.h Install/IDPLicense.txt "$packageDir/"
 
-        cp README.md "$packageDir/" 2>/dev/null || true
-
-        cat > "$packageDir/odbcinst.ini.sample" << 'EOF'
+        cat > "$packageDir/odbcinst.ini.sample" << EOF
         [Firebird ODBC Driver]
         Description = Firebird ODBC Driver
-        Driver = /usr/local/lib/odbc/libOdbcFb.so
-        Setup = /usr/local/lib/odbc/libOdbcFb.so
+        Driver = /usr/local/lib/odbc/${{ matrix.library }}
+        Setup = /usr/local/lib/odbc/${{ matrix.library }}
         FileUsage = 1
         EOF
 
@@ -180,23 +201,37 @@ jobs:
         if-no-files-found: error
         path: firebird-odbc-driver-*.tar.gz
 
-  # Runs last, so a release is only published once every package has been built
-  # and the installer has been tested.
-  release:
+  package-macos:
+    needs: [build-and-test-macos, version]
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        include:
+          - artifact: macos-arm64-binaries
+            suffix: macos-arm64
+            library: libOdbcFb.dylib
+
+    steps: *package-steps
+
+  # Published once every package for Windows and Linux has been built and the installer
+  # has been tested. It doesn't wait for macOS, whose computers can take hours to get.
+  publish:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [version, package-windows, package-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    steps:
+    steps: &release-steps
       - uses: actions/checkout@v6
         with:
+          persist-credentials: false
           sparse-checkout: docs/releases
 
       - name: Download packages
         uses: actions/download-artifact@v8
         with:
-          pattern: package-*
+          pattern: ${{ github.job == 'publish' && 'package-[wl]*' || 'package-macos-*' }}
           merge-multiple: true
           path: packages
 
@@ -208,11 +243,17 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           ls -l packages
+          (cd packages && sha256sum *) > sums
           if gh release view "$TAG" > /dev/null 2>&1; then
-            # Retriggered for an existing release: replace its packages.
+            # Packages for macOS, or retriggered: add or replace them, and their lines in SHA256SUMS.
+            gh release download "$TAG" --pattern SHA256SUMS --output old-sums
+            cut -c67- sums > names
+            { grep -vFf names old-sums || true; cat sums; } | sort -k2 > packages/SHA256SUMS
+            cat packages/SHA256SUMS
             gh release upload "$TAG" packages/* --clobber
             exit
           fi
+          mv sums packages/SHA256SUMS
           args=()
           if [[ "$TAG" =~ -[a-zA-Z] ]]; then
             args+=(--prerelease)
@@ -221,8 +262,17 @@ jobs:
           if [[ -f "docs/releases/v$VERSION.md" ]]; then
             args+=(--notes-file "docs/releases/v$VERSION.md")
           else
-            args+=(--notes "Community fork maintained by Jorge Andrés Brugger. Not an official Firebird Foundation release.
+            args+=(--generate-notes --notes "Community fork maintained by Jorge Andrés Brugger. Not an official Firebird Foundation release.
           Credits: see CREDITS.md in the repository.")
           fi
-          gh release create "$TAG" packages/* --verify-tag --generate-notes \
+          gh release create "$TAG" packages/* --verify-tag \
             --title "Firebird ODBC Driver v$VERSION" "${args[@]}"
+
+  # Adds the package for macOS. If GitHub had no computer for it, re-run the failed jobs.
+  publish-macos:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version, package-macos, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps: *release-steps
