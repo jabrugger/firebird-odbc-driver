@@ -21,5 +21,20 @@ if (-not $IsWindows) {
     Register-PackageSource -Name 'NuGet' -Location 'https://api.nuget.org/v3/index.json' -ProviderName NuGet -Force
 }
 
-Install-Module -Name PSFirebird -MinimumVersion 1.2.1 -Force -AllowClobber -Scope CurrentUser -Repository PSGallery
-Install-Module -Name InvokeBuild -Force -Scope CurrentUser
+# A download can arrive damaged, and one is enough to fail the whole job.
+function Install-WithRetry([scriptblock]$Install, [int]$Attempts = 3, [int]$DelaySeconds = 5) {
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            & $Install
+            return
+        }
+        catch {
+            if ($attempt -ge $Attempts) { throw }
+            Write-Warning "Attempt $attempt of $Attempts failed: $_"
+            Start-Sleep -Seconds $DelaySeconds
+        }
+    }
+}
+
+Install-WithRetry { Install-Module -Name PSFirebird -MinimumVersion 1.2.1 -Force -AllowClobber -Scope CurrentUser -Repository PSGallery -ErrorAction Stop }
+Install-WithRetry { Install-Module -Name InvokeBuild -Force -Scope CurrentUser -ErrorAction Stop }
